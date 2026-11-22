@@ -1,0 +1,6322 @@
+{
+ "categories": [
+  {
+   "id": "cotton",
+   "nameEn": "Cotton",
+   "nameAr": "قطن",
+   "aliasesAr": "قطن، بوبلين، تويل",
+   "image": "/fabrics/cotton.webp",
+   "swatch": "s-poplin",
+   "sort": 0,
+   "weightBands": [
+    {
+     "key": "l",
+     "labelEn": "Light under 140",
+     "labelAr": "خفيف أقل من 140",
+     "min": 0,
+     "max": 139,
+     "unit": "gsm"
+    },
+    {
+     "key": "m",
+     "labelEn": "Mid 140–220",
+     "labelAr": "متوسط 140–220",
+     "min": 140,
+     "max": 220,
+     "unit": "gsm"
+    },
+    {
+     "key": "h",
+     "labelEn": "Heavy 220+",
+     "labelAr": "تقيل 220+",
+     "min": 221,
+     "max": null,
+     "unit": "gsm"
+    }
+   ],
+   "filters": [
+    {
+     "key": "weave",
+     "type": "one",
+     "labelEn": "Weave",
+     "labelAr": "النسيج",
+     "options": [
+      {
+       "value": "poplin",
+       "labelEn": "Poplin",
+       "labelAr": "بوبلين"
+      },
+      {
+       "value": "oxford",
+       "labelEn": "Oxford",
+       "labelAr": "أوكسفورد"
+      },
+      {
+       "value": "twill",
+       "labelEn": "Twill",
+       "labelAr": "تويل"
+      },
+      {
+       "value": "drill",
+       "labelEn": "Drill",
+       "labelAr": "دريل"
+      },
+      {
+       "value": "canvas",
+       "labelEn": "Canvas",
+       "labelAr": "كانفاس"
+      }
+     ],
+     "sort": 0
+    },
+    {
+     "key": "finish",
+     "type": "one",
+     "labelEn": "Finish",
+     "labelAr": "التجهيز",
+     "options": [
+      {
+       "value": "merc",
+       "labelEn": "Mercerized",
+       "labelAr": "مرسريز",
+       "hintEn": "Smooth with a soft sheen",
+       "hintAr": "ناعم بلمعة خفيفة"
+      },
+      {
+       "value": "peach",
+       "labelEn": "Peached",
+       "labelAr": "ملمس خوخي"
+      },
+      {
+       "value": "easy",
+       "labelEn": "Easy-care (non-iron)",
+       "labelAr": "سهل العناية بدون كي",
+       "hintEn": "Needs little or no ironing",
+       "hintAr": "محتاج كي بسيط أو بدون كي"
+      },
+      {
+       "value": "none",
+       "labelEn": "No special finish",
+       "labelAr": "بدون تجهيز إضافي"
+      }
+     ],
+     "sort": 1
+    },
+    {
+     "key": "opacity",
+     "type": "one",
+     "labelEn": "Opacity",
+     "labelAr": "الشفافية",
+     "options": [
+      {
+       "value": "sheer",
+       "labelEn": "Sheer",
+       "labelAr": "شفاف"
+      },
+      {
+       "value": "semi",
+       "labelEn": "Semi-opaque",
+       "labelAr": "شبه معتم"
+      },
+      {
+       "value": "opaque",
+       "labelEn": "Opaque",
+       "labelAr": "معتم"
+      }
+     ],
+     "sort": 2
+    },
+    {
+     "key": "stretch",
+     "type": "bool",
+     "labelEn": "Stretch",
+     "labelAr": "استرتش",
+     "options": [
+      {
+       "value": "true",
+       "labelEn": "With stretch",
+       "labelAr": "فيه استرتش"
+      }
+     ],
+     "sort": 3
+    },
+    {
+     "key": "gdye",
+     "type": "bool",
+     "labelEn": "Dyeing",
+     "labelAr": "الصباغة",
+     "options": [
+      {
+       "value": "true",
+       "labelEn": "Garment-dye ready",
+       "labelAr": "جاهز للصباغة بعد الخياطة",
+       "hintEn": "Can be dyed after sewing",
+       "hintAr": "ينفع يتصبغ بعد الخياطة"
+      }
+     ],
+     "sort": 4
+    }
+   ]
+  },
+  {
+   "id": "linen",
+   "nameEn": "Linen & blends",
+   "nameAr": "كتان ومخاليطه",
+   "aliasesAr": "كتان",
+   "image": "/fabrics/linen.webp",
+   "swatch": "s-linen",
+   "sort": 1,
+   "weightBands": [
+    {
+     "key": "l",
+     "labelEn": "Light under 150",
+     "labelAr": "خفيف أقل من 150",
+     "min": 0,
+     "max": 149,
+     "unit": "gsm"
+    },
+    {
+     "key": "m",
+     "labelEn": "Mid 150–200",
+     "labelAr": "متوسط 150–200",
+     "min": 150,
+     "max": 200,
+     "unit": "gsm"
+    },
+    {
+     "key": "h",
+     "labelEn": "Heavy 200+",
+     "labelAr": "تقيل 200+",
+     "min": 201,
+     "max": null,
+     "unit": "gsm"
+    }
+   ],
+   "filters": [
+    {
+     "key": "linpct",
+     "type": "one",
+     "labelEn": "Linen content",
+     "labelAr": "نسبة الكتان",
+     "options": [
+      {
+       "value": "l100",
+       "labelEn": "100% linen",
+       "labelAr": "100% كتان"
+      },
+      {
+       "value": "l55",
+       "labelEn": "55%+ linen",
+       "labelAr": "55%+ كتان"
+      },
+      {
+       "value": "lt55",
+       "labelEn": "Under 55% linen",
+       "labelAr": "أقل من 55% كتان"
+      }
+     ],
+     "sort": 0
+    },
+    {
+     "key": "partner",
+     "type": "one",
+     "labelEn": "Blended with",
+     "labelAr": "مخلوط مع",
+     "options": [
+      {
+       "value": "none",
+       "labelEn": "Pure linen",
+       "labelAr": "كتان خالص"
+      },
+      {
+       "value": "cotton",
+       "labelEn": "Cotton",
+       "labelAr": "قطن"
+      },
+      {
+       "value": "viscose",
+       "labelEn": "Viscose",
+       "labelAr": "فسكوز"
+      }
+     ],
+     "sort": 1
+    },
+    {
+     "key": "hand",
+     "type": "one",
+     "labelEn": "Hand feel",
+     "labelAr": "الملمس",
+     "options": [
+      {
+       "value": "washed",
+       "labelEn": "Washed, soft",
+       "labelAr": "مغسول وناعم"
+      },
+      {
+       "value": "crisp",
+       "labelEn": "Crisp",
+       "labelAr": "ماسك نفسه"
+      }
+     ],
+     "sort": 2
+    },
+    {
+     "key": "slub",
+     "type": "bool",
+     "labelEn": "Texture",
+     "labelAr": "الملمس",
+     "options": [
+      {
+       "value": "true",
+       "labelEn": "Visible slub",
+       "labelAr": "عقد بارزة في النسيج"
+      }
+     ],
+     "sort": 3
+    },
+    {
+     "key": "opacity",
+     "type": "one",
+     "labelEn": "Opacity",
+     "labelAr": "الشفافية",
+     "options": [
+      {
+       "value": "sheer",
+       "labelEn": "Sheer",
+       "labelAr": "شفاف"
+      },
+      {
+       "value": "semi",
+       "labelEn": "Semi-opaque",
+       "labelAr": "شبه معتم"
+      },
+      {
+       "value": "opaque",
+       "labelEn": "Opaque",
+       "labelAr": "معتم"
+      }
+     ],
+     "sort": 4
+    },
+    {
+     "key": "gwash",
+     "type": "bool",
+     "labelEn": "Wash",
+     "labelAr": "الغسيل",
+     "options": [
+      {
+       "value": "true",
+       "labelEn": "Garment-wash ready",
+       "labelAr": "مناسب للغسيل بعد الخياطة"
+      }
+     ],
+     "sort": 5
+    }
+   ]
+  },
+  {
+   "id": "denim",
+   "nameEn": "Denim",
+   "nameAr": "جينز",
+   "aliasesAr": "جينز",
+   "image": "/fabrics/denim.webp",
+   "swatch": "s-denim",
+   "sort": 2,
+   "weightBands": [
+    {
+     "key": "l",
+     "labelEn": "Light under 10 oz",
+     "labelAr": "خفيف أقل من 10 أونصة",
+     "min": 0,
+     "max": 9.9,
+     "unit": "oz"
+    },
+    {
+     "key": "m",
+     "labelEn": "Mid 10–12.5 oz",
+     "labelAr": "متوسط 10–12.5 أونصة",
+     "min": 10,
+     "max": 12.5,
+     "unit": "oz"
+    },
+    {
+     "key": "h",
+     "labelEn": "Heavy 13 oz+",
+     "labelAr": "تقيل 13 أونصة+",
+     "min": 13,
+     "max": null,
+     "unit": "oz"
+    }
+   ],
+   "filters": [
+    {
+     "key": "stretch",
+     "type": "one",
+     "labelEn": "Stretch",
+     "labelAr": "استرتش",
+     "options": [
+      {
+       "value": "rigid",
+       "labelEn": "Rigid",
+       "labelAr": "بدون استرتش",
+       "hintEn": "0% elastane",
+       "hintAr": "0% elastane"
+      },
+      {
+       "value": "comfort",
+       "labelEn": "Comfort stretch",
+       "labelAr": "استرتش بسيط",
+       "hintEn": "1–2% elastane",
+       "hintAr": "1–2% elastane"
+      },
+      {
+       "value": "super",
+       "labelEn": "Super stretch",
+       "labelAr": "استرتش عالي",
+       "hintEn": "3%+ elastane, high recovery",
+       "hintAr": "3%+ elastane, high recovery"
+      }
+     ],
+     "sort": 50
+    },
+    {
+     "key": "wash",
+     "type": "one",
+     "labelEn": "Wash",
+     "labelAr": "الغسيل",
+     "options": [
+      {
+       "value": "raw",
+       "labelEn": "Raw",
+       "labelAr": "خام"
+      },
+      {
+       "value": "rinse",
+       "labelEn": "Rinse",
+       "labelAr": "شطفة"
+      },
+      {
+       "value": "stone",
+       "labelEn": "Stone wash",
+       "labelAr": "غسيل حجري"
+      },
+      {
+       "value": "light",
+       "labelEn": "Light wash",
+       "labelAr": "غسيل فاتح"
+      }
+     ],
+     "sort": 70
+    }
+   ]
+  },
+  {
+   "id": "jersey",
+   "nameEn": "Jersey knits",
+   "nameAr": "تريكو جيرسي",
+   "aliasesAr": "تريكو، سنجل جيرسيه",
+   "image": "/fabrics/jersey.webp",
+   "swatch": "s-jersey",
+   "sort": 3,
+   "weightBands": [
+    {
+     "key": "l",
+     "labelEn": "Light 140–160",
+     "labelAr": "خفيف 140–160",
+     "min": 140,
+     "max": 160,
+     "unit": "gsm"
+    },
+    {
+     "key": "m",
+     "labelEn": "Regular 170–190",
+     "labelAr": "عادي 170–190",
+     "min": 170,
+     "max": 190,
+     "unit": "gsm"
+    },
+    {
+     "key": "h",
+     "labelEn": "Heavyweight 200+",
+     "labelAr": "وزن تقيل 200+",
+     "min": 200,
+     "max": null,
+     "unit": "gsm"
+    }
+   ],
+   "filters": [
+    {
+     "key": "knit",
+     "type": "one",
+     "labelEn": "Knit type",
+     "labelAr": "نوع التريكو",
+     "options": [
+      {
+       "value": "single",
+       "labelEn": "Single jersey",
+       "labelAr": "سنجل جيرسي"
+      },
+      {
+       "value": "interlock",
+       "labelEn": "Interlock",
+       "labelAr": "إنترلوك",
+       "hintEn": "Double-faced, smooth both sides",
+       "hintAr": "مزدوج وناعم من الناحيتين"
+      },
+      {
+       "value": "pique",
+       "labelEn": "Piqué",
+       "labelAr": "بيكيه",
+       "hintEn": "Textured, for polos",
+       "hintAr": "نسيج بارز لتيشيرتات البولو"
+      }
+     ],
+     "sort": 0
+    },
+    {
+     "key": "print",
+     "type": "many",
+     "labelEn": "Print",
+     "labelAr": "طباعة",
+     "options": [
+      {
+       "value": "screen",
+       "labelEn": "Screen print",
+       "labelAr": "طباعة سلك سكرين"
+      },
+      {
+       "value": "dtf",
+       "labelEn": "DTF",
+       "labelAr": "DTF"
+      },
+      {
+       "value": "dtg",
+       "labelEn": "DTG",
+       "labelAr": "DTG"
+      }
+     ],
+     "sort": 1,
+     "noteEn": "works well with",
+     "noteAr": "مناسب مع"
+    },
+    {
+     "key": "yarn",
+     "type": "one",
+     "labelEn": "Yarn",
+     "labelAr": "الغزل",
+     "options": [
+      {
+       "value": "combed",
+       "labelEn": "Combed ring-spun",
+       "labelAr": "غزل حلقي ممشط",
+       "hintEn": "Softest, smoothest surface",
+       "hintAr": "أنعم ملمس وأملس سطح"
+      },
+      {
+       "value": "carded",
+       "labelEn": "Carded ring-spun",
+       "labelAr": "غزل حلقي مسرّح",
+       "hintEn": "Mid-range",
+       "hintAr": "جودة متوسطة"
+      },
+      {
+       "value": "oe",
+       "labelEn": "Open-end",
+       "labelAr": "غزل طرف مفتوح",
+       "hintEn": "Budget, rougher hand",
+       "hintAr": "اقتصادي وملمسه أخشن"
+      }
+     ],
+     "sort": 2
+    },
+    {
+     "key": "finish",
+     "type": "one",
+     "labelEn": "Finish",
+     "labelAr": "التجهيز",
+     "options": [
+      {
+       "value": "silicone",
+       "labelEn": "Silicone soft",
+       "labelAr": "تنعيم سيليكون"
+      },
+      {
+       "value": "bio",
+       "labelEn": "Bio-wash",
+       "labelAr": "غسيل حيوي"
+      },
+      {
+       "value": "none",
+       "labelEn": "No special finish",
+       "labelAr": "بدون تجهيز إضافي"
+      }
+     ],
+     "sort": 3
+    },
+    {
+     "key": "pill",
+     "type": "bool",
+     "labelEn": "Quality",
+     "labelAr": "الجودة",
+     "options": [
+      {
+       "value": "true",
+       "labelEn": "Anti-pilling",
+       "labelAr": "مقاوم للتوبير"
+      }
+     ],
+     "sort": 4
+    },
+    {
+     "key": "pfd",
+     "type": "bool",
+     "labelEn": "Dyeing",
+     "labelAr": "الصباغة",
+     "options": [
+      {
+       "value": "true",
+       "labelEn": "Prepared for dye (PFD)",
+       "labelAr": "جاهز للصباغة"
+      }
+     ],
+     "sort": 5
+    },
+    {
+     "key": "form",
+     "type": "one",
+     "labelEn": "Knit form",
+     "labelAr": "شكل التريكو",
+     "options": [
+      {
+       "value": "tubular",
+       "labelEn": "Tubular",
+       "labelAr": "دائري"
+      },
+      {
+       "value": "open",
+       "labelEn": "Open width",
+       "labelAr": "مفتوح العرض"
+      }
+     ],
+     "sort": 85,
+     "noteEn": "how it comes off the roll",
+     "noteAr": "شكل القماش وهو خارج من التوب"
+    }
+   ]
+  },
+  {
+   "id": "fleece",
+   "nameEn": "Fleece & French terry",
+   "nameAr": "ميلتون",
+   "aliasesAr": "ميلتون",
+   "image": "/fabrics/fleece.webp",
+   "swatch": "s-fleece",
+   "sort": 4,
+   "weightBands": [
+    {
+     "key": "light",
+     "labelEn": "Light 240–290",
+     "labelAr": "خفيف 240–290",
+     "min": 240,
+     "max": 290,
+     "unit": "gsm"
+    },
+    {
+     "key": "mid",
+     "labelEn": "Mid 300–360",
+     "labelAr": "متوسط 300–360",
+     "min": 300,
+     "max": 360,
+     "unit": "gsm"
+    },
+    {
+     "key": "heavy",
+     "labelEn": "Heavy 380+",
+     "labelAr": "تقيل 380+",
+     "min": 380,
+     "max": null,
+     "unit": "gsm"
+    }
+   ],
+   "filters": [
+    {
+     "key": "back",
+     "type": "one",
+     "labelEn": "Back of fabric",
+     "labelAr": "ضهر القماش",
+     "options": [
+      {
+       "value": "terry",
+       "labelEn": "French terry (loopback)",
+       "labelAr": "ميلتون حلقات",
+       "hintEn": "Lighter, breathes, all-season",
+       "hintAr": "خفيف وبيتنفس ومناسب لكل المواسم"
+      },
+      {
+       "value": "brushed",
+       "labelEn": "Brushed fleece",
+       "labelAr": "ميلتون موبر",
+       "hintEn": "Warm, fluffy inside, winter",
+       "hintAr": "دافي وموبر من جوّه ومناسب للشتا"
+      }
+     ],
+     "sort": 30
+    },
+    {
+     "key": "fwash",
+     "type": "one",
+     "labelEn": "Wash & fade",
+     "labelAr": "الغسيل والبهتان",
+     "options": [
+      {
+       "value": "garment",
+       "labelEn": "Garment-wash ready",
+       "labelAr": "مناسب للغسيل بعد الخياطة",
+       "hintEn": "Can be washed after sewing for a softer, faded look",
+       "hintAr": "ينفع يتغسل بعد الخياطة لملمس أنعم ولون باهت"
+      },
+      {
+       "value": "acid",
+       "labelEn": "Acid & stone wash ready",
+       "labelAr": "مناسب للغسيل الحمضي والحجري",
+       "hintEn": "Takes strong vintage fades",
+       "hintAr": "مناسب لتأثيرات البهتان القوية"
+      },
+      {
+       "value": "no",
+       "labelEn": "Not ready for washing",
+       "labelAr": "مش مناسب للغسيل"
+      }
+     ],
+     "sort": 32
+    },
+    {
+     "key": "print",
+     "type": "many",
+     "labelEn": "Print & decoration",
+     "labelAr": "الطباعة والزينة",
+     "options": [
+      {
+       "value": "screen",
+       "labelEn": "Screen print",
+       "labelAr": "طباعة سلك سكرين"
+      },
+      {
+       "value": "dtf",
+       "labelEn": "DTF",
+       "labelAr": "DTF"
+      },
+      {
+       "value": "puff",
+       "labelEn": "Puff print",
+       "labelAr": "طباعة بارزة"
+      },
+      {
+       "value": "emb",
+       "labelEn": "Embroidery",
+       "labelAr": "تطريز"
+      }
+     ],
+     "sort": 33,
+     "noteEn": "works well with",
+     "noteAr": "مناسب مع"
+    },
+    {
+     "key": "pill",
+     "type": "bool",
+     "labelEn": "Quality",
+     "labelAr": "الجودة",
+     "options": [
+      {
+       "value": "true",
+       "labelEn": "Anti-pilling",
+       "labelAr": "مقاوم للتوبير",
+       "hintEn": "Fewer fuzz balls after washing",
+       "hintAr": "توبير أقل بعد الغسيل"
+      }
+     ],
+     "sort": 80
+    },
+    {
+     "key": "pfd",
+     "type": "bool",
+     "labelEn": "Quality",
+     "labelAr": "الجودة",
+     "options": [
+      {
+       "value": "true",
+       "labelEn": "Prepared for dye (PFD)",
+       "labelAr": "جاهز للصباغة",
+       "hintEn": "White base for garment dyeing",
+       "hintAr": "أرضية بيضاء للصباغة بعد الخياطة"
+      }
+     ],
+     "sort": 81
+    },
+    {
+     "key": "yarn",
+     "type": "one",
+     "labelEn": "Yarn",
+     "labelAr": "الغزل",
+     "options": [
+      {
+       "value": "combed",
+       "labelEn": "Combed ring-spun",
+       "labelAr": "غزل حلقي ممشط",
+       "hintEn": "Softest, smoothest surface",
+       "hintAr": "أنعم ملمس وأملس سطح"
+      },
+      {
+       "value": "carded",
+       "labelEn": "Carded ring-spun",
+       "labelAr": "غزل حلقي مسرّح",
+       "hintEn": "Mid-range",
+       "hintAr": "جودة متوسطة"
+      },
+      {
+       "value": "oe",
+       "labelEn": "Open-end",
+       "labelAr": "غزل طرف مفتوح",
+       "hintEn": "Budget, rougher hand",
+       "hintAr": "اقتصادي وملمسه أخشن"
+      }
+     ],
+     "sort": 82
+    },
+    {
+     "key": "finish",
+     "type": "one",
+     "labelEn": "Finish",
+     "labelAr": "التجهيز",
+     "options": [
+      {
+       "value": "silicone",
+       "labelEn": "Silicone soft",
+       "labelAr": "تنعيم سيليكون"
+      },
+      {
+       "value": "peached",
+       "labelEn": "Peached",
+       "labelAr": "ملمس خوخي"
+      },
+      {
+       "value": "enzyme",
+       "labelEn": "Enzyme washed",
+       "labelAr": "غسيل إنزيمي"
+      },
+      {
+       "value": "none",
+       "labelEn": "No special finish",
+       "labelAr": "بدون تجهيز إضافي"
+      }
+     ],
+     "sort": 83
+    },
+    {
+     "key": "elas",
+     "type": "yesno",
+     "labelEn": "Elastane",
+     "labelAr": "إيلاستان",
+     "options": [],
+     "sort": 84
+    },
+    {
+     "key": "form",
+     "type": "one",
+     "labelEn": "Knit form",
+     "labelAr": "شكل التريكو",
+     "options": [
+      {
+       "value": "tubular",
+       "labelEn": "Tubular",
+       "labelAr": "دائري"
+      },
+      {
+       "value": "open",
+       "labelEn": "Open width",
+       "labelAr": "مفتوح العرض"
+      }
+     ],
+     "sort": 85,
+     "noteEn": "how it comes off the roll",
+     "noteAr": "شكل القماش وهو خارج من التوب"
+    }
+   ]
+  },
+  {
+   "id": "rib",
+   "nameEn": "Rib & interlock",
+   "nameAr": "ريب وإنترلوك",
+   "aliasesAr": "ريب، إنترلوك",
+   "image": "/fabrics/rib.webp",
+   "swatch": "s-rib",
+   "sort": 5,
+   "weightBands": [
+    {
+     "key": "l",
+     "labelEn": "Light under 220",
+     "labelAr": "خفيف أقل من 220",
+     "min": 0,
+     "max": 219,
+     "unit": "gsm"
+    },
+    {
+     "key": "m",
+     "labelEn": "Mid 220–250",
+     "labelAr": "متوسط 220–250",
+     "min": 220,
+     "max": 250,
+     "unit": "gsm"
+    },
+    {
+     "key": "h",
+     "labelEn": "Heavy 260+",
+     "labelAr": "تقيل 260+",
+     "min": 260,
+     "max": null,
+     "unit": "gsm"
+    }
+   ],
+   "filters": [
+    {
+     "key": "ribtype",
+     "type": "one",
+     "labelEn": "Rib type",
+     "labelAr": "نوع الريب",
+     "options": [
+      {
+       "value": "r1x1",
+       "labelEn": "1x1 rib",
+       "labelAr": "1x1 ريب"
+      },
+      {
+       "value": "r2x2",
+       "labelEn": "2x2 rib",
+       "labelAr": "2x2 ريب"
+      },
+      {
+       "value": "waffle",
+       "labelEn": "Waffle",
+       "labelAr": "وافل"
+      }
+     ],
+     "sort": 0
+    },
+    {
+     "key": "elast",
+     "type": "one",
+     "labelEn": "Elastane",
+     "labelAr": "إيلاستان",
+     "options": [
+      {
+       "value": "e0",
+       "labelEn": "No elastane",
+       "labelAr": "بدون إيلاستان"
+      },
+      {
+       "value": "e5",
+       "labelEn": "5% elastane",
+       "labelAr": "5% إيلاستان",
+       "hintEn": "Better recovery for cuffs",
+       "hintAr": "بيرجع لشكله أحسن في الأساور"
+      }
+     ],
+     "sort": 1
+    },
+    {
+     "key": "form",
+     "type": "one",
+     "labelEn": "Knit form",
+     "labelAr": "شكل التريكو",
+     "options": [
+      {
+       "value": "tubular",
+       "labelEn": "Tubular",
+       "labelAr": "دائري"
+      },
+      {
+       "value": "open",
+       "labelEn": "Open width",
+       "labelAr": "مفتوح العرض"
+      }
+     ],
+     "sort": 85,
+     "noteEn": "how it comes off the roll",
+     "noteAr": "شكل القماش وهو خارج من التوب"
+    }
+   ]
+  },
+  {
+   "id": "viscose",
+   "nameEn": "Viscose & rayon",
+   "nameAr": "فسكوز ورايون",
+   "aliasesAr": "فسكوز",
+   "image": "/fabrics/viscose.webp",
+   "swatch": "s-viscose",
+   "sort": 6,
+   "weightBands": [
+    {
+     "key": "l",
+     "labelEn": "Light under 120",
+     "labelAr": "خفيف أقل من 120",
+     "min": 0,
+     "max": 119,
+     "unit": "gsm"
+    },
+    {
+     "key": "m",
+     "labelEn": "Mid 120–160",
+     "labelAr": "متوسط 120–160",
+     "min": 120,
+     "max": 160,
+     "unit": "gsm"
+    },
+    {
+     "key": "h",
+     "labelEn": "Heavy 160+",
+     "labelAr": "تقيل 160+",
+     "min": 161,
+     "max": null,
+     "unit": "gsm"
+    }
+   ],
+   "filters": [
+    {
+     "key": "weave",
+     "type": "one",
+     "labelEn": "Weave",
+     "labelAr": "النسيج",
+     "options": [
+      {
+       "value": "challis",
+       "labelEn": "Challis",
+       "labelAr": "شاليه"
+      },
+      {
+       "value": "twill",
+       "labelEn": "Twill",
+       "labelAr": "تويل"
+      },
+      {
+       "value": "crepe",
+       "labelEn": "Crepe",
+       "labelAr": "كريب"
+      },
+      {
+       "value": "poplin",
+       "labelEn": "Poplin",
+       "labelAr": "بوبلين"
+      }
+     ],
+     "sort": 0
+    },
+    {
+     "key": "opacity",
+     "type": "one",
+     "labelEn": "Opacity",
+     "labelAr": "الشفافية",
+     "options": [
+      {
+       "value": "sheer",
+       "labelEn": "Sheer",
+       "labelAr": "شفاف"
+      },
+      {
+       "value": "semi",
+       "labelEn": "Semi-opaque",
+       "labelAr": "شبه معتم"
+      },
+      {
+       "value": "opaque",
+       "labelEn": "Opaque",
+       "labelAr": "معتم"
+      }
+     ],
+     "sort": 1,
+     "noteEn": "matters for dresses",
+     "noteAr": "مهم للفساتين"
+    },
+    {
+     "key": "drape",
+     "type": "one",
+     "labelEn": "Drape",
+     "labelAr": "الانسدال",
+     "options": [
+      {
+       "value": "high",
+       "labelEn": "High drape",
+       "labelAr": "انسدال عالي"
+      },
+      {
+       "value": "med",
+       "labelEn": "Medium drape",
+       "labelAr": "انسدال متوسط"
+      }
+     ],
+     "sort": 2
+    },
+    {
+     "key": "printm",
+     "type": "one",
+     "labelEn": "Print method",
+     "labelAr": "طريقة الطباعة",
+     "options": [
+      {
+       "value": "digital",
+       "labelEn": "Digital print",
+       "labelAr": "طباعة رقمية"
+      },
+      {
+       "value": "rotary",
+       "labelEn": "Rotary print",
+       "labelAr": "طباعة روتاري"
+      },
+      {
+       "value": "none",
+       "labelEn": "Plain dyed",
+       "labelAr": "مصبوغ سادة"
+      }
+     ],
+     "sort": 3
+    },
+    {
+     "key": "eco",
+     "type": "bool",
+     "labelEn": "Certification",
+     "labelAr": "الاعتماد",
+     "options": [
+      {
+       "value": "true",
+       "labelEn": "Eco-certified viscose",
+       "labelAr": "فسكوز معتمد بيئيًا"
+      }
+     ],
+     "sort": 4
+    },
+    {
+     "key": "pattern",
+     "type": "one",
+     "labelEn": "Pattern",
+     "labelAr": "النقشة",
+     "options": [
+      {
+       "value": "plain",
+       "labelEn": "Plain",
+       "labelAr": "سادة"
+      },
+      {
+       "value": "print",
+       "labelEn": "Printed",
+       "labelAr": "مطبوع"
+      }
+     ],
+     "sort": 86
+    }
+   ]
+  },
+  {
+   "id": "crepe",
+   "nameEn": "Crepe, chiffon & satin",
+   "nameAr": "كريب وشيفون وستان",
+   "aliasesAr": "كريب، شيفون، ستان",
+   "image": "/fabrics/crepe.webp",
+   "swatch": "s-satin",
+   "sort": 7,
+   "weightBands": [
+    {
+     "key": "l",
+     "labelEn": "Light under 100",
+     "labelAr": "خفيف أقل من 100",
+     "min": 0,
+     "max": 99,
+     "unit": "gsm"
+    },
+    {
+     "key": "m",
+     "labelEn": "Mid 100–180",
+     "labelAr": "متوسط 100–180",
+     "min": 100,
+     "max": 180,
+     "unit": "gsm"
+    },
+    {
+     "key": "h",
+     "labelEn": "Heavy 180+",
+     "labelAr": "تقيل 180+",
+     "min": 181,
+     "max": null,
+     "unit": "gsm"
+    }
+   ],
+   "filters": [
+    {
+     "key": "ftype",
+     "type": "one",
+     "labelEn": "Fabric",
+     "labelAr": "قماش",
+     "options": [
+      {
+       "value": "crepe",
+       "labelEn": "Crepe",
+       "labelAr": "كريب"
+      },
+      {
+       "value": "nida",
+       "labelEn": "Nida",
+       "labelAr": "نيدا",
+       "hintEn": "Matte, heavy drape, for abayas",
+       "hintAr": "مطفي وانسداله تقيل للعبايات"
+      },
+      {
+       "value": "georgette",
+       "labelEn": "Georgette",
+       "labelAr": "جورجيت"
+      },
+      {
+       "value": "chiffon",
+       "labelEn": "Chiffon",
+       "labelAr": "شيفون"
+      },
+      {
+       "value": "satin",
+       "labelEn": "Satin",
+       "labelAr": "ستان"
+      }
+     ],
+     "sort": 0
+    },
+    {
+     "key": "sheen",
+     "type": "one",
+     "labelEn": "Sheen",
+     "labelAr": "اللمعة",
+     "options": [
+      {
+       "value": "matte",
+       "labelEn": "Matte",
+       "labelAr": "مطفي"
+      },
+      {
+       "value": "semi",
+       "labelEn": "Semi-sheen",
+       "labelAr": "لمعة خفيفة"
+      },
+      {
+       "value": "high",
+       "labelEn": "High shine",
+       "labelAr": "لمعة عالية"
+      }
+     ],
+     "sort": 1
+    },
+    {
+     "key": "lining",
+     "type": "one",
+     "labelEn": "Lining",
+     "labelAr": "البطانة",
+     "options": [
+      {
+       "value": "no",
+       "labelEn": "No lining needed",
+       "labelAr": "مش محتاج بطانة"
+      },
+      {
+       "value": "yes",
+       "labelEn": "Needs lining",
+       "labelAr": "محتاج بطانة"
+      }
+     ],
+     "sort": 2
+    },
+    {
+     "key": "drape",
+     "type": "one",
+     "labelEn": "Drape",
+     "labelAr": "الانسدال",
+     "options": [
+      {
+       "value": "high",
+       "labelEn": "High drape",
+       "labelAr": "انسدال عالي"
+      },
+      {
+       "value": "med",
+       "labelEn": "Medium drape",
+       "labelAr": "انسدال متوسط"
+      }
+     ],
+     "sort": 3
+    },
+    {
+     "key": "wrinkle",
+     "type": "bool",
+     "labelEn": "Care",
+     "labelAr": "العناية",
+     "options": [
+      {
+       "value": "true",
+       "labelEn": "Wrinkle-resistant",
+       "labelAr": "مقاوم للكرمشة"
+      }
+     ],
+     "sort": 4
+    },
+    {
+     "key": "deco",
+     "type": "many",
+     "labelEn": "Decoration",
+     "labelAr": "الزينة",
+     "options": [
+      {
+       "value": "emb",
+       "labelEn": "Embroidery",
+       "labelAr": "تطريز"
+      },
+      {
+       "value": "sub",
+       "labelEn": "Sublimation print",
+       "labelAr": "طباعة سبلميشن"
+      },
+      {
+       "value": "beads",
+       "labelEn": "Beading",
+       "labelAr": "تطريز خرز"
+      }
+     ],
+     "sort": 5,
+     "noteEn": "works well with",
+     "noteAr": "مناسب مع"
+    }
+   ]
+  },
+  {
+   "id": "sport",
+   "nameEn": "Sportswear & stretch",
+   "nameAr": "أقمشة رياضية واسترتش",
+   "aliasesAr": "ليكرا، دراي فيت",
+   "image": "/fabrics/sport.webp",
+   "swatch": "s-sport",
+   "sort": 8,
+   "weightBands": [
+    {
+     "key": "l",
+     "labelEn": "Light under 140",
+     "labelAr": "خفيف أقل من 140",
+     "min": 0,
+     "max": 139,
+     "unit": "gsm"
+    },
+    {
+     "key": "m",
+     "labelEn": "Mid 140–200",
+     "labelAr": "متوسط 140–200",
+     "min": 140,
+     "max": 200,
+     "unit": "gsm"
+    },
+    {
+     "key": "h",
+     "labelEn": "Heavy 200+",
+     "labelAr": "تقيل 200+",
+     "min": 201,
+     "max": null,
+     "unit": "gsm"
+    }
+   ],
+   "filters": [
+    {
+     "key": "func",
+     "type": "many",
+     "labelEn": "Function",
+     "labelAr": "الوظيفة",
+     "options": [
+      {
+       "value": "wick",
+       "labelEn": "Moisture-wicking",
+       "labelAr": "طارد للعرق"
+      },
+      {
+       "value": "quick",
+       "labelEn": "Quick-dry",
+       "labelAr": "سريع الجفاف"
+      },
+      {
+       "value": "uv",
+       "labelEn": "UV protection",
+       "labelAr": "حماية من الشمس"
+      },
+      {
+       "value": "odor",
+       "labelEn": "Anti-odor",
+       "labelAr": "مقاوم للروائح"
+      }
+     ],
+     "sort": 0
+    },
+    {
+     "key": "sknit",
+     "type": "one",
+     "labelEn": "Knit",
+     "labelAr": "التريكو",
+     "options": [
+      {
+       "value": "interlock",
+       "labelEn": "Interlock",
+       "labelAr": "إنترلوك"
+      },
+      {
+       "value": "mesh",
+       "labelEn": "Mesh",
+       "labelAr": "ميش"
+      },
+      {
+       "value": "birdeye",
+       "labelEn": "Bird-eye",
+       "labelAr": "عين الطائر"
+      },
+      {
+       "value": "scuba",
+       "labelEn": "Scuba",
+       "labelAr": "سكوبا"
+      }
+     ],
+     "sort": 1
+    },
+    {
+     "key": "sstretch",
+     "type": "one",
+     "labelEn": "Stretch",
+     "labelAr": "استرتش",
+     "options": [
+      {
+       "value": "two",
+       "labelEn": "2-way stretch",
+       "labelAr": "استرتش في اتجاهين"
+      },
+      {
+       "value": "four",
+       "labelEn": "4-way stretch",
+       "labelAr": "استرتش في أربع اتجاهات"
+      }
+     ],
+     "sort": 2
+    },
+    {
+     "key": "subl",
+     "type": "bool",
+     "labelEn": "Printing",
+     "labelAr": "الطباعة",
+     "options": [
+      {
+       "value": "true",
+       "labelEn": "Sublimation-ready",
+       "labelAr": "جاهز لطباعة السبلميشن",
+       "hintEn": "White polyester base",
+       "hintAr": "أرضية بوليستر بيضاء"
+      }
+     ],
+     "sort": 3
+    },
+    {
+     "key": "recyc",
+     "type": "bool",
+     "labelEn": "Material",
+     "labelAr": "الخامة",
+     "options": [
+      {
+       "value": "true",
+       "labelEn": "Recycled polyester",
+       "labelAr": "بوليستر معاد تدويره"
+      }
+     ],
+     "sort": 4
+    },
+    {
+     "key": "form",
+     "type": "one",
+     "labelEn": "Knit form",
+     "labelAr": "شكل التريكو",
+     "options": [
+      {
+       "value": "tubular",
+       "labelEn": "Tubular",
+       "labelAr": "دائري"
+      },
+      {
+       "value": "open",
+       "labelEn": "Open width",
+       "labelAr": "مفتوح العرض"
+      }
+     ],
+     "sort": 85,
+     "noteEn": "how it comes off the roll",
+     "noteAr": "شكل القماش وهو خارج من التوب"
+    }
+   ]
+  },
+  {
+   "id": "suiting",
+   "nameEn": "Suiting & gabardine",
+   "nameAr": "صوف وجبردين",
+   "aliasesAr": "جبردين، صوف",
+   "image": "/fabrics/suiting.webp",
+   "swatch": "s-gabardine",
+   "sort": 9,
+   "weightBands": [
+    {
+     "key": "l",
+     "labelEn": "Summer under 220",
+     "labelAr": "صيفي أقل من 220",
+     "min": 0,
+     "max": 219,
+     "unit": "gsm"
+    },
+    {
+     "key": "m",
+     "labelEn": "All-season 220–280",
+     "labelAr": "لكل المواسم 220–280",
+     "min": 220,
+     "max": 280,
+     "unit": "gsm"
+    },
+    {
+     "key": "h",
+     "labelEn": "Winter 280+",
+     "labelAr": "شتوي 280+",
+     "min": 281,
+     "max": null,
+     "unit": "gsm"
+    }
+   ],
+   "filters": [
+    {
+     "key": "woolpct",
+     "type": "one",
+     "labelEn": "Wool content",
+     "labelAr": "نسبة الصوف",
+     "options": [
+      {
+       "value": "w0",
+       "labelEn": "No wool",
+       "labelAr": "بدون صوف"
+      },
+      {
+       "value": "w30",
+       "labelEn": "Up to 50% wool",
+       "labelAr": "حتى 50% صوف"
+      },
+      {
+       "value": "w50",
+       "labelEn": "50%+ wool",
+       "labelAr": "50%+ صوف"
+      }
+     ],
+     "sort": 0
+    },
+    {
+     "key": "sweave",
+     "type": "one",
+     "labelEn": "Weave",
+     "labelAr": "النسيج",
+     "options": [
+      {
+       "value": "gabardine",
+       "labelEn": "Gabardine",
+       "labelAr": "جبردين"
+      },
+      {
+       "value": "twill",
+       "labelEn": "Twill",
+       "labelAr": "تويل"
+      },
+      {
+       "value": "herringbone",
+       "labelEn": "Herringbone",
+       "labelAr": "عظمة السمكة"
+      },
+      {
+       "value": "plain",
+       "labelEn": "Plain",
+       "labelAr": "سادة"
+      }
+     ],
+     "sort": 1
+    },
+    {
+     "key": "season",
+     "type": "one",
+     "labelEn": "Season",
+     "labelAr": "الموسم",
+     "options": [
+      {
+       "value": "summer",
+       "labelEn": "Summer",
+       "labelAr": "صيفي"
+      },
+      {
+       "value": "all",
+       "labelEn": "All-season",
+       "labelAr": "لكل المواسم"
+      },
+      {
+       "value": "winter",
+       "labelEn": "Winter",
+       "labelAr": "شتوي"
+      }
+     ],
+     "sort": 2
+    },
+    {
+     "key": "wrinkle",
+     "type": "bool",
+     "labelEn": "Care",
+     "labelAr": "العناية",
+     "options": [
+      {
+       "value": "true",
+       "labelEn": "Wrinkle-resistant",
+       "labelAr": "مقاوم للكرمشة"
+      }
+     ],
+     "sort": 3
+    },
+    {
+     "key": "stretch",
+     "type": "bool",
+     "labelEn": "Stretch",
+     "labelAr": "استرتش",
+     "options": [
+      {
+       "value": "true",
+       "labelEn": "With stretch",
+       "labelAr": "فيه استرتش"
+      }
+     ],
+     "sort": 4
+    },
+    {
+     "key": "repel",
+     "type": "bool",
+     "labelEn": "Finish",
+     "labelAr": "التجهيز",
+     "options": [
+      {
+       "value": "true",
+       "labelEn": "Water-repellent",
+       "labelAr": "طارد للمياه"
+      }
+     ],
+     "sort": 5
+    }
+   ]
+  }
+ ],
+ "colors": [
+  {
+   "key": "indigo",
+   "nameEn": "Indigo",
+   "nameAr": "نيلي",
+   "swatch": "#2e4a7a"
+  },
+  {
+   "key": "black",
+   "nameEn": "Black",
+   "nameAr": "أسود",
+   "swatch": "#1d1f24"
+  },
+  {
+   "key": "light-wash",
+   "nameEn": "Light wash",
+   "nameAr": "غسيل فاتح",
+   "swatch": "#8fa8d0"
+  },
+  {
+   "key": "ecru",
+   "nameEn": "Ecru",
+   "nameAr": "أوف وايت",
+   "swatch": "#e8dfcc"
+  },
+  {
+   "key": "grey",
+   "nameEn": "Grey",
+   "nameAr": "رمادي",
+   "swatch": "#8a8f99"
+  },
+  {
+   "key": "white",
+   "nameEn": "White",
+   "nameAr": "أبيض",
+   "swatch": "#f4f4f1"
+  },
+  {
+   "key": "navy",
+   "nameEn": "Navy",
+   "nameAr": "كحلي",
+   "swatch": "#1f2a44"
+  },
+  {
+   "key": "beige",
+   "nameEn": "Beige",
+   "nameAr": "بيج",
+   "swatch": "#d6c6a8"
+  },
+  {
+   "key": "olive",
+   "nameEn": "Olive",
+   "nameAr": "زيتي",
+   "swatch": "#5b6b52"
+  },
+  {
+   "key": "burgundy",
+   "nameEn": "Burgundy",
+   "nameAr": "نبيتي",
+   "swatch": "#7a2e3b"
+  },
+  {
+   "key": "dusty-pink",
+   "nameEn": "Dusty pink",
+   "nameAr": "وردي هادي",
+   "swatch": "#e3c2c9"
+  },
+  {
+   "key": "purple",
+   "nameEn": "Purple",
+   "nameAr": "بنفسجي",
+   "swatch": "#6b4a80"
+  },
+  {
+   "key": "teal",
+   "nameEn": "Teal",
+   "nameAr": "بترولي",
+   "swatch": "#1d5262"
+  },
+  {
+   "key": "brown",
+   "nameEn": "Brown",
+   "nameAr": "بني",
+   "swatch": "#5c5344"
+  },
+  {
+   "key": "print",
+   "nameEn": "Print",
+   "nameAr": "طباعة",
+   "swatch": "conic-gradient(#e2a33a,#2f6b5a,#b54a5a,#e2a33a)"
+  }
+ ],
+ "garments": [
+  {
+   "key": "hoodies",
+   "nameEn": "Hoodies",
+   "nameAr": "هوديز",
+   "sort": 0
+  },
+  {
+   "key": "t-shirts",
+   "nameEn": "T-shirts",
+   "nameAr": "تيشيرتات",
+   "sort": 1
+  },
+  {
+   "key": "shirts",
+   "nameEn": "Shirts",
+   "nameAr": "قمصان",
+   "sort": 2
+  },
+  {
+   "key": "trousers",
+   "nameEn": "Trousers",
+   "nameAr": "بناطيل",
+   "sort": 3
+  },
+  {
+   "key": "jackets",
+   "nameEn": "Jackets",
+   "nameAr": "جواكت",
+   "sort": 4
+  },
+  {
+   "key": "dresses",
+   "nameEn": "Dresses",
+   "nameAr": "فساتين",
+   "sort": 5
+  },
+  {
+   "key": "abayas",
+   "nameEn": "Abayas",
+   "nameAr": "عبايات",
+   "sort": 6
+  },
+  {
+   "key": "sportswear",
+   "nameEn": "Sportswear",
+   "nameAr": "ملابس رياضية",
+   "sort": 7
+  }
+ ],
+ "compositions": [
+  {
+   "key": "pel",
+   "nameEn": "Polyester + elastane",
+   "nameAr": "بوليستر + إيلاستان"
+  },
+  {
+   "key": "pv",
+   "nameEn": "Poly-viscose",
+   "nameAr": "بوليستر وفسكوز"
+  },
+  {
+   "key": "c100",
+   "nameEn": "100% cotton",
+   "nameAr": "100% قطن"
+  },
+  {
+   "key": "cvc",
+   "nameEn": "CVC 80/20",
+   "nameAr": "CVC 80/20"
+  },
+  {
+   "key": "c6040",
+   "nameEn": "60/40 cotton-poly",
+   "nameAr": "60/40 قطن وبوليستر"
+  },
+  {
+   "key": "cel",
+   "nameEn": "Cotton + elastane",
+   "nameAr": "قطن + إيلاستان"
+  },
+  {
+   "key": "cpo",
+   "nameEn": "Cotton + polyester",
+   "nameAr": "قطن + بوليستر"
+  },
+  {
+   "key": "vis",
+   "nameEn": "Viscose",
+   "nameAr": "فسكوز"
+  },
+  {
+   "key": "poly",
+   "nameEn": "Polyester",
+   "nameAr": "بوليستر"
+  },
+  {
+   "key": "lin",
+   "nameEn": "Linen blend",
+   "nameAr": "خليط كتان"
+  },
+  {
+   "key": "wool",
+   "nameEn": "Wool blend",
+   "nameAr": "خليط صوف"
+  }
+ ],
+ "feels": [
+  {
+   "key": "Soft",
+   "nameEn": "Soft",
+   "nameAr": "ناعم",
+   "sort": 0
+  },
+  {
+   "key": "Flowy",
+   "nameEn": "Flowy",
+   "nameAr": "انسيابي",
+   "sort": 1
+  },
+  {
+   "key": "Structured",
+   "nameEn": "Structured",
+   "nameAr": "ماسك نفسه",
+   "sort": 2
+  },
+  {
+   "key": "Stretchy",
+   "nameEn": "Stretchy",
+   "nameAr": "استرتش",
+   "sort": 3
+  },
+  {
+   "key": "Summer",
+   "nameEn": "Summer",
+   "nameAr": "صيفي",
+   "sort": 4
+  },
+  {
+   "key": "Winter",
+   "nameEn": "Winter",
+   "nameAr": "شتوي",
+   "sort": 5
+  }
+ ],
+ "suppliers": [
+  {
+   "slug": "nvm",
+   "nameEn": "Nile Valley Mills",
+   "nameAr": "مصانع وادي النيل",
+   "type": "mill",
+   "areaEn": "El-Mahalla El-Kubra",
+   "areaAr": "المحلة الكبرى",
+   "specialtyEn": "Cotton & viscose wovens",
+   "specialtyAr": "أقمشة قطن وفسكوز منسوجة",
+   "foundedYear": 1987,
+   "replyHours": 6,
+   "logo": "/suppliers/nvm.svg",
+   "ini": "NV"
+  },
+  {
+   "slug": "ddw",
+   "nameEn": "Delta Denim Works",
+   "nameAr": "مصانع دلتا للجينز",
+   "type": "mill",
+   "areaEn": "Sadat City",
+   "areaAr": "مدينة السادات",
+   "specialtyEn": "Denim",
+   "specialtyAr": "جينز",
+   "foundedYear": 2009,
+   "replyHours": 4,
+   "logo": "/suppliers/ddw.svg",
+   "ini": "DD"
+  },
+  {
+   "slug": "skc",
+   "nameEn": "Sadat Knit Co.",
+   "nameAr": "السادات للتريكو",
+   "type": "mill",
+   "areaEn": "Sadat City",
+   "areaAr": "مدينة السادات",
+   "specialtyEn": "Knits: jersey, fleece, rib",
+   "specialtyAr": "تريكو: جيرسي وميلتون وريب",
+   "foundedYear": 2014,
+   "replyHours": 3,
+   "logo": "/suppliers/skc.svg",
+   "ini": "SK"
+  },
+  {
+   "slug": "emt",
+   "nameEn": "El-Mousky Textile House",
+   "nameAr": "بيت أقمشة الموسكي",
+   "type": "trader",
+   "areaEn": "El-Mousky, Cairo",
+   "areaAr": "الموسكي، القاهرة",
+   "specialtyEn": "Mixed wovens & leftovers",
+   "specialtyAr": "أقمشة منسوجة متنوعة وبواقي مخزون",
+   "foundedYear": 1995,
+   "replyHours": 2,
+   "logo": "/suppliers/emt.svg",
+   "ini": "EM"
+  },
+  {
+   "slug": "atl",
+   "nameEn": "Atlas Fabric Trading",
+   "nameAr": "أطلس لتجارة الأقمشة",
+   "type": "trader",
+   "areaEn": "Ataba, Cairo",
+   "areaAr": "العتبة، القاهرة",
+   "specialtyEn": "Wide catalog, local & imported",
+   "specialtyAr": "تشكيلة كبيرة محلية ومستوردة",
+   "foundedYear": 2003,
+   "replyHours": 5,
+   "logo": "/suppliers/atl.svg",
+   "ini": "AT"
+  },
+  {
+   "slug": "cri",
+   "nameEn": "Crescent Imports",
+   "nameAr": "الهلال للاستيراد",
+   "type": "trader",
+   "areaEn": "Nasr City, Cairo",
+   "areaAr": "مدينة نصر، القاهرة",
+   "specialtyEn": "Imported fabrics & surplus lots",
+   "specialtyAr": "أقمشة مستوردة وبواقي دفعات",
+   "foundedYear": 2011,
+   "replyHours": 8,
+   "logo": "/suppliers/cri.svg",
+   "ini": "CI"
+  }
+ ],
+ "fabrics": [
+  {
+   "legacyId": 1,
+   "supplier": "nvm",
+   "category": "cotton",
+   "supplierRef": "NV-001",
+   "nameEn": "Cotton Poplin 120",
+   "nameAr": "قطن بوبلين 120",
+   "unit": "m",
+   "gsm": 120,
+   "widthCm": 150,
+   "compositionEn": "100% cotton",
+   "compositionAr": "100% قطن",
+   "compositionKey": "c100",
+   "shrinkagePct": 3,
+   "sanforized": false,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "shirts",
+    "dresses"
+   ],
+   "feels": [
+    "Summer",
+    "Structured"
+   ],
+   "attributes": {
+    "weave": "poplin",
+    "finish": "merc",
+    "opacity": "semi",
+    "stretch": false,
+    "gdye": false
+   },
+   "swatch": "s-poplin",
+   "colors": [
+    "white",
+    "beige",
+    "navy"
+   ],
+   "daysSinceUpdate": 2,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 118
+    },
+    {
+     "minQty": 250,
+     "price": 108
+    },
+    {
+     "minQty": 500,
+     "price": 96
+    }
+   ]
+  },
+  {
+   "legacyId": 2,
+   "supplier": "nvm",
+   "category": "cotton",
+   "supplierRef": "NV-002",
+   "nameEn": "Cotton Twill 260",
+   "nameAr": "قطن تويل 260",
+   "unit": "m",
+   "gsm": 260,
+   "widthCm": 155,
+   "compositionEn": "100% cotton",
+   "compositionAr": "100% قطن",
+   "compositionKey": "c100",
+   "shrinkagePct": 2.5,
+   "sanforized": true,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "trousers",
+    "jackets"
+   ],
+   "feels": [
+    "Structured"
+   ],
+   "attributes": {
+    "weave": "twill",
+    "finish": "peach",
+    "opacity": "opaque",
+    "stretch": false,
+    "gdye": true
+   },
+   "swatch": "s-twill",
+   "colors": [
+    "beige",
+    "olive",
+    "navy",
+    "black"
+   ],
+   "daysSinceUpdate": 5,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 142
+    },
+    {
+     "minQty": 250,
+     "price": 130
+    },
+    {
+     "minQty": 500,
+     "price": 118
+    }
+   ]
+  },
+  {
+   "legacyId": 3,
+   "supplier": "atl",
+   "category": "cotton",
+   "supplierRef": "AT-003",
+   "nameEn": "Washed Canvas 340",
+   "nameAr": "مغسول كانفاس 340",
+   "unit": "m",
+   "gsm": 340,
+   "widthCm": 150,
+   "compositionEn": "100% cotton",
+   "compositionAr": "100% قطن",
+   "compositionKey": "c100",
+   "shrinkagePct": 4,
+   "sanforized": false,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "trousers",
+    "jackets"
+   ],
+   "feels": [
+    "Structured",
+    "Winter"
+   ],
+   "attributes": {
+    "weave": "canvas",
+    "finish": "none",
+    "opacity": "opaque",
+    "stretch": false,
+    "gdye": true
+   },
+   "swatch": "s-canvas",
+   "colors": [
+    "beige",
+    "brown"
+   ],
+   "daysSinceUpdate": 9,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 160
+    },
+    {
+     "minQty": 250,
+     "price": 150
+    },
+    {
+     "minQty": 500,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 4,
+   "supplier": "emt",
+   "category": "linen",
+   "supplierRef": "EM-004",
+   "nameEn": "Linen-Viscose Slub",
+   "nameAr": "كتان-فسكوز سلاب",
+   "unit": "m",
+   "gsm": 180,
+   "widthCm": 145,
+   "compositionEn": "55% linen, 45% viscose",
+   "compositionAr": "55% كتان, 45% فسكوز",
+   "compositionKey": "lin",
+   "shrinkagePct": 5,
+   "sanforized": false,
+   "moq": 30,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "shirts",
+    "dresses"
+   ],
+   "feels": [
+    "Summer",
+    "Flowy"
+   ],
+   "attributes": {
+    "linpct": "l55",
+    "partner": "viscose",
+    "hand": "washed",
+    "slub": true,
+    "opacity": "semi",
+    "gwash": true
+   },
+   "swatch": "s-linen",
+   "colors": [
+    "ecru",
+    "beige",
+    "olive"
+   ],
+   "daysSinceUpdate": 3,
+   "prices": [
+    {
+     "minQty": 30,
+     "price": 175
+    },
+    {
+     "minQty": 250,
+     "price": 165
+    },
+    {
+     "minQty": 500,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 5,
+   "supplier": "ddw",
+   "category": "denim",
+   "supplierRef": "DD-005",
+   "nameEn": "Indigo Comfort Denim",
+   "nameAr": "نيلي مريح جينز",
+   "unit": "m",
+   "gsm": 407,
+   "widthCm": 160,
+   "compositionEn": "98% cotton, 2% elastane",
+   "compositionAr": "98% قطن, 2% إيلاستان",
+   "compositionKey": "cel",
+   "shrinkagePct": 2,
+   "sanforized": true,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "trousers",
+    "jackets"
+   ],
+   "feels": [
+    "Structured",
+    "Stretchy"
+   ],
+   "attributes": {
+    "stretch": "comfort",
+    "wash": "rinse"
+   },
+   "swatch": "s-denim",
+   "colors": [
+    "indigo"
+   ],
+   "daysSinceUpdate": 1,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 155
+    },
+    {
+     "minQty": 250,
+     "price": 142
+    },
+    {
+     "minQty": 500,
+     "price": 128
+    }
+   ]
+  },
+  {
+   "legacyId": 6,
+   "supplier": "cri",
+   "category": "denim",
+   "supplierRef": "CI-006",
+   "nameEn": "Light Wash Denim",
+   "nameAr": "غسيل فاتح جينز",
+   "unit": "m",
+   "gsm": 305,
+   "widthCm": 150,
+   "compositionEn": "100% cotton",
+   "compositionAr": "100% قطن",
+   "compositionKey": "c100",
+   "shrinkagePct": 4,
+   "sanforized": false,
+   "moq": 0,
+   "rollSize": 50,
+   "sampleAvailable": false,
+   "repeatSupply": "leftover",
+   "garments": [
+    "trousers",
+    "shirts"
+   ],
+   "feels": [
+    "Summer"
+   ],
+   "attributes": {
+    "stretch": "rigid",
+    "wash": "light"
+   },
+   "swatch": "s-denimlight",
+   "colors": [
+    "light-wash"
+   ],
+   "daysSinceUpdate": 14,
+   "prices": [
+    {
+     "minQty": 1,
+     "price": 110
+    },
+    {
+     "minQty": 250,
+     "price": null
+    },
+    {
+     "minQty": 500,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 19,
+   "supplier": "ddw",
+   "category": "denim",
+   "supplierRef": "DD-019",
+   "nameEn": "Raw Rigid Denim",
+   "nameAr": "خام بدون استرتش جينز",
+   "unit": "m",
+   "gsm": 475,
+   "widthCm": 150,
+   "compositionEn": "100% cotton",
+   "compositionAr": "100% قطن",
+   "compositionKey": "c100",
+   "shrinkagePct": 3,
+   "sanforized": true,
+   "moq": 100,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "trousers",
+    "jackets"
+   ],
+   "feels": [
+    "Structured",
+    "Winter"
+   ],
+   "attributes": {
+    "stretch": "rigid",
+    "wash": "raw"
+   },
+   "swatch": "s-denimraw",
+   "colors": [
+    "indigo"
+   ],
+   "daysSinceUpdate": 3,
+   "prices": [
+    {
+     "minQty": 100,
+     "price": 210
+    },
+    {
+     "minQty": 250,
+     "price": 195
+    },
+    {
+     "minQty": 500,
+     "price": 180
+    }
+   ]
+  },
+  {
+   "legacyId": 20,
+   "supplier": "ddw",
+   "category": "denim",
+   "supplierRef": "DD-020",
+   "nameEn": "Black Super Stretch",
+   "nameAr": "أسود استرتش عالي",
+   "unit": "m",
+   "gsm": 356,
+   "widthCm": 165,
+   "compositionEn": "70% cotton, 27% polyester, 3% elastane",
+   "compositionAr": "70% قطن, 27% بوليستر, 3% إيلاستان",
+   "compositionKey": "cpo",
+   "shrinkagePct": 1.5,
+   "sanforized": true,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "trousers"
+   ],
+   "feels": [
+    "Stretchy"
+   ],
+   "attributes": {
+    "stretch": "super",
+    "wash": "rinse"
+   },
+   "swatch": "s-denimblack",
+   "colors": [
+    "black"
+   ],
+   "daysSinceUpdate": 2,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 148
+    },
+    {
+     "minQty": 250,
+     "price": 136
+    },
+    {
+     "minQty": 500,
+     "price": 125
+    }
+   ]
+  },
+  {
+   "legacyId": 21,
+   "supplier": "atl",
+   "category": "denim",
+   "supplierRef": "AT-021",
+   "nameEn": "Grey Comfort Denim",
+   "nameAr": "رمادي مريح جينز",
+   "unit": "m",
+   "gsm": 373,
+   "widthCm": 155,
+   "compositionEn": "98% cotton, 2% elastane",
+   "compositionAr": "98% قطن, 2% إيلاستان",
+   "compositionKey": "cel",
+   "shrinkagePct": 3,
+   "sanforized": true,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "trousers",
+    "jackets"
+   ],
+   "feels": [
+    "Stretchy"
+   ],
+   "attributes": {
+    "stretch": "comfort",
+    "wash": "stone"
+   },
+   "swatch": "s-denimgrey",
+   "colors": [
+    "grey"
+   ],
+   "daysSinceUpdate": 6,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 140
+    },
+    {
+     "minQty": 250,
+     "price": 132
+    },
+    {
+     "minQty": 500,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 22,
+   "supplier": "ddw",
+   "category": "denim",
+   "supplierRef": "DD-022",
+   "nameEn": "Ecru Rigid Denim",
+   "nameAr": "أوف وايت بدون استرتش جينز",
+   "unit": "m",
+   "gsm": 339,
+   "widthCm": 150,
+   "compositionEn": "100% cotton",
+   "compositionAr": "100% قطن",
+   "compositionKey": "c100",
+   "shrinkagePct": 3,
+   "sanforized": true,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "trousers",
+    "jackets"
+   ],
+   "feels": [
+    "Structured",
+    "Summer"
+   ],
+   "attributes": {
+    "stretch": "rigid",
+    "wash": "raw"
+   },
+   "swatch": "s-denimecru",
+   "colors": [
+    "ecru"
+   ],
+   "daysSinceUpdate": 4,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 150
+    },
+    {
+     "minQty": 250,
+     "price": 140
+    },
+    {
+     "minQty": 500,
+     "price": 130
+    }
+   ]
+  },
+  {
+   "legacyId": 23,
+   "supplier": "cri",
+   "category": "denim",
+   "supplierRef": "CI-023",
+   "nameEn": "Skinny Super Stretch",
+   "nameAr": "سكيني استرتش عالي",
+   "unit": "m",
+   "gsm": 322,
+   "widthCm": 160,
+   "compositionEn": "75% cotton, 22% polyester, 3% elastane",
+   "compositionAr": "75% قطن, 22% بوليستر, 3% إيلاستان",
+   "compositionKey": "cpo",
+   "shrinkagePct": 1.5,
+   "sanforized": true,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "trousers"
+   ],
+   "feels": [
+    "Stretchy"
+   ],
+   "attributes": {
+    "stretch": "super",
+    "wash": "stone"
+   },
+   "swatch": "s-denim",
+   "colors": [
+    "indigo"
+   ],
+   "daysSinceUpdate": 5,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 132
+    },
+    {
+     "minQty": 250,
+     "price": 124
+    },
+    {
+     "minQty": 500,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 24,
+   "supplier": "atl",
+   "category": "denim",
+   "supplierRef": "AT-024",
+   "nameEn": "Lightweight Shirting Denim",
+   "nameAr": "وزن خفيف للقمصان جينز",
+   "unit": "m",
+   "gsm": 203,
+   "widthCm": 150,
+   "compositionEn": "100% cotton",
+   "compositionAr": "100% قطن",
+   "compositionKey": "c100",
+   "shrinkagePct": 3,
+   "sanforized": false,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "shirts",
+    "dresses"
+   ],
+   "feels": [
+    "Summer",
+    "Soft"
+   ],
+   "attributes": {
+    "stretch": "rigid",
+    "wash": "rinse"
+   },
+   "swatch": "s-denimlight",
+   "colors": [
+    "light-wash",
+    "indigo"
+   ],
+   "daysSinceUpdate": 3,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 105
+    },
+    {
+     "minQty": 250,
+     "price": 98
+    },
+    {
+     "minQty": 500,
+     "price": 90
+    }
+   ]
+  },
+  {
+   "legacyId": 25,
+   "supplier": "ddw",
+   "category": "denim",
+   "supplierRef": "DD-025",
+   "nameEn": "Heavy Workwear Denim",
+   "nameAr": "تقيل ملابس العمل جينز",
+   "unit": "m",
+   "gsm": 458,
+   "widthCm": 155,
+   "compositionEn": "100% cotton",
+   "compositionAr": "100% قطن",
+   "compositionKey": "c100",
+   "shrinkagePct": 2.5,
+   "sanforized": true,
+   "moq": 100,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "jackets",
+    "trousers"
+   ],
+   "feels": [
+    "Structured",
+    "Winter"
+   ],
+   "attributes": {
+    "stretch": "rigid",
+    "wash": "rinse"
+   },
+   "swatch": "s-denimraw",
+   "colors": [
+    "indigo",
+    "black"
+   ],
+   "daysSinceUpdate": 7,
+   "prices": [
+    {
+     "minQty": 100,
+     "price": 185
+    },
+    {
+     "minQty": 250,
+     "price": 172
+    },
+    {
+     "minQty": 500,
+     "price": 160
+    }
+   ]
+  },
+  {
+   "legacyId": 26,
+   "supplier": "emt",
+   "category": "denim",
+   "supplierRef": "EM-026",
+   "nameEn": "Black Rigid Leftover",
+   "nameAr": "أسود بدون استرتش بواقي مخزون",
+   "unit": "m",
+   "gsm": 407,
+   "widthCm": 150,
+   "compositionEn": "100% cotton",
+   "compositionAr": "100% قطن",
+   "compositionKey": "c100",
+   "shrinkagePct": 3,
+   "sanforized": true,
+   "moq": 0,
+   "rollSize": 50,
+   "sampleAvailable": false,
+   "repeatSupply": "leftover",
+   "garments": [
+    "trousers",
+    "jackets"
+   ],
+   "feels": [
+    "Structured"
+   ],
+   "attributes": {
+    "stretch": "rigid",
+    "wash": "raw"
+   },
+   "swatch": "s-denimblack",
+   "colors": [
+    "black"
+   ],
+   "daysSinceUpdate": 12,
+   "prices": [
+    {
+     "minQty": 1,
+     "price": 98
+    },
+    {
+     "minQty": 250,
+     "price": null
+    },
+    {
+     "minQty": 500,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 7,
+   "supplier": "skc",
+   "category": "jersey",
+   "supplierRef": "SK-007",
+   "nameEn": "Combed Single Jersey 180",
+   "nameAr": "ممشط سنجل جيرسي 180",
+   "unit": "kg",
+   "gsm": 180,
+   "widthCm": 180,
+   "compositionEn": "100% combed cotton",
+   "compositionAr": "100% قطن ممشط",
+   "compositionKey": "c100",
+   "shrinkagePct": 5,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "t-shirts"
+   ],
+   "feels": [
+    "Soft"
+   ],
+   "attributes": {
+    "form": "tubular",
+    "knit": "single",
+    "yarn": "combed",
+    "finish": "silicone",
+    "print": [
+     "screen",
+     "dtf",
+     "dtg"
+    ],
+    "pill": true,
+    "pfd": false
+   },
+   "swatch": "s-jersey",
+   "colors": [
+    "black",
+    "white",
+    "navy",
+    "grey"
+   ],
+   "daysSinceUpdate": 2,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 210
+    },
+    {
+     "minQty": 125,
+     "price": 195
+    },
+    {
+     "minQty": 250,
+     "price": 180
+    }
+   ]
+  },
+  {
+   "legacyId": 8,
+   "supplier": "atl",
+   "category": "jersey",
+   "supplierRef": "AT-008",
+   "nameEn": "Optic White Jersey 160",
+   "nameAr": "ناصع أبيض جيرسي 160",
+   "unit": "kg",
+   "gsm": 160,
+   "widthCm": 175,
+   "compositionEn": "95% cotton, 5% elastane",
+   "compositionAr": "95% قطن, 5% إيلاستان",
+   "compositionKey": "cel",
+   "shrinkagePct": 4,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "t-shirts",
+    "sportswear"
+   ],
+   "feels": [
+    "Soft",
+    "Stretchy"
+   ],
+   "attributes": {
+    "form": "open",
+    "knit": "single",
+    "yarn": "combed",
+    "finish": "none",
+    "print": [
+     "screen",
+     "dtf"
+    ],
+    "pill": false,
+    "pfd": false
+   },
+   "swatch": "s-jerseywhite",
+   "colors": [
+    "white"
+   ],
+   "daysSinceUpdate": 6,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 225
+    },
+    {
+     "minQty": 125,
+     "price": 215
+    },
+    {
+     "minQty": 250,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 9,
+   "supplier": "skc",
+   "category": "fleece",
+   "supplierRef": "SK-009",
+   "nameEn": "Brushed Fleece 320",
+   "nameAr": "ميلتون موبر 320",
+   "unit": "kg",
+   "gsm": 320,
+   "widthCm": 185,
+   "compositionEn": "80% cotton, 20% polyester",
+   "compositionAr": "80% قطن, 20% بوليستر",
+   "compositionKey": "cvc",
+   "shrinkagePct": 4,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "hoodies"
+   ],
+   "feels": [
+    "Soft",
+    "Winter"
+   ],
+   "attributes": {
+    "form": "open",
+    "back": "brushed",
+    "fwash": "garment",
+    "print": [
+     "screen",
+     "dtf",
+     "emb"
+    ],
+    "pill": true,
+    "yarn": "carded",
+    "pfd": false,
+    "finish": "none",
+    "elas": false
+   },
+   "swatch": "s-fleece",
+   "colors": [
+    "grey",
+    "black",
+    "navy",
+    "beige"
+   ],
+   "daysSinceUpdate": 4,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 235
+    },
+    {
+     "minQty": 125,
+     "price": 220
+    },
+    {
+     "minQty": 250,
+     "price": 205
+    }
+   ]
+  },
+  {
+   "legacyId": 10,
+   "supplier": "emt",
+   "category": "fleece",
+   "supplierRef": "EM-010",
+   "nameEn": "French Terry Melton 280",
+   "nameAr": "ميلتون حلقات ميلتون 280",
+   "unit": "kg",
+   "gsm": 280,
+   "widthCm": 180,
+   "compositionEn": "100% cotton",
+   "compositionAr": "100% قطن",
+   "compositionKey": "c100",
+   "shrinkagePct": 5,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "hoodies"
+   ],
+   "feels": [
+    "Soft"
+   ],
+   "attributes": {
+    "form": "tubular",
+    "back": "terry",
+    "fwash": "acid",
+    "print": [
+     "screen",
+     "dtf",
+     "puff",
+     "emb"
+    ],
+    "pill": false,
+    "yarn": "combed",
+    "pfd": false,
+    "finish": "enzyme",
+    "elas": false
+   },
+   "swatch": "s-terry",
+   "colors": [
+    "beige",
+    "olive"
+   ],
+   "daysSinceUpdate": 7,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 240
+    },
+    {
+     "minQty": 125,
+     "price": 230
+    },
+    {
+     "minQty": 250,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 27,
+   "supplier": "skc",
+   "category": "fleece",
+   "supplierRef": "SK-027",
+   "nameEn": "Heavyweight Terry 420",
+   "nameAr": "وزن تقيل ميلتون حلقات 420",
+   "unit": "kg",
+   "gsm": 420,
+   "widthCm": 180,
+   "compositionEn": "100% combed cotton",
+   "compositionAr": "100% قطن ممشط",
+   "compositionKey": "c100",
+   "shrinkagePct": 4,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "hoodies"
+   ],
+   "feels": [
+    "Structured",
+    "Winter"
+   ],
+   "attributes": {
+    "form": "open",
+    "back": "terry",
+    "fwash": "acid",
+    "print": [
+     "screen",
+     "puff",
+     "emb"
+    ],
+    "pill": true,
+    "yarn": "combed",
+    "pfd": false,
+    "finish": "silicone",
+    "elas": false
+   },
+   "swatch": "s-terry",
+   "colors": [
+    "black",
+    "grey",
+    "beige",
+    "navy"
+   ],
+   "daysSinceUpdate": 2,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 290
+    },
+    {
+     "minQty": 125,
+     "price": 275
+    },
+    {
+     "minQty": 250,
+     "price": 260
+    }
+   ]
+  },
+  {
+   "legacyId": 28,
+   "supplier": "skc",
+   "category": "fleece",
+   "supplierRef": "SK-028",
+   "nameEn": "PFD Terry 360 (for garment dye)",
+   "nameAr": "PFD ميلتون حلقات 360 (للصباغة بعد الخياطة)",
+   "unit": "kg",
+   "gsm": 360,
+   "widthCm": 180,
+   "compositionEn": "100% combed cotton, prepared for dye",
+   "compositionAr": "100% قطن ممشط, جاهز للصباغة",
+   "compositionKey": "c100",
+   "shrinkagePct": 6,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "hoodies"
+   ],
+   "feels": [
+    "Soft"
+   ],
+   "attributes": {
+    "form": "tubular",
+    "back": "terry",
+    "fwash": "acid",
+    "print": [
+     "screen",
+     "dtf",
+     "puff",
+     "emb"
+    ],
+    "pill": true,
+    "yarn": "combed",
+    "pfd": true,
+    "finish": "none",
+    "elas": false
+   },
+   "swatch": "s-jerseywhite",
+   "colors": [
+    "white"
+   ],
+   "daysSinceUpdate": 3,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 255
+    },
+    {
+     "minQty": 125,
+     "price": 240
+    },
+    {
+     "minQty": 250,
+     "price": 228
+    }
+   ]
+  },
+  {
+   "legacyId": 29,
+   "supplier": "atl",
+   "category": "fleece",
+   "supplierRef": "AT-029",
+   "nameEn": "CVC Brushed Fleece 300",
+   "nameAr": "CVC ميلتون موبر 300",
+   "unit": "kg",
+   "gsm": 300,
+   "widthCm": 185,
+   "compositionEn": "80% cotton, 20% polyester",
+   "compositionAr": "80% قطن, 20% بوليستر",
+   "compositionKey": "cvc",
+   "shrinkagePct": 3,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "hoodies"
+   ],
+   "feels": [
+    "Soft",
+    "Winter"
+   ],
+   "attributes": {
+    "form": "open",
+    "back": "brushed",
+    "fwash": "garment",
+    "print": [
+     "screen",
+     "dtf",
+     "emb"
+    ],
+    "pill": true,
+    "yarn": "carded",
+    "pfd": false,
+    "finish": "none",
+    "elas": false
+   },
+   "swatch": "s-fleece",
+   "colors": [
+    "black",
+    "grey",
+    "navy",
+    "burgundy"
+   ],
+   "daysSinceUpdate": 5,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 215
+    },
+    {
+     "minQty": 125,
+     "price": 205
+    },
+    {
+     "minQty": 250,
+     "price": 195
+    }
+   ]
+  },
+  {
+   "legacyId": 30,
+   "supplier": "cri",
+   "category": "fleece",
+   "supplierRef": "CI-030",
+   "nameEn": "60/40 Value Fleece 280",
+   "nameAr": "60/40 اقتصادي ميلتون 280",
+   "unit": "kg",
+   "gsm": 280,
+   "widthCm": 180,
+   "compositionEn": "60% cotton, 40% polyester",
+   "compositionAr": "60% قطن, 40% بوليستر",
+   "compositionKey": "c6040",
+   "shrinkagePct": 2,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "hoodies"
+   ],
+   "feels": [
+    "Winter"
+   ],
+   "attributes": {
+    "form": "open",
+    "back": "brushed",
+    "fwash": "no",
+    "print": [
+     "dtf"
+    ],
+    "pill": false,
+    "yarn": "oe",
+    "pfd": false,
+    "finish": "none",
+    "elas": false
+   },
+   "swatch": "s-fleece",
+   "colors": [
+    "black",
+    "navy",
+    "grey"
+   ],
+   "daysSinceUpdate": 9,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 170
+    },
+    {
+     "minQty": 125,
+     "price": 160
+    },
+    {
+     "minQty": 250,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 31,
+   "supplier": "atl",
+   "category": "fleece",
+   "supplierRef": "AT-031",
+   "nameEn": "Stretch French Terry 300",
+   "nameAr": "استرتش ميلتون حلقات 300",
+   "unit": "kg",
+   "gsm": 300,
+   "widthCm": 175,
+   "compositionEn": "95% cotton, 5% elastane",
+   "compositionAr": "95% قطن, 5% إيلاستان",
+   "compositionKey": "cel",
+   "shrinkagePct": 3,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "hoodies",
+    "sportswear"
+   ],
+   "feels": [
+    "Soft",
+    "Stretchy"
+   ],
+   "attributes": {
+    "form": "open",
+    "back": "terry",
+    "fwash": "garment",
+    "print": [
+     "screen",
+     "dtf",
+     "emb"
+    ],
+    "pill": true,
+    "yarn": "combed",
+    "pfd": false,
+    "finish": "peached",
+    "elas": true
+   },
+   "swatch": "s-rib",
+   "colors": [
+    "black",
+    "olive"
+   ],
+   "daysSinceUpdate": 4,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 260
+    },
+    {
+     "minQty": 125,
+     "price": 248
+    },
+    {
+     "minQty": 250,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 32,
+   "supplier": "skc",
+   "category": "fleece",
+   "supplierRef": "SK-032",
+   "nameEn": "Peached Brushed Fleece 340",
+   "nameAr": "ملمس خوخي ميلتون موبر 340",
+   "unit": "kg",
+   "gsm": 340,
+   "widthCm": 185,
+   "compositionEn": "100% combed cotton",
+   "compositionAr": "100% قطن ممشط",
+   "compositionKey": "c100",
+   "shrinkagePct": 4,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "hoodies"
+   ],
+   "feels": [
+    "Soft",
+    "Winter"
+   ],
+   "attributes": {
+    "form": "open",
+    "back": "brushed",
+    "fwash": "garment",
+    "print": [
+     "screen",
+     "emb"
+    ],
+    "pill": true,
+    "yarn": "combed",
+    "pfd": false,
+    "finish": "peached",
+    "elas": false
+   },
+   "swatch": "s-terry",
+   "colors": [
+    "beige",
+    "olive",
+    "black"
+   ],
+   "daysSinceUpdate": 3,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 270
+    },
+    {
+     "minQty": 125,
+     "price": 255
+    },
+    {
+     "minQty": 250,
+     "price": 240
+    }
+   ]
+  },
+  {
+   "legacyId": 33,
+   "supplier": "emt",
+   "category": "fleece",
+   "supplierRef": "EM-033",
+   "nameEn": "Leftover Loopback 260",
+   "nameAr": "بواقي مخزون حلقات 260",
+   "unit": "kg",
+   "gsm": 260,
+   "widthCm": 180,
+   "compositionEn": "100% cotton",
+   "compositionAr": "100% قطن",
+   "compositionKey": "c100",
+   "shrinkagePct": 6,
+   "sanforized": false,
+   "moq": 0,
+   "rollSize": 25,
+   "sampleAvailable": false,
+   "repeatSupply": "leftover",
+   "garments": [
+    "hoodies"
+   ],
+   "feels": [
+    "Soft"
+   ],
+   "attributes": {
+    "form": "tubular",
+    "back": "terry",
+    "fwash": "acid",
+    "print": [
+     "screen",
+     "dtf"
+    ],
+    "pill": false,
+    "yarn": "oe",
+    "pfd": false,
+    "finish": "none",
+    "elas": false
+   },
+   "swatch": "s-fleece",
+   "colors": [
+    "grey"
+   ],
+   "daysSinceUpdate": 13,
+   "prices": [
+    {
+     "minQty": 1,
+     "price": 160
+    },
+    {
+     "minQty": 125,
+     "price": null
+    },
+    {
+     "minQty": 250,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 34,
+   "supplier": "skc",
+   "category": "rib",
+   "supplierRef": "SK-034",
+   "nameEn": "1x1 Rib 220",
+   "nameAr": "1x1 ريب 220",
+   "unit": "kg",
+   "gsm": 220,
+   "widthCm": 90,
+   "compositionEn": "95% cotton, 5% elastane",
+   "compositionAr": "95% قطن, 5% إيلاستان",
+   "compositionKey": "cel",
+   "shrinkagePct": 3,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "hoodies",
+    "t-shirts"
+   ],
+   "feels": [
+    "Stretchy"
+   ],
+   "attributes": {
+    "form": "tubular",
+    "ribtype": "r1x1",
+    "elast": "e5"
+   },
+   "swatch": "s-rib",
+   "colors": [
+    "grey",
+    "navy",
+    "beige",
+    "black"
+   ],
+   "daysSinceUpdate": 3,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 245
+    },
+    {
+     "minQty": 125,
+     "price": 230
+    },
+    {
+     "minQty": 250,
+     "price": 215
+    }
+   ]
+  },
+  {
+   "legacyId": 35,
+   "supplier": "emt",
+   "category": "rib",
+   "supplierRef": "EM-035",
+   "nameEn": "Hoodie Rib 260",
+   "nameAr": "هودي ريب 260",
+   "unit": "kg",
+   "gsm": 260,
+   "widthCm": 90,
+   "compositionEn": "95% cotton, 5% elastane",
+   "compositionAr": "95% قطن, 5% إيلاستان",
+   "compositionKey": "cel",
+   "shrinkagePct": 3,
+   "sanforized": false,
+   "moq": 10,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "hoodies"
+   ],
+   "feels": [
+    "Stretchy"
+   ],
+   "attributes": {
+    "form": "tubular",
+    "ribtype": "r2x2",
+    "elast": "e5"
+   },
+   "swatch": "s-rib",
+   "colors": [
+    "beige",
+    "olive",
+    "burgundy"
+   ],
+   "daysSinceUpdate": 6,
+   "prices": [
+    {
+     "minQty": 10,
+     "price": 255
+    },
+    {
+     "minQty": 125,
+     "price": 245
+    },
+    {
+     "minQty": 250,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 36,
+   "supplier": "atl",
+   "category": "rib",
+   "supplierRef": "AT-036",
+   "nameEn": "CVC Rib 240",
+   "nameAr": "CVC ريب 240",
+   "unit": "kg",
+   "gsm": 240,
+   "widthCm": 90,
+   "compositionEn": "80% cotton, 20% polyester",
+   "compositionAr": "80% قطن, 20% بوليستر",
+   "compositionKey": "cvc",
+   "shrinkagePct": 3,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "hoodies"
+   ],
+   "feels": [
+    "Stretchy"
+   ],
+   "attributes": {
+    "form": "tubular",
+    "ribtype": "r1x1",
+    "elast": "e0"
+   },
+   "swatch": "s-rib",
+   "colors": [
+    "black",
+    "grey",
+    "navy"
+   ],
+   "daysSinceUpdate": 5,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 220
+    },
+    {
+     "minQty": 125,
+     "price": 210
+    },
+    {
+     "minQty": 250,
+     "price": 200
+    }
+   ]
+  },
+  {
+   "legacyId": 11,
+   "supplier": "skc",
+   "category": "rib",
+   "supplierRef": "SK-011",
+   "nameEn": "2x2 Rib 240",
+   "nameAr": "2x2 ريب 240",
+   "unit": "kg",
+   "gsm": 240,
+   "widthCm": 90,
+   "compositionEn": "95% cotton, 5% elastane",
+   "compositionAr": "95% قطن, 5% إيلاستان",
+   "compositionKey": "cel",
+   "shrinkagePct": 3,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "t-shirts",
+    "hoodies"
+   ],
+   "feels": [
+    "Stretchy"
+   ],
+   "attributes": {
+    "form": "tubular",
+    "ribtype": "r2x2",
+    "elast": "e5"
+   },
+   "swatch": "s-rib",
+   "colors": [
+    "olive",
+    "black",
+    "white"
+   ],
+   "daysSinceUpdate": 3,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 250
+    },
+    {
+     "minQty": 125,
+     "price": 235
+    },
+    {
+     "minQty": 250,
+     "price": 220
+    }
+   ]
+  },
+  {
+   "legacyId": 12,
+   "supplier": "cri",
+   "category": "viscose",
+   "supplierRef": "CI-012",
+   "nameEn": "Printed Viscose Challis",
+   "nameAr": "مطبوع فسكوز شاليه",
+   "unit": "m",
+   "gsm": 110,
+   "widthCm": 140,
+   "compositionEn": "100% viscose",
+   "compositionAr": "100% فسكوز",
+   "compositionKey": "vis",
+   "shrinkagePct": 6,
+   "sanforized": false,
+   "moq": 0,
+   "rollSize": 50,
+   "sampleAvailable": false,
+   "repeatSupply": "leftover",
+   "garments": [
+    "dresses"
+   ],
+   "feels": [
+    "Flowy",
+    "Summer"
+   ],
+   "attributes": {
+    "pattern": "print",
+    "weave": "challis",
+    "opacity": "semi",
+    "drape": "high",
+    "printm": "rotary",
+    "eco": false
+   },
+   "swatch": "s-print",
+   "colors": [
+    "print"
+   ],
+   "daysSinceUpdate": 11,
+   "prices": [
+    {
+     "minQty": 1,
+     "price": 95
+    },
+    {
+     "minQty": 250,
+     "price": null
+    },
+    {
+     "minQty": 500,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 13,
+   "supplier": "nvm",
+   "category": "viscose",
+   "supplierRef": "NV-013",
+   "nameEn": "Viscose Twill 150",
+   "nameAr": "فسكوز تويل 150",
+   "unit": "m",
+   "gsm": 150,
+   "widthCm": 145,
+   "compositionEn": "100% viscose",
+   "compositionAr": "100% فسكوز",
+   "compositionKey": "vis",
+   "shrinkagePct": 4,
+   "sanforized": false,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "dresses",
+    "shirts"
+   ],
+   "feels": [
+    "Flowy",
+    "Soft"
+   ],
+   "attributes": {
+    "pattern": "plain",
+    "weave": "twill",
+    "opacity": "opaque",
+    "drape": "med",
+    "printm": "none",
+    "eco": false
+   },
+   "swatch": "s-viscose",
+   "colors": [
+    "burgundy",
+    "navy",
+    "black"
+   ],
+   "daysSinceUpdate": 2,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 130
+    },
+    {
+     "minQty": 250,
+     "price": 120
+    },
+    {
+     "minQty": 500,
+     "price": 110
+    }
+   ]
+  },
+  {
+   "legacyId": 14,
+   "supplier": "atl",
+   "category": "crepe",
+   "supplierRef": "AT-014",
+   "nameEn": "Matte Crepe 200",
+   "nameAr": "مطفي كريب 200",
+   "unit": "m",
+   "gsm": 200,
+   "widthCm": 150,
+   "compositionEn": "100% polyester",
+   "compositionAr": "100% بوليستر",
+   "compositionKey": "poly",
+   "shrinkagePct": 1,
+   "sanforized": false,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "abayas",
+    "dresses"
+   ],
+   "feels": [
+    "Flowy"
+   ],
+   "attributes": {
+    "ftype": "crepe",
+    "sheen": "matte",
+    "lining": "no",
+    "drape": "high",
+    "wrinkle": true,
+    "deco": [
+     "emb",
+     "sub"
+    ]
+   },
+   "swatch": "s-crepe",
+   "colors": [
+    "black",
+    "navy",
+    "beige"
+   ],
+   "daysSinceUpdate": 4,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 85
+    },
+    {
+     "minQty": 250,
+     "price": 78
+    },
+    {
+     "minQty": 500,
+     "price": 70
+    }
+   ]
+  },
+  {
+   "legacyId": 15,
+   "supplier": "cri",
+   "category": "crepe",
+   "supplierRef": "CI-015",
+   "nameEn": "Soft Chiffon 70",
+   "nameAr": "ناعم شيفون 70",
+   "unit": "m",
+   "gsm": 70,
+   "widthCm": 150,
+   "compositionEn": "100% polyester",
+   "compositionAr": "100% بوليستر",
+   "compositionKey": "poly",
+   "shrinkagePct": 1,
+   "sanforized": false,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "abayas",
+    "dresses"
+   ],
+   "feels": [
+    "Flowy",
+    "Summer"
+   ],
+   "attributes": {
+    "ftype": "chiffon",
+    "sheen": "semi",
+    "lining": "yes",
+    "drape": "high",
+    "wrinkle": false,
+    "deco": [
+     "emb"
+    ]
+   },
+   "swatch": "s-chiffon",
+   "colors": [
+    "dusty-pink",
+    "white",
+    "black"
+   ],
+   "daysSinceUpdate": 8,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 60
+    },
+    {
+     "minQty": 250,
+     "price": 55
+    },
+    {
+     "minQty": 500,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 16,
+   "supplier": "emt",
+   "category": "crepe",
+   "supplierRef": "EM-016",
+   "nameEn": "Duchess Satin 180",
+   "nameAr": "دوشيس ستان 180",
+   "unit": "m",
+   "gsm": 180,
+   "widthCm": 150,
+   "compositionEn": "100% polyester",
+   "compositionAr": "100% بوليستر",
+   "compositionKey": "poly",
+   "shrinkagePct": 1,
+   "sanforized": false,
+   "moq": 30,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "dresses"
+   ],
+   "feels": [
+    "Structured"
+   ],
+   "attributes": {
+    "ftype": "satin",
+    "sheen": "high",
+    "lining": "no",
+    "drape": "med",
+    "wrinkle": false,
+    "deco": [
+     "emb",
+     "beads"
+    ]
+   },
+   "swatch": "s-satin",
+   "colors": [
+    "purple",
+    "burgundy"
+   ],
+   "daysSinceUpdate": 5,
+   "prices": [
+    {
+     "minQty": 30,
+     "price": 115
+    },
+    {
+     "minQty": 250,
+     "price": 105
+    },
+    {
+     "minQty": 500,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 17,
+   "supplier": "skc",
+   "category": "sport",
+   "supplierRef": "SK-017",
+   "nameEn": "Dri-Fit Mesh 150",
+   "nameAr": "دراي فيت ميش 150",
+   "unit": "kg",
+   "gsm": 150,
+   "widthCm": 175,
+   "compositionEn": "100% polyester",
+   "compositionAr": "100% بوليستر",
+   "compositionKey": "poly",
+   "shrinkagePct": 1,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "sportswear",
+    "t-shirts"
+   ],
+   "feels": [
+    "Stretchy",
+    "Summer"
+   ],
+   "attributes": {
+    "form": "open",
+    "func": [
+     "wick",
+     "quick"
+    ],
+    "sknit": "mesh",
+    "sstretch": "two",
+    "subl": true,
+    "recyc": false
+   },
+   "swatch": "s-sport",
+   "colors": [
+    "teal",
+    "black",
+    "white"
+   ],
+   "daysSinceUpdate": 3,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 190
+    },
+    {
+     "minQty": 125,
+     "price": 178
+    },
+    {
+     "minQty": 250,
+     "price": 165
+    }
+   ]
+  },
+  {
+   "legacyId": 18,
+   "supplier": "atl",
+   "category": "suiting",
+   "supplierRef": "AT-018",
+   "nameEn": "Wool-Blend Gabardine",
+   "nameAr": "خليط صوف جبردين",
+   "unit": "m",
+   "gsm": 240,
+   "widthCm": 150,
+   "compositionEn": "30% wool, 70% polyester",
+   "compositionAr": "30% صوف, 70% بوليستر",
+   "compositionKey": "wool",
+   "shrinkagePct": 2,
+   "sanforized": true,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "trousers"
+   ],
+   "feels": [
+    "Structured",
+    "Winter"
+   ],
+   "attributes": {
+    "woolpct": "w30",
+    "sweave": "gabardine",
+    "season": "winter",
+    "wrinkle": true,
+    "stretch": false,
+    "repel": false
+   },
+   "swatch": "s-gabardine",
+   "colors": [
+    "brown",
+    "navy",
+    "grey"
+   ],
+   "daysSinceUpdate": 10,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 195
+    },
+    {
+     "minQty": 250,
+     "price": 185
+    },
+    {
+     "minQty": 500,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 37,
+   "supplier": "nvm",
+   "category": "cotton",
+   "supplierRef": "NV-037",
+   "nameEn": "Oxford Shirting 140",
+   "nameAr": "أوكسفورد للقمصان 140",
+   "unit": "m",
+   "gsm": 140,
+   "widthCm": 150,
+   "compositionEn": "100% cotton",
+   "compositionAr": "100% قطن",
+   "compositionKey": "c100",
+   "shrinkagePct": 3,
+   "sanforized": true,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "shirts"
+   ],
+   "feels": [
+    "Structured"
+   ],
+   "attributes": {
+    "weave": "oxford",
+    "finish": "none",
+    "opacity": "opaque",
+    "stretch": false,
+    "gdye": true
+   },
+   "swatch": "s-poplin",
+   "colors": [
+    "white",
+    "light-wash",
+    "beige"
+   ],
+   "daysSinceUpdate": 3,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 128
+    },
+    {
+     "minQty": 250,
+     "price": 118
+    },
+    {
+     "minQty": 500,
+     "price": 108
+    }
+   ]
+  },
+  {
+   "legacyId": 38,
+   "supplier": "atl",
+   "category": "cotton",
+   "supplierRef": "AT-038",
+   "nameEn": "Stretch Poplin 115",
+   "nameAr": "استرتش بوبلين 115",
+   "unit": "m",
+   "gsm": 115,
+   "widthCm": 145,
+   "compositionEn": "97% cotton, 3% elastane",
+   "compositionAr": "97% قطن, 3% إيلاستان",
+   "compositionKey": "cel",
+   "shrinkagePct": 2,
+   "sanforized": true,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "shirts",
+    "dresses"
+   ],
+   "feels": [
+    "Stretchy",
+    "Summer"
+   ],
+   "attributes": {
+    "weave": "poplin",
+    "finish": "easy",
+    "opacity": "semi",
+    "stretch": true,
+    "gdye": false
+   },
+   "swatch": "s-poplin",
+   "colors": [
+    "white",
+    "black",
+    "navy"
+   ],
+   "daysSinceUpdate": 2,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 135
+    },
+    {
+     "minQty": 250,
+     "price": 126
+    },
+    {
+     "minQty": 500,
+     "price": 118
+    }
+   ]
+  },
+  {
+   "legacyId": 39,
+   "supplier": "cri",
+   "category": "cotton",
+   "supplierRef": "CI-039",
+   "nameEn": "Fine Poplin 80s 100",
+   "nameAr": "رفيع بوبلين 80s 100",
+   "unit": "m",
+   "gsm": 100,
+   "widthCm": 150,
+   "compositionEn": "100% cotton, 80s yarn",
+   "compositionAr": "100% قطن, 80s الغزل",
+   "compositionKey": "c100",
+   "shrinkagePct": 2,
+   "sanforized": true,
+   "moq": 30,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "shirts"
+   ],
+   "feels": [
+    "Soft",
+    "Summer"
+   ],
+   "attributes": {
+    "weave": "poplin",
+    "finish": "merc",
+    "opacity": "sheer",
+    "stretch": false,
+    "gdye": false
+   },
+   "swatch": "s-poplin",
+   "colors": [
+    "white",
+    "dusty-pink"
+   ],
+   "daysSinceUpdate": 6,
+   "prices": [
+    {
+     "minQty": 30,
+     "price": 165
+    },
+    {
+     "minQty": 250,
+     "price": 155
+    },
+    {
+     "minQty": 500,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 40,
+   "supplier": "nvm",
+   "category": "cotton",
+   "supplierRef": "NV-040",
+   "nameEn": "Cotton Drill 240",
+   "nameAr": "قطن دريل 240",
+   "unit": "m",
+   "gsm": 240,
+   "widthCm": 155,
+   "compositionEn": "100% cotton",
+   "compositionAr": "100% قطن",
+   "compositionKey": "c100",
+   "shrinkagePct": 3,
+   "sanforized": true,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "trousers",
+    "jackets"
+   ],
+   "feels": [
+    "Structured"
+   ],
+   "attributes": {
+    "weave": "drill",
+    "finish": "none",
+    "opacity": "opaque",
+    "stretch": false,
+    "gdye": true
+   },
+   "swatch": "s-twill",
+   "colors": [
+    "beige",
+    "olive",
+    "black",
+    "navy"
+   ],
+   "daysSinceUpdate": 4,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 138
+    },
+    {
+     "minQty": 250,
+     "price": 128
+    },
+    {
+     "minQty": 500,
+     "price": 118
+    }
+   ]
+  },
+  {
+   "legacyId": 41,
+   "supplier": "nvm",
+   "category": "linen",
+   "supplierRef": "NV-041",
+   "nameEn": "Pure Linen 160",
+   "nameAr": "كتان خالص 160",
+   "unit": "m",
+   "gsm": 160,
+   "widthCm": 145,
+   "compositionEn": "100% linen",
+   "compositionAr": "100% كتان",
+   "compositionKey": "lin",
+   "shrinkagePct": 4,
+   "sanforized": false,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "shirts",
+    "dresses"
+   ],
+   "feels": [
+    "Summer"
+   ],
+   "attributes": {
+    "linpct": "l100",
+    "partner": "none",
+    "hand": "washed",
+    "slub": false,
+    "opacity": "semi",
+    "gwash": true
+   },
+   "swatch": "s-linen",
+   "colors": [
+    "ecru",
+    "white",
+    "olive",
+    "beige"
+   ],
+   "daysSinceUpdate": 3,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 240
+    },
+    {
+     "minQty": 250,
+     "price": 225
+    },
+    {
+     "minQty": 500,
+     "price": 210
+    }
+   ]
+  },
+  {
+   "legacyId": 42,
+   "supplier": "atl",
+   "category": "linen",
+   "supplierRef": "AT-042",
+   "nameEn": "Linen-Cotton Canvas 190",
+   "nameAr": "كتان-قطن كانفاس 190",
+   "unit": "m",
+   "gsm": 190,
+   "widthCm": 150,
+   "compositionEn": "55% linen, 45% cotton",
+   "compositionAr": "55% كتان, 45% قطن",
+   "compositionKey": "lin",
+   "shrinkagePct": 3,
+   "sanforized": false,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "shirts",
+    "trousers"
+   ],
+   "feels": [
+    "Structured",
+    "Summer"
+   ],
+   "attributes": {
+    "linpct": "l55",
+    "partner": "cotton",
+    "hand": "crisp",
+    "slub": false,
+    "opacity": "opaque",
+    "gwash": false
+   },
+   "swatch": "s-linen",
+   "colors": [
+    "beige",
+    "navy",
+    "olive"
+   ],
+   "daysSinceUpdate": 5,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 185
+    },
+    {
+     "minQty": 250,
+     "price": 175
+    },
+    {
+     "minQty": 500,
+     "price": 165
+    }
+   ]
+  },
+  {
+   "legacyId": 43,
+   "supplier": "emt",
+   "category": "linen",
+   "supplierRef": "EM-043",
+   "nameEn": "Stonewashed Linen 200",
+   "nameAr": "غسيل حجري كتان 200",
+   "unit": "m",
+   "gsm": 200,
+   "widthCm": 140,
+   "compositionEn": "100% linen",
+   "compositionAr": "100% كتان",
+   "compositionKey": "lin",
+   "shrinkagePct": 5,
+   "sanforized": false,
+   "moq": 30,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "shirts",
+    "trousers"
+   ],
+   "feels": [
+    "Soft",
+    "Summer"
+   ],
+   "attributes": {
+    "linpct": "l100",
+    "partner": "none",
+    "hand": "washed",
+    "slub": true,
+    "opacity": "opaque",
+    "gwash": true
+   },
+   "swatch": "s-linen",
+   "colors": [
+    "brown",
+    "ecru"
+   ],
+   "daysSinceUpdate": 7,
+   "prices": [
+    {
+     "minQty": 30,
+     "price": 255
+    },
+    {
+     "minQty": 250,
+     "price": 245
+    },
+    {
+     "minQty": 500,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 44,
+   "supplier": "cri",
+   "category": "linen",
+   "supplierRef": "CI-044",
+   "nameEn": "Linen-Look Viscose 170",
+   "nameAr": "بملمس الكتان فسكوز 170",
+   "unit": "m",
+   "gsm": 170,
+   "widthCm": 145,
+   "compositionEn": "30% linen, 70% viscose",
+   "compositionAr": "30% كتان, 70% فسكوز",
+   "compositionKey": "lin",
+   "shrinkagePct": 5,
+   "sanforized": false,
+   "moq": 0,
+   "rollSize": 50,
+   "sampleAvailable": false,
+   "repeatSupply": "leftover",
+   "garments": [
+    "dresses",
+    "shirts"
+   ],
+   "feels": [
+    "Flowy",
+    "Summer"
+   ],
+   "attributes": {
+    "linpct": "lt55",
+    "partner": "viscose",
+    "hand": "washed",
+    "slub": true,
+    "opacity": "semi",
+    "gwash": false
+   },
+   "swatch": "s-linen",
+   "colors": [
+    "white",
+    "dusty-pink"
+   ],
+   "daysSinceUpdate": 12,
+   "prices": [
+    {
+     "minQty": 1,
+     "price": 120
+    },
+    {
+     "minQty": 250,
+     "price": null
+    },
+    {
+     "minQty": 500,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 45,
+   "supplier": "skc",
+   "category": "jersey",
+   "supplierRef": "SK-045",
+   "nameEn": "Heavyweight Tee Jersey 240",
+   "nameAr": "وزن تقيل تيشيرت جيرسي 240",
+   "unit": "kg",
+   "gsm": 240,
+   "widthCm": 180,
+   "compositionEn": "100% combed cotton",
+   "compositionAr": "100% قطن ممشط",
+   "compositionKey": "c100",
+   "shrinkagePct": 4,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "t-shirts"
+   ],
+   "feels": [
+    "Structured"
+   ],
+   "attributes": {
+    "form": "tubular",
+    "knit": "single",
+    "yarn": "combed",
+    "finish": "silicone",
+    "print": [
+     "screen",
+     "dtf",
+     "dtg"
+    ],
+    "pill": true,
+    "pfd": false
+   },
+   "swatch": "s-jersey",
+   "colors": [
+    "black",
+    "white",
+    "beige",
+    "olive"
+   ],
+   "daysSinceUpdate": 2,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 245
+    },
+    {
+     "minQty": 125,
+     "price": 230
+    },
+    {
+     "minQty": 250,
+     "price": 215
+    }
+   ]
+  },
+  {
+   "legacyId": 46,
+   "supplier": "skc",
+   "category": "jersey",
+   "supplierRef": "SK-046",
+   "nameEn": "Interlock 200",
+   "nameAr": "إنترلوك 200",
+   "unit": "kg",
+   "gsm": 200,
+   "widthCm": 180,
+   "compositionEn": "100% combed cotton",
+   "compositionAr": "100% قطن ممشط",
+   "compositionKey": "c100",
+   "shrinkagePct": 3,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "t-shirts",
+    "dresses"
+   ],
+   "feels": [
+    "Soft"
+   ],
+   "attributes": {
+    "form": "tubular",
+    "knit": "interlock",
+    "yarn": "combed",
+    "finish": "bio",
+    "print": [
+     "screen",
+     "dtf",
+     "dtg"
+    ],
+    "pill": true,
+    "pfd": false
+   },
+   "swatch": "s-jerseywhite",
+   "colors": [
+    "white",
+    "navy",
+    "black"
+   ],
+   "daysSinceUpdate": 3,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 235
+    },
+    {
+     "minQty": 125,
+     "price": 222
+    },
+    {
+     "minQty": 250,
+     "price": 210
+    }
+   ]
+  },
+  {
+   "legacyId": 47,
+   "supplier": "atl",
+   "category": "jersey",
+   "supplierRef": "AT-047",
+   "nameEn": "Piqué 220",
+   "nameAr": "بيكيه 220",
+   "unit": "kg",
+   "gsm": 220,
+   "widthCm": 175,
+   "compositionEn": "80% cotton, 20% polyester",
+   "compositionAr": "80% قطن, 20% بوليستر",
+   "compositionKey": "cvc",
+   "shrinkagePct": 3,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "t-shirts"
+   ],
+   "feels": [
+    "Structured"
+   ],
+   "attributes": {
+    "form": "open",
+    "knit": "pique",
+    "yarn": "carded",
+    "finish": "none",
+    "print": [
+     "screen",
+     "dtf"
+    ],
+    "pill": true,
+    "pfd": false
+   },
+   "swatch": "s-jerseywhite",
+   "colors": [
+    "white",
+    "navy",
+    "burgundy",
+    "black"
+   ],
+   "daysSinceUpdate": 4,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 215
+    },
+    {
+     "minQty": 125,
+     "price": 205
+    },
+    {
+     "minQty": 250,
+     "price": 195
+    }
+   ]
+  },
+  {
+   "legacyId": 48,
+   "supplier": "cri",
+   "category": "jersey",
+   "supplierRef": "CI-048",
+   "nameEn": "Open-End Value Jersey 160",
+   "nameAr": "غزل طرف مفتوح اقتصادي جيرسي 160",
+   "unit": "kg",
+   "gsm": 160,
+   "widthCm": 180,
+   "compositionEn": "100% cotton, open-end",
+   "compositionAr": "100% قطن, غزل طرف مفتوح",
+   "compositionKey": "c100",
+   "shrinkagePct": 6,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "t-shirts"
+   ],
+   "feels": [
+    "Soft"
+   ],
+   "attributes": {
+    "form": "tubular",
+    "knit": "single",
+    "yarn": "oe",
+    "finish": "none",
+    "print": [
+     "dtf"
+    ],
+    "pill": false,
+    "pfd": false
+   },
+   "swatch": "s-jersey",
+   "colors": [
+    "black",
+    "grey"
+   ],
+   "daysSinceUpdate": 8,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 165
+    },
+    {
+     "minQty": 125,
+     "price": 158
+    },
+    {
+     "minQty": 250,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 49,
+   "supplier": "skc",
+   "category": "jersey",
+   "supplierRef": "SK-049",
+   "nameEn": "PFD Jersey 180",
+   "nameAr": "PFD جيرسي 180",
+   "unit": "kg",
+   "gsm": 180,
+   "widthCm": 180,
+   "compositionEn": "100% combed cotton, prepared for dye",
+   "compositionAr": "100% قطن ممشط, جاهز للصباغة",
+   "compositionKey": "c100",
+   "shrinkagePct": 6,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "t-shirts"
+   ],
+   "feels": [
+    "Soft"
+   ],
+   "attributes": {
+    "form": "tubular",
+    "knit": "single",
+    "yarn": "combed",
+    "finish": "none",
+    "print": [
+     "screen",
+     "dtf",
+     "dtg"
+    ],
+    "pill": true,
+    "pfd": true
+   },
+   "swatch": "s-jerseywhite",
+   "colors": [
+    "white"
+   ],
+   "daysSinceUpdate": 3,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 220
+    },
+    {
+     "minQty": 125,
+     "price": 208
+    },
+    {
+     "minQty": 250,
+     "price": 196
+    }
+   ]
+  },
+  {
+   "legacyId": 50,
+   "supplier": "emt",
+   "category": "rib",
+   "supplierRef": "EM-050",
+   "nameEn": "Waffle Rib 230",
+   "nameAr": "وافل ريب 230",
+   "unit": "kg",
+   "gsm": 230,
+   "widthCm": 110,
+   "compositionEn": "100% cotton",
+   "compositionAr": "100% قطن",
+   "compositionKey": "c100",
+   "shrinkagePct": 4,
+   "sanforized": false,
+   "moq": 10,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "t-shirts",
+    "hoodies"
+   ],
+   "feels": [
+    "Soft"
+   ],
+   "attributes": {
+    "form": "tubular",
+    "ribtype": "waffle",
+    "elast": "e0"
+   },
+   "swatch": "s-rib",
+   "colors": [
+    "beige",
+    "olive",
+    "white"
+   ],
+   "daysSinceUpdate": 5,
+   "prices": [
+    {
+     "minQty": 10,
+     "price": 240
+    },
+    {
+     "minQty": 125,
+     "price": 230
+    },
+    {
+     "minQty": 250,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 51,
+   "supplier": "skc",
+   "category": "rib",
+   "supplierRef": "SK-051",
+   "nameEn": "Heavy 1x1 Rib 280",
+   "nameAr": "تقيل 1x1 ريب 280",
+   "unit": "kg",
+   "gsm": 280,
+   "widthCm": 90,
+   "compositionEn": "95% cotton, 5% elastane",
+   "compositionAr": "95% قطن, 5% إيلاستان",
+   "compositionKey": "cel",
+   "shrinkagePct": 3,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "hoodies"
+   ],
+   "feels": [
+    "Stretchy"
+   ],
+   "attributes": {
+    "form": "tubular",
+    "ribtype": "r1x1",
+    "elast": "e5"
+   },
+   "swatch": "s-rib",
+   "colors": [
+    "black",
+    "grey"
+   ],
+   "daysSinceUpdate": 4,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 260
+    },
+    {
+     "minQty": 125,
+     "price": 245
+    },
+    {
+     "minQty": 250,
+     "price": 232
+    }
+   ]
+  },
+  {
+   "legacyId": 52,
+   "supplier": "nvm",
+   "category": "viscose",
+   "supplierRef": "NV-052",
+   "nameEn": "Viscose Crepe 160",
+   "nameAr": "فسكوز كريب 160",
+   "unit": "m",
+   "gsm": 160,
+   "widthCm": 145,
+   "compositionEn": "100% viscose",
+   "compositionAr": "100% فسكوز",
+   "compositionKey": "vis",
+   "shrinkagePct": 4,
+   "sanforized": false,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "dresses",
+    "abayas"
+   ],
+   "feels": [
+    "Flowy"
+   ],
+   "attributes": {
+    "pattern": "plain",
+    "weave": "crepe",
+    "opacity": "opaque",
+    "drape": "high",
+    "printm": "none",
+    "eco": true
+   },
+   "swatch": "s-crepe",
+   "colors": [
+    "black",
+    "navy",
+    "olive"
+   ],
+   "daysSinceUpdate": 3,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 145
+    },
+    {
+     "minQty": 250,
+     "price": 135
+    },
+    {
+     "minQty": 500,
+     "price": 125
+    }
+   ]
+  },
+  {
+   "legacyId": 53,
+   "supplier": "atl",
+   "category": "viscose",
+   "supplierRef": "AT-053",
+   "nameEn": "Digital Print Viscose 120",
+   "nameAr": "طباعة رقمية فسكوز 120",
+   "unit": "m",
+   "gsm": 120,
+   "widthCm": 140,
+   "compositionEn": "100% viscose",
+   "compositionAr": "100% فسكوز",
+   "compositionKey": "vis",
+   "shrinkagePct": 5,
+   "sanforized": false,
+   "moq": 30,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "dresses",
+    "shirts"
+   ],
+   "feels": [
+    "Flowy",
+    "Summer"
+   ],
+   "attributes": {
+    "pattern": "print",
+    "weave": "poplin",
+    "opacity": "semi",
+    "drape": "high",
+    "printm": "digital",
+    "eco": false
+   },
+   "swatch": "s-print",
+   "colors": [
+    "print"
+   ],
+   "daysSinceUpdate": 5,
+   "prices": [
+    {
+     "minQty": 30,
+     "price": 150
+    },
+    {
+     "minQty": 250,
+     "price": 142
+    },
+    {
+     "minQty": 500,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 54,
+   "supplier": "cri",
+   "category": "viscose",
+   "supplierRef": "CI-054",
+   "nameEn": "Viscose Poplin 110",
+   "nameAr": "فسكوز بوبلين 110",
+   "unit": "m",
+   "gsm": 110,
+   "widthCm": 145,
+   "compositionEn": "100% viscose",
+   "compositionAr": "100% فسكوز",
+   "compositionKey": "vis",
+   "shrinkagePct": 5,
+   "sanforized": false,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "shirts",
+    "dresses"
+   ],
+   "feels": [
+    "Soft",
+    "Summer"
+   ],
+   "attributes": {
+    "pattern": "plain",
+    "weave": "poplin",
+    "opacity": "sheer",
+    "drape": "med",
+    "printm": "none",
+    "eco": false
+   },
+   "swatch": "s-chiffon",
+   "colors": [
+    "white",
+    "dusty-pink",
+    "beige"
+   ],
+   "daysSinceUpdate": 4,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 115
+    },
+    {
+     "minQty": 250,
+     "price": 108
+    },
+    {
+     "minQty": 500,
+     "price": 100
+    }
+   ]
+  },
+  {
+   "legacyId": 55,
+   "supplier": "nvm",
+   "category": "viscose",
+   "supplierRef": "NV-055",
+   "nameEn": "Eco Viscose Challis 115",
+   "nameAr": "بيئي فسكوز شاليه 115",
+   "unit": "m",
+   "gsm": 115,
+   "widthCm": 140,
+   "compositionEn": "100% traceable viscose",
+   "compositionAr": "100% فسكوز معروف المصدر",
+   "compositionKey": "vis",
+   "shrinkagePct": 5,
+   "sanforized": false,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "dresses"
+   ],
+   "feels": [
+    "Flowy",
+    "Summer"
+   ],
+   "attributes": {
+    "pattern": "print",
+    "weave": "challis",
+    "opacity": "semi",
+    "drape": "high",
+    "printm": "rotary",
+    "eco": true
+   },
+   "swatch": "s-print",
+   "colors": [
+    "print"
+   ],
+   "daysSinceUpdate": 2,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 140
+    },
+    {
+     "minQty": 250,
+     "price": 130
+    },
+    {
+     "minQty": 500,
+     "price": 120
+    }
+   ]
+  },
+  {
+   "legacyId": 56,
+   "supplier": "atl",
+   "category": "crepe",
+   "supplierRef": "AT-056",
+   "nameEn": "Nida Abaya Crepe 160",
+   "nameAr": "نيدا عباية كريب 160",
+   "unit": "m",
+   "gsm": 160,
+   "widthCm": 150,
+   "compositionEn": "100% polyester",
+   "compositionAr": "100% بوليستر",
+   "compositionKey": "poly",
+   "shrinkagePct": 1,
+   "sanforized": false,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "abayas"
+   ],
+   "feels": [
+    "Flowy"
+   ],
+   "attributes": {
+    "ftype": "nida",
+    "sheen": "matte",
+    "lining": "no",
+    "drape": "high",
+    "wrinkle": true,
+    "deco": [
+     "emb",
+     "beads"
+    ]
+   },
+   "swatch": "s-crepe",
+   "colors": [
+    "black",
+    "navy",
+    "brown"
+   ],
+   "daysSinceUpdate": 2,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 98
+    },
+    {
+     "minQty": 250,
+     "price": 90
+    },
+    {
+     "minQty": 500,
+     "price": 82
+    }
+   ]
+  },
+  {
+   "legacyId": 57,
+   "supplier": "cri",
+   "category": "crepe",
+   "supplierRef": "CI-057",
+   "nameEn": "Georgette 90",
+   "nameAr": "جورجيت 90",
+   "unit": "m",
+   "gsm": 90,
+   "widthCm": 150,
+   "compositionEn": "100% polyester",
+   "compositionAr": "100% بوليستر",
+   "compositionKey": "poly",
+   "shrinkagePct": 1,
+   "sanforized": false,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "abayas",
+    "dresses"
+   ],
+   "feels": [
+    "Flowy",
+    "Summer"
+   ],
+   "attributes": {
+    "ftype": "georgette",
+    "sheen": "semi",
+    "lining": "yes",
+    "drape": "high",
+    "wrinkle": false,
+    "deco": [
+     "emb",
+     "sub"
+    ]
+   },
+   "swatch": "s-chiffon",
+   "colors": [
+    "black",
+    "dusty-pink",
+    "white"
+   ],
+   "daysSinceUpdate": 4,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 70
+    },
+    {
+     "minQty": 250,
+     "price": 64
+    },
+    {
+     "minQty": 500,
+     "price": 58
+    }
+   ]
+  },
+  {
+   "legacyId": 58,
+   "supplier": "emt",
+   "category": "crepe",
+   "supplierRef": "EM-058",
+   "nameEn": "Silky Satin 120",
+   "nameAr": "حريري ستان 120",
+   "unit": "m",
+   "gsm": 120,
+   "widthCm": 150,
+   "compositionEn": "100% polyester",
+   "compositionAr": "100% بوليستر",
+   "compositionKey": "poly",
+   "shrinkagePct": 1,
+   "sanforized": false,
+   "moq": 30,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "dresses"
+   ],
+   "feels": [
+    "Flowy"
+   ],
+   "attributes": {
+    "ftype": "satin",
+    "sheen": "high",
+    "lining": "no",
+    "drape": "high",
+    "wrinkle": false,
+    "deco": [
+     "sub"
+    ]
+   },
+   "swatch": "s-satin",
+   "colors": [
+    "purple",
+    "burgundy",
+    "beige"
+   ],
+   "daysSinceUpdate": 6,
+   "prices": [
+    {
+     "minQty": 30,
+     "price": 95
+    },
+    {
+     "minQty": 250,
+     "price": 88
+    },
+    {
+     "minQty": 500,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 59,
+   "supplier": "skc",
+   "category": "sport",
+   "supplierRef": "SK-059",
+   "nameEn": "Bird-Eye Dri-Fit 140",
+   "nameAr": "عين الطائر دراي فيت 140",
+   "unit": "kg",
+   "gsm": 140,
+   "widthCm": 175,
+   "compositionEn": "100% polyester",
+   "compositionAr": "100% بوليستر",
+   "compositionKey": "poly",
+   "shrinkagePct": 1,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "sportswear",
+    "t-shirts"
+   ],
+   "feels": [
+    "Summer"
+   ],
+   "attributes": {
+    "form": "open",
+    "func": [
+     "wick",
+     "quick",
+     "odor"
+    ],
+    "sknit": "birdeye",
+    "sstretch": "two",
+    "subl": true,
+    "recyc": false
+   },
+   "swatch": "s-sport",
+   "colors": [
+    "white",
+    "black",
+    "navy"
+   ],
+   "daysSinceUpdate": 3,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 180
+    },
+    {
+     "minQty": 125,
+     "price": 170
+    },
+    {
+     "minQty": 250,
+     "price": 160
+    }
+   ]
+  },
+  {
+   "legacyId": 60,
+   "supplier": "atl",
+   "category": "sport",
+   "supplierRef": "AT-060",
+   "nameEn": "4-Way Stretch Interlock 220",
+   "nameAr": "استرتش في أربع اتجاهات إنترلوك 220",
+   "unit": "kg",
+   "gsm": 220,
+   "widthCm": 160,
+   "compositionEn": "85% polyester, 15% elastane",
+   "compositionAr": "85% بوليستر, 15% إيلاستان",
+   "compositionKey": "pel",
+   "shrinkagePct": 1,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "sportswear"
+   ],
+   "feels": [
+    "Stretchy"
+   ],
+   "attributes": {
+    "form": "open",
+    "func": [
+     "wick",
+     "quick",
+     "uv"
+    ],
+    "sknit": "interlock",
+    "sstretch": "four",
+    "subl": false,
+    "recyc": false
+   },
+   "swatch": "s-sport",
+   "colors": [
+    "black",
+    "teal",
+    "navy"
+   ],
+   "daysSinceUpdate": 2,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 260
+    },
+    {
+     "minQty": 125,
+     "price": 248
+    },
+    {
+     "minQty": 250,
+     "price": 236
+    }
+   ]
+  },
+  {
+   "legacyId": 61,
+   "supplier": "cri",
+   "category": "sport",
+   "supplierRef": "CI-061",
+   "nameEn": "Recycled Performance Jersey 160",
+   "nameAr": "معاد تدويره رياضي جيرسي 160",
+   "unit": "kg",
+   "gsm": 160,
+   "widthCm": 170,
+   "compositionEn": "92% recycled polyester, 8% elastane",
+   "compositionAr": "92% بوليستر معاد تدويره, 8% إيلاستان",
+   "compositionKey": "pel",
+   "shrinkagePct": 1,
+   "sanforized": false,
+   "moq": 25,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "sportswear",
+    "t-shirts"
+   ],
+   "feels": [
+    "Stretchy",
+    "Summer"
+   ],
+   "attributes": {
+    "form": "open",
+    "func": [
+     "wick",
+     "quick"
+    ],
+    "sknit": "interlock",
+    "sstretch": "four",
+    "subl": true,
+    "recyc": true
+   },
+   "swatch": "s-jerseywhite",
+   "colors": [
+    "white",
+    "grey"
+   ],
+   "daysSinceUpdate": 5,
+   "prices": [
+    {
+     "minQty": 25,
+     "price": 230
+    },
+    {
+     "minQty": 125,
+     "price": 220
+    },
+    {
+     "minQty": 250,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 62,
+   "supplier": "emt",
+   "category": "sport",
+   "supplierRef": "EM-062",
+   "nameEn": "Scuba 280",
+   "nameAr": "سكوبا 280",
+   "unit": "kg",
+   "gsm": 280,
+   "widthCm": 150,
+   "compositionEn": "92% polyester, 8% elastane",
+   "compositionAr": "92% بوليستر, 8% إيلاستان",
+   "compositionKey": "pel",
+   "shrinkagePct": 1,
+   "sanforized": false,
+   "moq": 20,
+   "rollSize": 25,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "sportswear",
+    "dresses"
+   ],
+   "feels": [
+    "Structured",
+    "Stretchy"
+   ],
+   "attributes": {
+    "form": "open",
+    "func": [
+     "uv"
+    ],
+    "sknit": "scuba",
+    "sstretch": "four",
+    "subl": false,
+    "recyc": false
+   },
+   "swatch": "s-crepe",
+   "colors": [
+    "black",
+    "burgundy"
+   ],
+   "daysSinceUpdate": 7,
+   "prices": [
+    {
+     "minQty": 20,
+     "price": 210
+    },
+    {
+     "minQty": 125,
+     "price": 200
+    },
+    {
+     "minQty": 250,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 63,
+   "supplier": "nvm",
+   "category": "suiting",
+   "supplierRef": "NV-063",
+   "nameEn": "Poly-Viscose Suiting 220",
+   "nameAr": "بوليستر وفسكوز أقمشة بدل 220",
+   "unit": "m",
+   "gsm": 220,
+   "widthCm": 150,
+   "compositionEn": "65% polyester, 33% viscose, 2% elastane",
+   "compositionAr": "65% بوليستر, 33% فسكوز, 2% إيلاستان",
+   "compositionKey": "pv",
+   "shrinkagePct": 1.5,
+   "sanforized": true,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "trousers",
+    "jackets"
+   ],
+   "feels": [
+    "Structured"
+   ],
+   "attributes": {
+    "woolpct": "w0",
+    "sweave": "plain",
+    "season": "all",
+    "wrinkle": true,
+    "stretch": true,
+    "repel": false
+   },
+   "swatch": "s-gabardine",
+   "colors": [
+    "navy",
+    "grey",
+    "black"
+   ],
+   "daysSinceUpdate": 3,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 150
+    },
+    {
+     "minQty": 250,
+     "price": 140
+    },
+    {
+     "minQty": 500,
+     "price": 130
+    }
+   ]
+  },
+  {
+   "legacyId": 64,
+   "supplier": "atl",
+   "category": "suiting",
+   "supplierRef": "AT-064",
+   "nameEn": "Wool Herringbone 300",
+   "nameAr": "صوف عظمة السمكة 300",
+   "unit": "m",
+   "gsm": 300,
+   "widthCm": 150,
+   "compositionEn": "60% wool, 40% polyester",
+   "compositionAr": "60% صوف, 40% بوليستر",
+   "compositionKey": "wool",
+   "shrinkagePct": 2,
+   "sanforized": true,
+   "moq": 30,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "jackets",
+    "trousers"
+   ],
+   "feels": [
+    "Structured",
+    "Winter"
+   ],
+   "attributes": {
+    "woolpct": "w50",
+    "sweave": "herringbone",
+    "season": "winter",
+    "wrinkle": false,
+    "stretch": false,
+    "repel": false
+   },
+   "swatch": "s-gabardine",
+   "colors": [
+    "grey",
+    "brown"
+   ],
+   "daysSinceUpdate": 8,
+   "prices": [
+    {
+     "minQty": 30,
+     "price": 320
+    },
+    {
+     "minQty": 250,
+     "price": 305
+    },
+    {
+     "minQty": 500,
+     "price": null
+    }
+   ]
+  },
+  {
+   "legacyId": 65,
+   "supplier": "nvm",
+   "category": "suiting",
+   "supplierRef": "NV-065",
+   "nameEn": "Cotton Gabardine 250",
+   "nameAr": "قطن جبردين 250",
+   "unit": "m",
+   "gsm": 250,
+   "widthCm": 150,
+   "compositionEn": "98% cotton, 2% elastane",
+   "compositionAr": "98% قطن, 2% إيلاستان",
+   "compositionKey": "cel",
+   "shrinkagePct": 2,
+   "sanforized": true,
+   "moq": 50,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "regular",
+   "garments": [
+    "trousers",
+    "jackets"
+   ],
+   "feels": [
+    "Structured"
+   ],
+   "attributes": {
+    "woolpct": "w0",
+    "sweave": "gabardine",
+    "season": "all",
+    "wrinkle": false,
+    "stretch": true,
+    "repel": true
+   },
+   "swatch": "s-twill",
+   "colors": [
+    "beige",
+    "navy",
+    "olive"
+   ],
+   "daysSinceUpdate": 4,
+   "prices": [
+    {
+     "minQty": 50,
+     "price": 160
+    },
+    {
+     "minQty": 250,
+     "price": 150
+    },
+    {
+     "minQty": 500,
+     "price": 140
+    }
+   ]
+  },
+  {
+   "legacyId": 66,
+   "supplier": "emt",
+   "category": "suiting",
+   "supplierRef": "EM-066",
+   "nameEn": "Tropical Wool 200",
+   "nameAr": "صيفي صوف 200",
+   "unit": "m",
+   "gsm": 200,
+   "widthCm": 150,
+   "compositionEn": "55% wool, 45% polyester",
+   "compositionAr": "55% صوف, 45% بوليستر",
+   "compositionKey": "wool",
+   "shrinkagePct": 1.5,
+   "sanforized": true,
+   "moq": 20,
+   "rollSize": 50,
+   "sampleAvailable": true,
+   "repeatSupply": "limited",
+   "garments": [
+    "trousers",
+    "jackets"
+   ],
+   "feels": [
+    "Summer",
+    "Structured"
+   ],
+   "attributes": {
+    "woolpct": "w50",
+    "sweave": "plain",
+    "season": "summer",
+    "wrinkle": true,
+    "stretch": false,
+    "repel": false
+   },
+   "swatch": "s-gabardine",
+   "colors": [
+    "navy",
+    "beige"
+   ],
+   "daysSinceUpdate": 6,
+   "prices": [
+    {
+     "minQty": 20,
+     "price": 290
+    },
+    {
+     "minQty": 250,
+     "price": 280
+    },
+    {
+     "minQty": 500,
+     "price": null
+    }
+   ]
+  }
+ ],
+ "popular": [
+  {
+   "id": 9,
+   "purchases": 180
+  },
+  {
+   "id": 5,
+   "purchases": 156
+  },
+  {
+   "id": 7,
+   "purchases": 142
+  },
+  {
+   "id": 56,
+   "purchases": 128
+  },
+  {
+   "id": 45,
+   "purchases": 116
+  },
+  {
+   "id": 14,
+   "purchases": 104
+  },
+  {
+   "id": 27,
+   "purchases": 92
+  },
+  {
+   "id": 17,
+   "purchases": 84
+  }
+ ],
+ "synonyms": [
+  {
+   "words": [
+    "cotton",
+    "قطن",
+    "poplin",
+    "بوبلين",
+    "twill",
+    "تويل",
+    "canvas",
+    "كانفاس",
+    "كنفاس",
+    "oxford",
+    "اكسفورد",
+    "drill",
+    "دريل"
+   ],
+   "type": "cat",
+   "value": "cotton"
+  },
+  {
+   "words": [
+    "linen",
+    "كتان",
+    "تيل"
+   ],
+   "type": "cat",
+   "value": "linen"
+  },
+  {
+   "words": [
+    "denim",
+    "jeans",
+    "جينز",
+    "دنيم"
+   ],
+   "type": "cat",
+   "value": "denim"
+  },
+  {
+   "words": [
+    "jersey",
+    "جيرسيه",
+    "جيرسي",
+    "تريكو",
+    "single jersey",
+    "سنجل",
+    "interlock",
+    "انترلوك",
+    "pique",
+    "بيكيه"
+   ],
+   "type": "cat",
+   "value": "jersey"
+  },
+  {
+   "words": [
+    "fleece",
+    "melton",
+    "ميلتون",
+    "ملتون",
+    "french terry",
+    "فرنش تيري",
+    "فرنش",
+    "sweatshirt fabric"
+   ],
+   "type": "cat",
+   "value": "fleece"
+  },
+  {
+   "words": [
+    "rib",
+    "ريب",
+    "ribbing",
+    "waffle",
+    "وافل"
+   ],
+   "type": "cat",
+   "value": "rib"
+  },
+  {
+   "words": [
+    "viscose",
+    "فسكوز",
+    "فيسكوز",
+    "rayon",
+    "challis",
+    "شاليه"
+   ],
+   "type": "cat",
+   "value": "viscose"
+  },
+  {
+   "words": [
+    "crepe",
+    "كريب",
+    "chiffon",
+    "شيفون",
+    "satin",
+    "ستان",
+    "ساتان",
+    "nida",
+    "نيدا",
+    "georgette",
+    "جورجيت"
+   ],
+   "type": "cat",
+   "value": "crepe"
+  },
+  {
+   "words": [
+    "sportswear fabric",
+    "dri fit",
+    "dri-fit",
+    "دراي فيت",
+    "scuba",
+    "سكوبا",
+    "mesh",
+    "ميش",
+    "performance"
+   ],
+   "type": "cat",
+   "value": "sport"
+  },
+  {
+   "words": [
+    "suiting",
+    "wool",
+    "صوف",
+    "gabardine",
+    "جبردين",
+    "جاباردين",
+    "suit fabric"
+   ],
+   "type": "cat",
+   "value": "suiting"
+  },
+  {
+   "words": [
+    "hoodie",
+    "hoodies",
+    "هودي",
+    "هوديز",
+    "سويت شيرت",
+    "sweatshirt"
+   ],
+   "type": "prod",
+   "value": "hoodies"
+  },
+  {
+   "words": [
+    "t-shirt",
+    "tshirt",
+    "t shirt",
+    "tee",
+    "tees",
+    "تيشيرت",
+    "تي شيرت",
+    "تيشرت"
+   ],
+   "type": "prod",
+   "value": "t-shirts"
+  },
+  {
+   "words": [
+    "trousers",
+    "pants",
+    "بنطلون",
+    "بنطلونات",
+    "بناطيل"
+   ],
+   "type": "prod",
+   "value": "trousers"
+  },
+  {
+   "words": [
+    "shirt",
+    "shirts",
+    "قميص",
+    "قمصان"
+   ],
+   "type": "prod",
+   "value": "shirts"
+  },
+  {
+   "words": [
+    "jacket",
+    "jackets",
+    "جاكيت",
+    "جاكت",
+    "جواكت"
+   ],
+   "type": "prod",
+   "value": "jackets"
+  },
+  {
+   "words": [
+    "dress",
+    "dresses",
+    "فستان",
+    "فساتين"
+   ],
+   "type": "prod",
+   "value": "dresses"
+  },
+  {
+   "words": [
+    "abaya",
+    "abayas",
+    "عبايه",
+    "عبايات",
+    "عباية"
+   ],
+   "type": "prod",
+   "value": "abayas"
+  },
+  {
+   "words": [
+    "sportswear",
+    "activewear",
+    "لبس رياضي",
+    "رياضي"
+   ],
+   "type": "prod",
+   "value": "sportswear"
+  },
+  {
+   "words": [
+    "black",
+    "اسود",
+    "سودا"
+   ],
+   "type": "col",
+   "value": "black"
+  },
+  {
+   "words": [
+    "white",
+    "ابيض",
+    "بيضا"
+   ],
+   "type": "col",
+   "value": "white"
+  },
+  {
+   "words": [
+    "navy",
+    "كحلي"
+   ],
+   "type": "col",
+   "value": "navy"
+  },
+  {
+   "words": [
+    "grey",
+    "gray",
+    "رمادي",
+    "سنجابي"
+   ],
+   "type": "col",
+   "value": "grey"
+  },
+  {
+   "words": [
+    "beige",
+    "بيج"
+   ],
+   "type": "col",
+   "value": "beige"
+  },
+  {
+   "words": [
+    "olive",
+    "زيتي"
+   ],
+   "type": "col",
+   "value": "olive"
+  },
+  {
+   "words": [
+    "burgundy",
+    "نبيتي",
+    "عنابي"
+   ],
+   "type": "col",
+   "value": "burgundy"
+  },
+  {
+   "words": [
+    "brown",
+    "بني"
+   ],
+   "type": "col",
+   "value": "brown"
+  },
+  {
+   "words": [
+    "indigo",
+    "نيلي"
+   ],
+   "type": "col",
+   "value": "indigo"
+  },
+  {
+   "words": [
+    "ecru",
+    "off white",
+    "اوف وايت",
+    "اوف"
+   ],
+   "type": "col",
+   "value": "ecru"
+  },
+  {
+   "words": [
+    "pink",
+    "dusty pink",
+    "بينك",
+    "وردي"
+   ],
+   "type": "col",
+   "value": "dusty-pink"
+  },
+  {
+   "words": [
+    "purple",
+    "موف",
+    "بنفسجي"
+   ],
+   "type": "col",
+   "value": "purple"
+  },
+  {
+   "words": [
+    "teal",
+    "بترولي"
+   ],
+   "type": "col",
+   "value": "teal"
+  },
+  {
+   "words": [
+    "light wash",
+    "فاتح"
+   ],
+   "type": "col",
+   "value": "light-wash"
+  },
+  {
+   "words": [
+    "printed",
+    "print",
+    "مطبوع",
+    "مشجر"
+   ],
+   "type": "col",
+   "value": "print"
+  },
+  {
+   "words": [
+    "soft",
+    "ناعم"
+   ],
+   "type": "feel",
+   "value": "Soft"
+  },
+  {
+   "words": [
+    "flowy",
+    "سايح",
+    "فلوي"
+   ],
+   "type": "feel",
+   "value": "Flowy"
+  },
+  {
+   "words": [
+    "structured",
+    "ماسك",
+    "تقيل ماسك"
+   ],
+   "type": "feel",
+   "value": "Structured"
+  },
+  {
+   "words": [
+    "summer",
+    "صيفي",
+    "صيف"
+   ],
+   "type": "feel",
+   "value": "Summer"
+  },
+  {
+   "words": [
+    "winter",
+    "شتوي",
+    "شتا",
+    "شتاء"
+   ],
+   "type": "feel",
+   "value": "Winter"
+  },
+  {
+   "words": [
+    "stretch",
+    "stretchy",
+    "lycra",
+    "ليكرا",
+    "spandex",
+    "elastane",
+    "مطاط",
+    "استرتش",
+    "سترتش"
+   ],
+   "type": "stretch",
+   "value": true
+  },
+  {
+   "words": [
+    "brushed",
+    "موبر",
+    "fluffy"
+   ],
+   "type": "back",
+   "value": "brushed"
+  },
+  {
+   "words": [
+    "loopback",
+    "terry",
+    "لوب",
+    "وش وضهر"
+   ],
+   "type": "back",
+   "value": "terry"
+  },
+  {
+   "words": [
+    "heavy",
+    "heavyweight",
+    "تقيل",
+    "تقيله"
+   ],
+   "type": "weight",
+   "value": "heavy"
+  },
+  {
+   "words": [
+    "light",
+    "lightweight",
+    "خفيف",
+    "خفيفه"
+   ],
+   "type": "weight",
+   "value": "light"
+  },
+  {
+   "words": [
+    "always available",
+    "regular",
+    "متوفر دايما",
+    "متوفر"
+   ],
+   "type": "av",
+   "value": "regular"
+  },
+  {
+   "words": [
+    "leftover",
+    "leftovers",
+    "stock",
+    "deadstock",
+    "استوك",
+    "بواقي",
+    "ستوك"
+   ],
+   "type": "av",
+   "value": "leftover"
+  },
+  {
+   "words": [
+    "limited",
+    "محدود"
+   ],
+   "type": "av",
+   "value": "limited"
+  },
+  {
+   "words": [
+    "mill",
+    "mills",
+    "مصنع",
+    "مصانع"
+   ],
+   "type": "stype",
+   "value": "mill"
+  },
+  {
+   "words": [
+    "trader",
+    "traders",
+    "تاجر",
+    "تجار"
+   ],
+   "type": "stype",
+   "value": "trader"
+  },
+  {
+   "words": [
+    "pfd",
+    "prepared for dye",
+    "للصباغه"
+   ],
+   "type": "attr",
+   "value": "pfd"
+  },
+  {
+   "words": [
+    "anti pilling",
+    "anti-pilling",
+    "مايوبرش"
+   ],
+   "type": "attr",
+   "value": "pill"
+  },
+  {
+   "words": [
+    "sanforized",
+    "pre-shrunk",
+    "preshrunk",
+    "مش بينكمش"
+   ],
+   "type": "attr",
+   "value": "sanf"
+  },
+  {
+   "words": [
+    "recycled",
+    "معاد تدويره"
+   ],
+   "type": "attr",
+   "value": "recyc"
+  },
+  {
+   "words": [
+    "eco"
+   ],
+   "type": "attr",
+   "value": "eco"
+  },
+  {
+   "words": [
+    "100% cotton",
+    "100 cotton",
+    "قطن 100"
+   ],
+   "type": "comp",
+   "value": "c100"
+  },
+  {
+   "words": [
+    "polyester",
+    "بوليستر",
+    "poly"
+   ],
+   "type": "comp",
+   "value": "poly"
+  },
+  {
+   "words": [
+    "cvc"
+   ],
+   "type": "comp",
+   "value": "cvc"
+  },
+  {
+   "words": [
+    "nile valley"
+   ],
+   "type": "sup",
+   "value": "nvm"
+  },
+  {
+   "words": [
+    "delta denim",
+    "delta"
+   ],
+   "type": "sup",
+   "value": "ddw"
+  },
+  {
+   "words": [
+    "sadat knit",
+    "sadat"
+   ],
+   "type": "sup",
+   "value": "skc"
+  },
+  {
+   "words": [
+    "mousky",
+    "el-mousky",
+    "موسكي",
+    "الموسكي"
+   ],
+   "type": "sup",
+   "value": "emt"
+  },
+  {
+   "words": [
+    "atlas"
+   ],
+   "type": "sup",
+   "value": "atl"
+  },
+  {
+   "words": [
+    "crescent"
+   ],
+   "type": "sup",
+   "value": "cri"
+  }
+ ]
+}

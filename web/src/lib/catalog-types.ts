@@ -1,0 +1,84 @@
+import type { FilterOption, WeightBand } from "@/db/schema";
+
+/* The catalog as the brand screens use it: loaded once, then searched and filtered in the browser. */
+
+export type PriceTier = { minQty: number; price: number | null };
+
+export type CatalogFabric = {
+  id: number;
+  ref: string;
+  nameEn: string;
+  nameAr: string;
+  cat: string;
+  sup: string; // supplier slug
+  supplierId: number;
+  av: "regular" | "limited" | "leftover";
+  unit: "m" | "kg";
+  gsm: number;
+  w: number;
+  comp: string | null;
+  compEn: string;
+  compAr: string;
+  p: PriceTier[];
+  moq: number;
+  roll: number;
+  shr: number;
+  sanf: boolean;
+  col: string[]; // colour keys
+  sample: boolean;
+  prod: string[]; // garment keys
+  feel: string[];
+  sw: string;
+  upd: number; // days since the catalog was updated
+  attrs: Record<string, unknown>;
+};
+
+export type CatalogFilter = {
+  key: string;
+  type: "one" | "many" | "bool" | "yesno";
+  labelEn: string;
+  labelAr: string;
+  options: FilterOption[];
+  noteEn: string | null;
+  noteAr: string | null;
+  sort: number;
+};
+
+export type CatalogCategory = {
+  id: string;
+  nameEn: string;
+  nameAr: string;
+  aliasesAr: string;
+  image: string | null;
+  swatch: string | null;
+  weightBands: WeightBand[];
+  filters: CatalogFilter[];
+};
+
+export type CatalogSupplier = {
+  id: number;
+  slug: string;
+  nameEn: string;
+  nameAr: string;
+  type: "mill" | "trader";
+  areaEn: string;
+  areaAr: string;
+  reply: number | null;
+  verified: boolean;
+  logo: string | null;
+};
+
+export type Named = { key: string; nameEn: string; nameAr: string };
+
+export type Catalog = {
+  fabrics: CatalogFabric[];
+  categories: CatalogCategory[];
+  suppliers: CatalogSupplier[];
+  colors: (Named & { id: number; swatch: string })[];
+  garments: Named[];
+  compositions: Named[];
+  feels: Named[];
+  synonyms: { words: string[]; type: string; value: string }[];
+  /** Fabric ids ordered by completed purchases. */
+  popular: number[];
+};

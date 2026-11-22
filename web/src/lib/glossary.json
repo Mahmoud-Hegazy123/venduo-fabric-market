@@ -1,0 +1,86 @@
+{
+ "Weight": {
+  "en": "GSM means grams per square metre: the higher, the heavier. About 160 for a T-shirt, 300+ for a hoodie. Denim uses oz: 1 oz ≈ 34 GSM.",
+  "ar": "الوزن بالجرام لكل متر مربع: كل ما الرقم زاد القماش أتقل. حوالي 160 للتيشيرت و300 أو أكتر للهودي. الجينز بيتقاس بالأونصة: الأونصة حوالي 34 جم/م²."
+ },
+ "Shrinkage": {
+  "en": "How much the fabric shrinks after the first wash. Under 3% is good for fitted pieces. Pre-shrunk (sanforized) fabric was shrunk at the mill, so it shrinks less later.",
+  "ar": "نسبة انكماش القماش بعد أول غسلة. أقل من 3% مناسب للقطع المضبوطة على الجسم. المعالج ضد الانكماش بيتجهز في المصنع عشان ينكمش أقل بعد كده."
+ },
+ "Can I buy it again?": {
+  "en": "Regularly restocked means the supplier usually offers this fabric again. Restock not confirmed means you should ask. One-off batch means it will not be repeated. Confirm current quantities with the supplier.",
+  "ar": "بتنزل باستمرار يعني المورد عادةً بيوفر نفس القماشة تاني. لو تكرارها مش مؤكد، اسأله الأول. الدفعة اللي مش هتتكرر مش مضمونة للطلبات الجاية. تأكيد الكميات الحالية بيكون مع المورد."
+ },
+ "Minimum order": {
+  "en": "The smallest quantity the supplier sells. A roll is about 50 m for woven fabrics or 25 kg for knits.",
+  "ar": "أقل كمية يبيعها المورد. التوب حوالي 50 متر للأقمشة المنسوجة أو 25 كجم للتريكو."
+ },
+ "Back of fabric": {
+  "en": "French terry has small loops on the back: lighter and breathable. Brushed fleece has the loops brushed into soft fluff: warmer.",
+  "ar": "ميلتون الحلقات فيه حلقات صغيرة من الخلف وبيكون أخف وبيتنفس. الميلتون الموبر حلقاته بتتسرّح وتبقى ناعمة ودافية."
+ },
+ "Yarn": {
+  "en": "Combed ring-spun yarn is the smoothest and softest. Carded is mid-range. Open-end is the budget option with a rougher feel.",
+  "ar": "الغزل الحلقي الممشط هو الأنعم. المسرّح جودته متوسطة. غزل الطرف المفتوح اقتصادي وملمسه أخشن."
+ },
+ "Knit type": {
+  "en": "Single jersey is the classic T-shirt knit. Interlock is thicker and smooth on both sides. Piqué has a textured surface, used for polos.",
+  "ar": "السنجل جيرسي هو التريكو المعتاد للتيشيرتات. الإنترلوك أتقل وناعم من الناحيتين. البيكيه سطحه بارز وبيستخدم في البولو."
+ },
+ "Print": {
+  "en": "DTF is a printed film pressed on, good on most fabrics. DTG prints straight onto cotton. Screen print is best for larger runs.",
+  "ar": "طباعة الفيلم بتتثبت بالحرارة وبتناسب معظم الأقمشة. الطباعة المباشرة بتكون على القطن. السلك سكرين أنسب للكميات الكبيرة."
+ },
+ "Print & decoration": {
+  "en": "Puff print is raised ink. DTF is a printed film pressed on. Screen print is best for larger runs. Embroidery is stitched.",
+  "ar": "الباف طباعة بارزة. طباعة الفيلم بتتثبت بالحرارة. السلك سكرين أنسب للكميات الكبيرة. والتطريز بيكون بالخيط."
+ },
+ "Wash & fade": {
+  "en": "Garment-wash ready fabric can be washed after sewing for a softer, faded look. Acid and stone wash give a strong vintage fade.",
+  "ar": "القماش المناسب لغسيل القطعة بيتغسل بعد الخياطة عشان يبقى أنعم ولونه باهت. الغسيل الحمضي والحجري بيدوا بهتان أقوى."
+ },
+ "Stretch": {
+  "en": "Rigid has no elastane. Comfort stretch has 1–2%. Super stretch has 3% or more and snaps back well.",
+  "ar": "القماش بدون استرتش مفيهوش إيلاستان. الاسترتش البسيط فيه من 1 إلى 2%. الاسترتش العالي فيه 3% أو أكتر وبيرجع لشكله كويس."
+ },
+ "Finish": {
+  "en": "Treatments at the mill. Silicone soft and peached feel softer. Mercerized adds a soft sheen. Easy-care needs little ironing.",
+  "ar": "تجهيزات بتتم في المصنع. السيليكون والملمس الخوخي بينعّموا القماش. المرسريز بيضيف لمعة بسيطة. وسهل العناية بيحتاج كي أقل."
+ },
+ "Composition": {
+  "en": "What the fibres are. CVC 80/20 is 80% cotton and 20% polyester: softer than pure polyester, shrinks less than pure cotton.",
+  "ar": "نوع الألياف المكونة للقماش. خليط 80/20 فيه 80% قطن و20% بوليستر: أنعم من البوليستر الخالص وانكماشه أقل من القطن الخالص."
+ },
+ "Matching rib": {
+  "en": "Rib is the stretchy fabric for cuffs, waistbands and collars. Matching means the same supplier has it in the same colour.",
+  "ar": "الريب قماش مرن للأساور والوسط والياقات. مطابق يعني متاح عند نفس المورد وبنفس اللون."
+ },
+ "Quality": {
+  "en": "Anti-pilling fabric gets fewer fuzz balls after washing. PFD (prepared for dye) is white fabric ready to be dyed after sewing.",
+  "ar": "القماش المقاوم للتوبير بيكوّن وبر أقل بعد الغسيل. المجهز للصباغة بيكون أبيض وجاهز يتصبغ بعد الخياطة."
+ },
+ "Anti-pilling": {
+  "en": "Fewer small fuzz balls on the surface after washing.",
+  "ar": "بيقلل تكوّن كرات الوبر الصغيرة على السطح بعد الغسيل."
+ },
+ "Prepared for dye": {
+  "en": "White fabric made ready to be dyed after the garment is sewn (garment dye).",
+  "ar": "قماش أبيض مجهز للصباغة بعد خياطة القطعة."
+ },
+ "Opacity": {
+  "en": "How see-through the fabric is. Sheer fabric usually needs a lining.",
+  "ar": "درجة شفافية القماش. القماش الشفاف غالبًا بيحتاج بطانة."
+ },
+ "Drape": {
+  "en": "How the fabric falls and moves on the body. High drape flows; medium holds more shape.",
+  "ar": "شكل سقوط وحركة القماش على الجسم. الانسدال العالي انسيابي، والمتوسط بيحافظ على الشكل أكتر."
+ },
+ "Knit form": {
+  "en": "Tubular comes as a tube with no side seams. Open width comes flat.",
+  "ar": "الدائري بيكون زي الأنبوبة بدون خياطة جانبية. المفتوح بيكون مفرود."
+ },
+ "Sheen": {
+  "en": "How much the fabric shines, from matte to high shine.",
+  "ar": "درجة لمعان القماش، من مطفي لحد لمعة عالية."
+ }
+}

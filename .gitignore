@@ -1,0 +1,6 @@
+# Local tooling
+.claude/
+.aws/
+.codex/
+.agents/
+node_modules/

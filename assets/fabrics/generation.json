@@ -1,0 +1,66 @@
+{
+  "tool": "Built-in image_gen",
+  "purpose": "AI-generated illustrative category photos; not photographs of supplier products.",
+  "images": [
+    {
+      "id": "cotton",
+      "file": "cotton.webp",
+      "originalGeneratedPath": "/home/cristianoronaldo/.codex/generated_images/01a1fb22-30af-7c40-84b4-a2c6b3177ed2/exec-7d0ac0bb-2bba-4e93-90e3-730be90c554f.png",
+      "prompt": "Use case: product-mockup. Asset type: square fabric category thumbnail for an ecommerce website. Create a photorealistic macro product photograph of cotton poplin, finely woven smooth matte surface. One piece of fabric fills the entire square frame edge to edge. Cool light dove grey fabric, neutral grey only, consistent brightness, soft diffused daylight from upper left, restrained natural shadows. Show the real material's characteristic weave at close range plus one gentle diagonal fold across the lower third, with the upper two thirds mostly flat so texture is clearly visible. Tactile real textile fibres and slight organic imperfections, sophisticated calm textile catalog photography. The weave must look natural, not a geometric illustration. No hands, no objects, no lettering, no labels, no borders, no collage. Square 1024 by 1024 composition."
+    },
+    {
+      "id": "linen",
+      "file": "linen.webp",
+      "originalGeneratedPath": "/home/cristianoronaldo/.codex/generated_images/01a1fb22-30af-7c40-84b4-a2c6b3177ed2/exec-3757e255-e8bc-4124-8f9a-574e06d994eb.png",
+      "prompt": "Use case: product-mockup. Asset type: square fabric category thumbnail for an ecommerce website. Create a photorealistic macro product photograph of linen, irregular slub yarn and open organic cross weave. One piece of fabric fills the entire square frame edge to edge. Cool light dove grey fabric, neutral grey only, consistent brightness, soft diffused daylight from upper left, restrained natural shadows. Show the real material's characteristic weave at close range plus one gentle diagonal fold across the lower third, with the upper two thirds mostly flat so texture is clearly visible. Tactile real textile fibres and slight organic imperfections, sophisticated calm textile catalog photography. The weave must look natural, not a geometric illustration. No hands, no objects, no lettering, no labels, no borders, no collage. Square 1024 by 1024 composition."
+    },
+    {
+      "id": "denim",
+      "file": "denim.webp",
+      "originalGeneratedPath": "/home/cristianoronaldo/.codex/generated_images/01a1fb22-30af-7c40-84b4-a2c6b3177ed2/exec-37295e14-0bd1-4fd1-9998-33ff4744a1a6.png",
+      "prompt": "Use case: product-mockup. Asset type: square fabric category thumbnail for an ecommerce website. Create a photorealistic macro product photograph of denim, unmistakable diagonal cotton twill weave, undyed pale grey. One piece of fabric fills the entire square frame edge to edge. Cool light dove grey fabric, neutral grey only, consistent brightness, soft diffused daylight from upper left, restrained natural shadows. Show the real material's characteristic weave at close range plus one gentle diagonal fold across the lower third, with the upper two thirds mostly flat so texture is clearly visible. Tactile real textile fibres and slight organic imperfections, sophisticated calm textile catalog photography. The weave must look natural, not a geometric illustration. No hands, no objects, no lettering, no labels, no borders, no collage. Square 1024 by 1024 composition."
+    },
+    {
+      "id": "jersey",
+      "file": "jersey.webp",
+      "originalGeneratedPath": "/home/cristianoronaldo/.codex/generated_images/01a1fb22-30af-7c40-84b4-a2c6b3177ed2/exec-9b995237-d418-4953-b863-4c27fdd3ca44.png",
+      "prompt": "Use case: product-mockup. Asset type: square fabric category thumbnail for an ecommerce website. Create a photorealistic macro product photograph of single jersey, very fine knit V stitches and soft drape. One piece of fabric fills the entire square frame edge to edge. Cool light dove grey fabric, neutral grey only, consistent brightness, soft diffused daylight from upper left, restrained natural shadows. Show the real material's characteristic weave at close range plus one gentle diagonal fold across the lower third, with the upper two thirds mostly flat so texture is clearly visible. Tactile real textile fibres and slight organic imperfections, sophisticated calm textile catalog photography. The weave must look natural, not a geometric illustration. No hands, no objects, no lettering, no labels, no borders, no collage. Square 1024 by 1024 composition."
+    },
+    {
+      "id": "fleece",
+      "file": "fleece.webp",
+      "originalGeneratedPath": "/home/cristianoronaldo/.codex/generated_images/01a1fb22-30af-7c40-84b4-a2c6b3177ed2/exec-2844917f-739a-46d4-86b8-1a7afd44d3de.png",
+      "prompt": "Use case: product-mockup. Asset type: square fabric category thumbnail for an ecommerce website. Create a photorealistic macro product photograph of brushed cotton fleece, soft fuzzy nap and plush downy surface. One piece of fabric fills the entire square frame edge to edge. Cool light dove grey fabric, neutral grey only, consistent brightness, soft diffused daylight from upper left, restrained natural shadows. Show the real material's characteristic weave at close range plus one gentle diagonal fold across the lower third, with the upper two thirds mostly flat so texture is clearly visible. Tactile real textile fibres and slight organic imperfections, sophisticated calm textile catalog photography. The weave must look natural, not a geometric illustration. No hands, no objects, no lettering, no labels, no borders, no collage. Square 1024 by 1024 composition."
+    },
+    {
+      "id": "rib",
+      "file": "rib.webp",
+      "originalGeneratedPath": "/home/cristianoronaldo/.codex/generated_images/01a1fb22-30af-7c40-84b4-a2c6b3177ed2/exec-3ad8cfd9-1708-4d5e-8c2b-8480b0e586fd.png",
+      "prompt": "Use case: product-mockup. Asset type: square fabric category thumbnail for an ecommerce website. Create a photorealistic macro product photograph of rib knit, distinct thick parallel raised vertical ribs. One piece of fabric fills the entire square frame edge to edge. Cool light dove grey fabric, neutral grey only, consistent brightness, soft diffused daylight from upper left, restrained natural shadows. Show the real material's characteristic weave at close range plus one gentle diagonal fold across the lower third, with the upper two thirds mostly flat so texture is clearly visible. Tactile real textile fibres and slight organic imperfections, sophisticated calm textile catalog photography. The weave must look natural, not a geometric illustration. No hands, no objects, no lettering, no labels, no borders, no collage. Square 1024 by 1024 composition."
+    },
+    {
+      "id": "viscose",
+      "file": "viscose.webp",
+      "originalGeneratedPath": "/home/cristianoronaldo/.codex/generated_images/01a1fb22-30af-7c40-84b4-a2c6b3177ed2/exec-814e6875-4b2f-4df4-8ce1-62475e8478b0.png",
+      "prompt": "Use case: product-mockup. Asset type: square fabric category thumbnail for an ecommerce website. Create a photorealistic macro product photograph of viscose rayon, fluid thin fabric with silky soft draped folds and subtle sheen. One piece of fabric fills the entire square frame edge to edge. Cool light dove grey fabric, neutral grey only, consistent brightness, soft diffused daylight from upper left, restrained natural shadows. Show the real material's characteristic weave at close range plus one gentle diagonal fold across the lower third, with the upper two thirds mostly flat so texture is clearly visible. Tactile real textile fibres and slight organic imperfections, sophisticated calm textile catalog photography. The weave must look natural, not a geometric illustration. No hands, no objects, no lettering, no labels, no borders, no collage. Square 1024 by 1024 composition."
+    },
+    {
+      "id": "crepe",
+      "file": "crepe.webp",
+      "originalGeneratedPath": "/home/cristianoronaldo/.codex/generated_images/01a1fb22-30af-7c40-84b4-a2c6b3177ed2/exec-4d18b28f-4bde-4d18-98c2-f5cd01ab206a.png",
+      "prompt": "Use case: product-mockup. Asset type: square fabric category thumbnail for an ecommerce website. Create a photorealistic macro product photograph of crepe, finely pebbled grainy matte surface and gentle flowing fold. One piece of fabric fills the entire square frame edge to edge. Cool light dove grey fabric, neutral grey only, consistent brightness, soft diffused daylight from upper left, restrained natural shadows. Show the real material's characteristic weave at close range plus one gentle diagonal fold across the lower third, with the upper two thirds mostly flat so texture is clearly visible. Tactile real textile fibres and slight organic imperfections, sophisticated calm textile catalog photography. The weave must look natural, not a geometric illustration. No hands, no objects, no lettering, no labels, no borders, no collage. Square 1024 by 1024 composition."
+    },
+    {
+      "id": "sport",
+      "file": "sport.webp",
+      "originalGeneratedPath": "/home/cristianoronaldo/.codex/generated_images/01a1fb22-30af-7c40-84b4-a2c6b3177ed2/exec-b56deb81-8724-4ee9-83f5-7470e1c9adb1.png",
+      "prompt": "Use case: product-mockup. Asset type: square fabric category thumbnail for an ecommerce website. Create a photorealistic macro product photograph of sports performance micro mesh, tiny regular breathable perforations and knitted surface. One piece of fabric fills the entire square frame edge to edge. Cool light dove grey fabric, neutral grey only, consistent brightness, soft diffused daylight from upper left, restrained natural shadows. Show the real material's characteristic weave at close range plus one gentle diagonal fold across the lower third, with the upper two thirds mostly flat so texture is clearly visible. Tactile real textile fibres and slight organic imperfections, sophisticated calm textile catalog photography. The weave must look natural, not a geometric illustration. No hands, no objects, no lettering, no labels, no borders, no collage. Square 1024 by 1024 composition."
+    },
+    {
+      "id": "suiting",
+      "file": "suiting.webp",
+      "originalGeneratedPath": "/home/cristianoronaldo/.codex/generated_images/01a1fb22-30af-7c40-84b4-a2c6b3177ed2/exec-d258ab22-2286-47d9-8085-728a8bf51f8e.png",
+      "prompt": "Use case: product-mockup. Asset type: square fabric category thumbnail for an ecommerce website. Create a photorealistic macro product photograph of gabardine suiting, fine closely packed diagonal wool-blend weave and structured fold. One piece of fabric fills the entire square frame edge to edge. Cool light dove grey fabric, neutral grey only, consistent brightness, soft diffused daylight from upper left, restrained natural shadows. Show the real material's characteristic weave at close range plus one gentle diagonal fold across the lower third, with the upper two thirds mostly flat so texture is clearly visible. Tactile real textile fibres and slight organic imperfections, sophisticated calm textile catalog photography. The weave must look natural, not a geometric illustration. No hands, no objects, no lettering, no labels, no borders, no collage. Square 1024 by 1024 composition."
+    }
+  ]
+}

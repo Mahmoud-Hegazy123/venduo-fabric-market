@@ -1,0 +1,1 @@
+Original concept logos for the six fictional suppliers in the Venduo research prototype. These are editable SVG designs, not official marks of real companies. Each logo combines a textile-related symbol and a wordmark.
