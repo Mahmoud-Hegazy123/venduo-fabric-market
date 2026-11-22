@@ -13,6 +13,14 @@ const ops = DEMO_USERS.venduo;
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
 
 async function main() {
+  // On deploys the seed runs with --if-empty, so existing data is never wiped.
+  if (process.argv.includes("--if-empty")) {
+    const [{ n }] = (await db.execute<{ n: number }>(sql`select count(*)::int as n from categories`)).rows;
+    if (n > 0) {
+      console.log("Database already has data; seed skipped.");
+      return;
+    }
+  }
   await db.execute(sql`TRUNCATE request_events, request_items, requests, saved_fabrics, collections,
     fabric_media, fabric_colors, fabric_prices, fabrics, suppliers, garments, feels, compositions, colors,
     category_filters, categories RESTART IDENTITY CASCADE`);

@@ -23,6 +23,12 @@ npm run dev                 # http://localhost:3000
 The first page asks whether to act as the brand or the Venduo team. There is no sign-in: users and brands
 come from the main Venduo platform later, and only `src/server/current-user.ts` needs to change then.
 
+## Deploy (Vercel)
+
+The Vercel project uses `web` as its root directory and a Neon Postgres database connected from
+Vercel's Storage tab (it sets `DATABASE_URL`). Each deploy runs `vercel-build`: it applies migrations,
+loads the demo data only when the database is empty, then builds.
+
 ## Layout
 
 | Path | What it holds |
