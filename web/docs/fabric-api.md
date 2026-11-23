@@ -1,0 +1,231 @@
+# Venduo Fabric API
+
+Suggest and compare fabrics for a product. Send the fabric a product needs (from its tech pack) and get back
+the closest fabrics in Venduo's supplier catalogs, each with what matched and what differs.
+
+- Base URL: `https://venduo-fabric-market.vercel.app/api/v1`
+- Docs page: https://venduo-fabric-market.vercel.app/developers
+- OpenAPI file (Postman / Swagger): https://venduo-fabric-market.vercel.app/api/v1/openapi.json
+
+## Authentication
+
+Send your key with every request:
+
+```
+Authorization: Bearer <your key>
+```
+
+| Key | Starts with | Reads |
+|---|---|---|
+| Test | `vfk_test_` | A fixed demo catalog that never changes. Use it while building. |
+| Live | `vfk_live_` | The real catalog. |
+
+Keys are issued by the Venduo team. Keep them on your server, never in a browser or mobile app.
+
+## 1. Suggest fabrics
+
+`POST /fabrics/match`
+
+All fields are optional; send what the tech pack gives you. `category` limits results to that category.
+Every other field is scored, and results come best first with a `score` from 0 to 1.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `category` | string | Category key from `/reference`, e.g. `fleece`, `denim` |
+| `garment` | string | Garment key, e.g. `hoodies`, `t-shirts` |
+| `composition` | string | e.g. `"98% cotton, 2% elastane"`. Arabic works too: `"قطن 95% ليكرا 5%"` |
+| `gsm` | number | Target weight |
+| `gsmMin`, `gsmMax` | number | Weight range, instead of `gsm` |
+| `widthCm` | number | Roll width |
+| `stretch` | boolean | Needs stretch or not |
+| `colors` | string[] | Colour keys or names, English or Arabic |
+| `maxPrice` | number | Highest price per unit, EGP |
+| `quantity` | number | Quantity needed, in the fabric's unit. Used for the price tier and minimum order |
+| `regularSupplyOnly` | boolean | Only fabrics the supplier regularly restocks |
+| `text` | string | Fabric name, article code or description |
+| `limit` | integer | Number of results. Default 10, max 50 |
+
+Request:
+
+```bash
+curl -X POST https://venduo-fabric-market.vercel.app/api/v1/fabrics/match \
+  -H "Authorization: Bearer vfk_test_..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "category": "fleece",
+    "garment": "hoodies",
+    "composition": "80% cotton, 20% polyester",
+    "gsm": 320,
+    "stretch": false,
+    "colors": ["black", "grey"],
+    "maxPrice": 250,
+    "quantity": 300,
+    "limit": 5
+  }'
+```
+
+Response:
+
+```json
+{
+  "mode": "test",
+  "matches": [
+    {
+      "score": 1,
+      "matched": ["garment", "composition", "weightGsm", "stretch", "colors", "price", "minimumOrder"],
+      "differences": [],
+      "fabric": { "...": "see Fabric object below" }
+    },
+    {
+      "score": 0.95,
+      "matched": ["garment", "composition", "stretch", "colors", "price", "minimumOrder"],
+      "differences": [{ "field": "weightGsm", "wanted": 320, "fabric": 300 }],
+      "fabric": { "...": "..." }
+    }
+  ],
+  "totalConsidered": 9,
+  "ignored": []
+}
+```
+
+- `matched`: the fields this fabric fits.
+- `differences`: what you asked for next to what the fabric has.
+- `ignored`: inputs that couldn't be used, e.g. an unknown colour. The request still succeeds.
+
+## 2. Compare fabrics
+
+`POST /fabrics/compare`
+
+```bash
+curl -X POST https://venduo-fabric-market.vercel.app/api/v1/fabrics/compare \
+  -H "Authorization: Bearer vfk_test_..." \
+  -H "Content-Type: application/json" \
+  -d '{ "ids": [9, 29, 32], "quantity": 300 }'
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `ids` | integer[] | 2 to 4 fabric ids from `/fabrics/match` |
+| `quantity` | number | Optional. Prices are given at this quantity |
+
+Response:
+
+```json
+{
+  "mode": "test",
+  "fabrics": [ { "...": "Fabric object" } ],
+  "rows": [
+    { "field": "price", "label": { "en": "Price at 300", "ar": "السعر لـ 300" },
+      "values": [205, 195, 240], "best": 1, "bestMeans": "lowest", "differs": true },
+    { "field": "availability", "label": { "en": "Can I buy it again?", "ar": "أقدر أشتريه تاني؟" },
+      "values": ["regular", "regular", "regular"], "best": null, "bestMeans": "most reliable", "differs": false }
+  ],
+  "pricesComparable": true
+}
+```
+
+Rows, in order: `price`, `availability`, `minimumOrder`, `composition`, `weightGsm`, `widthCm`, `stretch`,
+`shrinkagePct`, `colors`, `supplier`. `values` follow the order of `ids`. `best` is the index of the best
+fabric for that row, or `null` when there's a tie or the row isn't ranked. `pricesComparable` is `false`
+when the fabrics are sold in different units (metre and kilo), and prices are then not ranked.
+
+## 3. One fabric
+
+`GET /fabrics/{id}?quantity=300`
+
+Returns `{ "mode": "...", "fabric": { Fabric object } }`. `quantity` is optional.
+
+## 4. Allowed values
+
+`GET /reference`
+
+Returns the category, garment and colour keys you can send:
+
+```json
+{
+  "mode": "test",
+  "categories": [{ "key": "fleece", "name": { "en": "Fleece & French terry", "ar": "ميلتون" } }],
+  "garments": [{ "key": "hoodies", "name": { "en": "Hoodies", "ar": "هوديز" } }],
+  "colors": [{ "key": "black", "name": { "en": "Black", "ar": "أسود" }, "swatch": "#1d1f24" }]
+}
+```
+
+## Fabric object
+
+```json
+{
+  "id": 9,
+  "code": "SK-009",
+  "name": { "en": "Brushed Fleece 320", "ar": "ميلتون موبر 320" },
+  "category": { "key": "fleece", "name": { "en": "Fleece & French terry", "ar": "ميلتون" } },
+  "composition": {
+    "text": { "en": "80% cotton, 20% polyester", "ar": "80% قطن, 20% بوليستر" },
+    "fibers": { "cotton": 80, "polyester": 20 }
+  },
+  "weightGsm": 320,
+  "weightOz": null,
+  "widthCm": 185,
+  "stretch": false,
+  "stretchType": null,
+  "colors": [
+    { "key": "grey", "name": { "en": "Grey", "ar": "رمادي" }, "swatch": "#8a8f99" },
+    { "key": "black", "name": { "en": "Black", "ar": "أسود" }, "swatch": "#1d1f24" }
+  ],
+  "price": {
+    "currency": "EGP",
+    "unit": "kg",
+    "from": 235,
+    "atQuantity": 205,
+    "tiers": [
+      { "minQuantity": 25, "price": 235 },
+      { "minQuantity": 125, "price": 220 },
+      { "minQuantity": 250, "price": 205 }
+    ]
+  },
+  "availability": {
+    "repeatSupply": "regular",
+    "label": { "en": "Regularly restocked", "ar": "بيتنزل باستمرار" },
+    "note": "Repeat supply, not a live stock count. Venduo confirms the quantity with the supplier."
+  },
+  "minimumOrder": { "quantity": 25, "unit": "kg" },
+  "sampleAvailable": true,
+  "photo": { "url": "https://venduo-fabric-market.vercel.app/fabrics/fleece.webp", "illustrative": true },
+  "supplier": {
+    "name": { "en": "Sadat Knit Co.", "ar": "السادات للتريكو" },
+    "type": "mill",
+    "area": { "en": "Sadat City", "ar": "مدينة السادات" }
+  },
+  "url": "https://venduo-fabric-market.vercel.app/brand/fabrics/9"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `code`, `name` | Supplier's article code; name in English and Arabic |
+| `composition` | Text as the supplier writes it, plus fibre percentages |
+| `weightGsm`, `weightOz` | Weight in GSM; oz is given for denim only |
+| `widthCm` | Roll width |
+| `stretch`, `stretchType` | Has stretch (elastane or stretch denim); the kind when known, e.g. `comfort`, `super`, `four` |
+| `colors` | Colours the supplier offers |
+| `price` | EGP per unit. `unit` is `m` (woven, per metre) or `kg` (knits, per kilo). `tiers` is the price by quantity; a `null` price means "ask for price". `atQuantity` is the price for the quantity you sent |
+| `availability` | Whether the supplier restocks it: `regular` (regularly restocked), `limited` (restock not confirmed) or `leftover` (one-off batch). This is **not** a live stock count; suppliers don't share remaining quantities, so Venduo confirms the quantity per order |
+| `minimumOrder` | Smallest quantity sold, same unit as the price; `0` means no minimum |
+| `sampleAvailable` | A sample can be requested |
+| `photo` | Image URL. `illustrative: true` means it's a category illustration, not a photo of this fabric |
+| `supplier` | Supplier name, type (`mill` or `trader`) and area |
+| `url` | The fabric's page on Venduo |
+
+## Errors
+
+Errors return JSON with a status code:
+
+```json
+{ "error": { "code": "validation_error", "message": "Invalid input", "details": { } } }
+```
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `validation_error` | Invalid body, unknown category, unknown fabric id |
+| 401 | `unauthorized` | Missing, invalid or revoked key |
+| 404 | `not_found` | Fabric not found |
+| 500 | `internal_error` | Something went wrong on our side |
