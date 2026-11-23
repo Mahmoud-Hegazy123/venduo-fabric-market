@@ -320,6 +320,27 @@ export const requestEvents = pgTable(
   (t) => [index("request_events_request").on(t.requestId)],
 );
 
+/* ---------- External API access ---------- */
+
+export const apiKeyMode = pgEnum("api_key_mode", ["test", "live"]);
+
+/**
+ * Keys for other systems calling the public API (e.g. the development center). Only a hash of the
+ * key is stored; the full key is shown once when it is created.
+ */
+export const apiKeys = pgTable("api_keys", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  mode: apiKeyMode("mode").notNull(),
+  /** First characters of the key, to recognise it in lists. */
+  prefix: text("prefix").notNull(),
+  hash: text("hash").notNull().unique(),
+  createdByExternalId: text("created_by_external_id").notNull(),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdAt: timestamps.createdAt,
+});
+
 /* ---------- JSON shapes ---------- */
 
 export type WeightBand = {

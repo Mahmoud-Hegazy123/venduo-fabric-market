@@ -17,6 +17,7 @@ export default async function VenduoLayout({ children }: { children: React.React
         nav={[
           { href: "/venduo/requests", label: t("nav.requests"), badge: fresh },
           { href: "/venduo/suppliers", label: t("nav.suppliers"), match: "/venduo/suppliers" },
+          { href: "/venduo/api-keys", label: t("nav.apiKeys") },
         ]}
       />
       <main className="wrap">{children}</main>

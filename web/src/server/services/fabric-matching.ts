@@ -1,0 +1,247 @@
+import { z } from "zod";
+import { AVL, CatalogIndex, isStretch, norm, parseQuery, testC, unitPrice } from "@/lib/brand/engine";
+import type { Catalog, CatalogFabric } from "@/lib/catalog-types";
+import { ValidationError } from "../errors";
+
+/*
+ * Fabric suggestions for other systems (the development center sends the fabric a product needs,
+ * from its tech pack, and gets back the closest fabrics). Every criterion is optional; fabrics are
+ * scored on the ones given, and each result says what matched and what differs.
+ */
+
+export const matchInput = z.object({
+  category: z.string().optional(),
+  garment: z.string().optional(),
+  /** e.g. "98% cotton, 2% elastane" or "قطن 100%". */
+  composition: z.string().optional(),
+  gsm: z.number().positive().optional(),
+  gsmMin: z.number().positive().optional(),
+  gsmMax: z.number().positive().optional(),
+  widthCm: z.number().positive().optional(),
+  stretch: z.boolean().optional(),
+  /** Colour keys or names, English or Arabic. */
+  colors: z.array(z.string()).optional(),
+  /** Highest acceptable price per unit (EGP), at `quantity` when given. */
+  maxPrice: z.number().positive().optional(),
+  /** Quantity needed, in the fabric's unit (m or kg). Used for price and minimum order. */
+  quantity: z.number().positive().optional(),
+  /** Only fabrics the supplier regularly restocks. */
+  regularSupplyOnly: z.boolean().optional(),
+  /** Free text: fabric name, article code or description. */
+  text: z.string().optional(),
+  limit: z.number().int().min(1).max(50).default(10),
+});
+export type MatchInput = z.infer<typeof matchInput>;
+
+export const compareInput = z.object({
+  ids: z.array(z.number().int().positive()).min(2).max(4),
+  quantity: z.number().positive().optional(),
+});
+
+/* ---------- composition ---------- */
+
+const FIBERS: [string, RegExp][] = [
+  ["elastane", /elastane|spandex|lycra|ليكرا|اسبندكس|إيلاستان|ايلاستان/],
+  ["polyester", /polyester|poly(?!-viscose)|بوليستر/],
+  ["viscose", /viscose|rayon|فسكوز|فيسكوز|رايون/],
+  ["cotton", /cotton|قطن/],
+  ["linen", /linen|كتان|تيل/],
+  ["wool", /wool|صوف/],
+  ["nylon", /nylon|polyamide|نايلون/],
+  ["modal", /modal|مودال/],
+];
+
+/** Fibre percentages from free text, e.g. "98% cotton, 2% elastane" or "قطن 98% ليكرا 2%" → {cotton: 98, elastane: 2}. */
+export function parseComposition(text: string): Record<string, number> {
+  const t = text.toLowerCase().replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+  const fiberIn = (seg: string) => FIBERS.find(([, re]) => re.test(seg))?.[0];
+  // Split around percentages: ["", "98%", " cotton, ", "2%", " elastane"].
+  const parts = t.split(/(\d+(?:\.\d+)?\s*%)/);
+  const out: Record<string, number> = {};
+  // "قطن 98%" names the fibre before each number; "98% cotton" after it. The text before the first number tells which.
+  const fiberFirst = !!fiberIn(parts[0]);
+  for (let i = 1; i < parts.length; i += 2) {
+    const fiber = fiberIn((fiberFirst ? parts[i - 1] : parts[i + 1]) ?? "");
+    if (fiber) out[fiber] = (out[fiber] ?? 0) + parseFloat(parts[i]);
+  }
+  // Fibres named without any percentage share what's left.
+  const named = FIBERS.filter(([f, re]) => re.test(t) && !(f in out)).map(([f]) => f);
+  const left = Math.max(0, 100 - Object.values(out).reduce((x, y) => x + y, 0));
+  named.forEach((f) => { out[f] = left / named.length; });
+  return out;
+}
+
+/** 1 for the same blend, 0 for nothing in common. */
+function compositionSimilarity(a: Record<string, number>, b: Record<string, number>) {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  let diff = 0;
+  keys.forEach((k) => { diff += Math.abs((a[k] ?? 0) - (b[k] ?? 0)); });
+  return Math.max(0, 1 - diff / 200);
+}
+
+/* ---------- output shape ---------- */
+
+export function fabricOut(idx: CatalogIndex, f: CatalogFabric, origin: string, quantity?: number) {
+  const cat = idx.category(f.cat);
+  const sup = idx.supplier(f.sup);
+  const stretchType = f.attrs.stretch ?? f.attrs.sstretch ?? null;
+  return {
+    id: f.id,
+    code: f.ref,
+    name: { en: f.nameEn, ar: f.nameAr },
+    category: { key: cat.id, name: { en: cat.nameEn, ar: cat.nameAr } },
+    composition: { text: { en: f.compEn, ar: f.compAr }, fibers: parseComposition(f.compEn) },
+    weightGsm: f.gsm,
+    weightOz: f.cat === "denim" ? +(f.gsm / 33.906).toFixed(1) : null,
+    widthCm: f.w,
+    stretch: isStretch(f),
+    stretchType: typeof stretchType === "string" ? stretchType : null,
+    colors: f.col.map((k) => { const c = idx.color(k); return { key: k, name: { en: c?.nameEn ?? k, ar: c?.nameAr ?? k }, swatch: c?.swatch ?? null }; }),
+    price: {
+      currency: "EGP",
+      unit: f.unit,
+      from: f.p[0]?.price ?? null,
+      atQuantity: quantity ? unitPrice(f, quantity) : null,
+      tiers: f.p.map((t) => ({ minQuantity: t.minQty, price: t.price })),
+    },
+    availability: {
+      repeatSupply: f.av,
+      label: { en: AVL[f.av], ar: { regular: "بيتنزل باستمرار", limited: "مش مؤكد هيتنزل تاني", leftover: "دفعة واحدة" }[f.av] },
+      note: "Repeat supply, not a live stock count. Venduo confirms the quantity with the supplier.",
+    },
+    minimumOrder: { quantity: f.moq, unit: f.unit },
+    sampleAvailable: f.sample,
+    photo: { url: `${origin}/fabrics/${f.cat}.webp`, illustrative: true },
+    supplier: { name: { en: sup.nameEn, ar: sup.nameAr }, type: sup.type, area: { en: sup.areaEn, ar: sup.areaAr } },
+    url: `${origin}/brand/fabrics/${f.id}`,
+  };
+}
+
+/* ---------- matching ---------- */
+
+type Criterion = { field: string; weight: number; score: (f: CatalogFabric) => number; wanted: unknown; actual: (f: CatalogFabric) => unknown };
+
+export function matchFabrics(catalog: Catalog, input: MatchInput, origin: string) {
+  const idx = new CatalogIndex(catalog);
+  const ignored: string[] = [];
+  const q = input.quantity;
+
+  let pool = catalog.fabrics;
+  if (input.category) {
+    if (!catalog.categories.some((c) => c.id === input.category)) {
+      throw new ValidationError(`Unknown category "${input.category}". See GET /api/v1/reference for the list.`);
+    }
+    pool = pool.filter((f) => f.cat === input.category);
+  }
+  if (input.regularSupplyOnly) pool = pool.filter((f) => f.av === "regular");
+
+  const criteria: Criterion[] = [];
+  if (input.garment) {
+    criteria.push({ field: "garment", weight: 1, wanted: input.garment, score: (f) => (f.prod.includes(input.garment!) ? 1 : 0), actual: (f) => f.prod });
+  }
+  if (input.composition) {
+    const want = parseComposition(input.composition);
+    if (Object.keys(want).length) {
+      criteria.push({ field: "composition", weight: 3, wanted: want, score: (f) => compositionSimilarity(want, parseComposition(f.compEn)), actual: (f) => parseComposition(f.compEn) });
+    } else ignored.push(`composition "${input.composition}" (no known fibre)`);
+  }
+  if (input.gsm || input.gsmMin || input.gsmMax) {
+    const lo = input.gsmMin ?? (input.gsm ? input.gsm : 0);
+    const hi = input.gsmMax ?? (input.gsm ? input.gsm : Infinity);
+    const ref = input.gsm ?? ((input.gsmMin ?? 0) + (input.gsmMax ?? input.gsmMin ?? 0)) / 2;
+    criteria.push({
+      field: "weightGsm", weight: 3, wanted: input.gsm ?? { min: input.gsmMin, max: input.gsmMax },
+      // Full marks inside the range; drops to 0 at 25% away.
+      score: (f) => (f.gsm >= lo && f.gsm <= hi ? 1 : Math.max(0, 1 - Math.min(Math.abs(f.gsm - lo), Math.abs(f.gsm - hi)) / (0.25 * (ref || 1)))),
+      actual: (f) => f.gsm,
+    });
+  }
+  if (input.widthCm) {
+    criteria.push({ field: "widthCm", weight: 1, wanted: input.widthCm, score: (f) => Math.max(0, 1 - Math.abs(f.w - input.widthCm!) / 20), actual: (f) => f.w });
+  }
+  if (input.stretch !== undefined) {
+    criteria.push({ field: "stretch", weight: 2, wanted: input.stretch, score: (f) => (isStretch(f) === input.stretch ? 1 : 0), actual: (f) => isStretch(f) });
+  }
+  if (input.colors?.length) {
+    const keys = input.colors.map((c) => {
+      const n = norm(c);
+      const hit = catalog.colors.find((x) => [x.key, x.nameEn, x.nameAr].some((v) => norm(v) === n));
+      if (!hit) ignored.push(`colour "${c}"`);
+      return hit?.key;
+    }).filter((k): k is string => !!k);
+    if (keys.length) {
+      criteria.push({ field: "colors", weight: 2, wanted: keys, score: (f) => keys.filter((k) => f.col.includes(k)).length / keys.length, actual: (f) => f.col });
+    }
+  }
+  if (input.maxPrice) {
+    criteria.push({
+      field: "price", weight: 2, wanted: input.maxPrice,
+      score: (f) => { const p = unitPrice(f, q ?? 0); return p == null ? 0.3 : p <= input.maxPrice! ? 1 : Math.max(0, 1 - (p - input.maxPrice!) / input.maxPrice!); },
+      actual: (f) => unitPrice(f, q ?? 0),
+    });
+  }
+  if (q) {
+    criteria.push({ field: "minimumOrder", weight: 1, wanted: q, score: (f) => (f.moq <= q ? 1 : 0), actual: (f) => f.moq });
+  }
+  if (input.text?.trim()) {
+    const conds = parseQuery(idx, input.text).C.filter((c) => c.type === "text" || c.type === "cat" || c.type === "col" || c.type === "prod");
+    if (conds.length) {
+      criteria.push({ field: "text", weight: 1, wanted: input.text, score: (f) => conds.filter((c) => testC(idx, f, c, true, q ?? 0)).length / conds.length, actual: () => null });
+    }
+  }
+
+  const total = criteria.reduce((a, c) => a + c.weight, 0);
+  const scored = pool.map((f) => {
+    const parts = criteria.map((c) => ({ c, s: c.score(f) }));
+    const score = total ? parts.reduce((a, p) => a + p.c.weight * p.s, 0) / total : 1;
+    return {
+      f,
+      score: Math.round(score * 100) / 100,
+      matched: parts.filter((p) => p.s >= 0.85).map((p) => p.c.field),
+      differences: parts.filter((p) => p.s < 0.85 && p.c.field !== "text").map((p) => ({ field: p.c.field, wanted: p.c.wanted, fabric: p.c.actual(f) })),
+    };
+  });
+  // Ties go to fabrics that are regularly restocked, then the most recently updated.
+  const order = { regular: 0, limited: 1, leftover: 2 };
+  scored.sort((a, b) => b.score - a.score || order[a.f.av] - order[b.f.av] || a.f.upd - b.f.upd);
+
+  return {
+    matches: scored.slice(0, input.limit).map(({ f, ...m }) => ({ ...m, fabric: fabricOut(idx, f, origin, q) })),
+    totalConsidered: pool.length,
+    ignored,
+  };
+}
+
+/* ---------- comparison ---------- */
+
+export function compareFabrics(catalog: Catalog, ids: number[], origin: string, quantity?: number) {
+  const idx = new CatalogIndex(catalog);
+  const missing = ids.filter((id) => !idx.fabric(id));
+  if (missing.length) throw new ValidationError(`Unknown fabric id: ${missing.join(", ")}`);
+  const list = ids.map((id) => idx.fabric(id)!);
+  const out = list.map((f) => fabricOut(idx, f, origin, quantity));
+  const sameUnit = new Set(list.map((f) => f.unit)).size === 1;
+
+  /** Index of the single lowest value, or null on a tie or when values can't be ranked. */
+  const lowest = (values: (number | null)[]) => {
+    const ok = values.filter((v): v is number => v != null);
+    if (ok.length < 2) return null;
+    const min = Math.min(...ok);
+    return values.filter((v) => v === min).length === 1 ? values.indexOf(min) : null;
+  };
+  const price = (f: CatalogFabric) => unitPrice(f, quantity ?? 0);
+  const rows = [
+    { field: "price", label: { en: quantity ? `Price at ${quantity}` : "Price from", ar: quantity ? `السعر لـ ${quantity}` : "السعر من" }, values: list.map(price), best: sameUnit ? lowest(list.map(price)) : null, bestMeans: "lowest" },
+    { field: "availability", label: { en: "Can I buy it again?", ar: "أقدر أشتريه تاني؟" }, values: list.map((f) => f.av), best: lowest(list.map((f) => ({ regular: 0, limited: 1, leftover: 2 })[f.av])), bestMeans: "most reliable" },
+    { field: "minimumOrder", label: { en: "Minimum order", ar: "أقل كمية للشراء" }, values: list.map((f) => f.moq), best: sameUnit ? lowest(list.map((f) => f.moq)) : null, bestMeans: "lowest" },
+    { field: "composition", label: { en: "Composition", ar: "الخامة" }, values: list.map((f) => f.compEn), best: null },
+    { field: "weightGsm", label: { en: "Weight (GSM)", ar: "الوزن (جم/م²)" }, values: list.map((f) => f.gsm), best: null },
+    { field: "widthCm", label: { en: "Width (cm)", ar: "العرض (سم)" }, values: list.map((f) => f.w), best: null },
+    { field: "stretch", label: { en: "Stretch", ar: "استرتش" }, values: list.map(isStretch), best: null },
+    { field: "shrinkagePct", label: { en: "Shrinkage %", ar: "الانكماش %" }, values: list.map((f) => f.shr), best: lowest(list.map((f) => f.shr)), bestMeans: "lowest" },
+    { field: "colors", label: { en: "Colours", ar: "الألوان" }, values: list.map((f) => f.col), best: null },
+    { field: "supplier", label: { en: "Supplier", ar: "المورد" }, values: list.map((f) => idx.supplier(f.sup).nameEn), best: null },
+  ].map((r) => ({ ...r, differs: new Set(r.values.map((v) => JSON.stringify(v))).size > 1 }));
+
+  return { fabrics: out, rows, pricesComparable: sameUnit };
+}

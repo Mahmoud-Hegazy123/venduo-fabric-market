@@ -52,6 +52,14 @@ loads the demo data only when the database is empty, then builds.
 - **Supplier accounts** have `managed_by` (`venduo` or `supplier`). Catalog functions check access in
   `assertCanManage`, which is where supplier staff access goes later.
 
+## Public fabric API (for the development center)
+
+Other systems send the fabric a product needs and get back matching fabrics, then compare them:
+`POST /api/v1/fabrics/match`, `POST /api/v1/fabrics/compare`, `GET /api/v1/fabrics/:id`, `GET /api/v1/reference`.
+They authenticate with an API key (`Authorization: Bearer …`) that the Venduo team creates at `/venduo/api-keys`.
+Test keys read a fixed demo catalog (`src/db/seed/catalog.json`); live keys read the database.
+Docs: `/developers`; OpenAPI: `/api/v1/openapi.json`. Logic lives in `src/server/services/fabric-matching.ts`.
+
 ## API overview
 
 | Method and path | Purpose |
