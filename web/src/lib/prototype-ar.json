@@ -779,5 +779,16 @@
  "Weight unit": "وحدة الوزن",
  "Delivery address": "عنوان الاستلام",
  "Try clearing a filter, or lower the quantity.": "جرّب تمسح فلتر أو تقلل الكمية.",
- "View all fabrics": "عرض كل الأقمشة"
+ "View all fabrics": "عرض كل الأقمشة",
+ "Clear all filters": "مسح كل الفلاتر",
+ "Marked as received": "تم تأكيد الاستلام",
+ "Pre-shrunk (sanforized)": "معالج ضد الانكماش",
+ "Reply time": "وقت الرد",
+ "Show only": "اعرضه لوحده",
+ "Something went wrong": "حصلت مشكلة، جرّب تاني",
+ "This fabric is no longer listed.": "القماشة دي مبقتش معروضة.",
+ "Tracking": "رقم الشحنة",
+ "Valid until": "ساري لحد",
+ "you typed": "انت كتبت",
+ "Cancelled": "اتلغى"
 }

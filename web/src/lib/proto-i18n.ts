@@ -38,6 +38,7 @@ function toArabic(source: string): string {
     .replace(/The supplier will reply with a price for (.+), usually within ~(.+) h\./g, (_, q, h) => `المورد هيرد بسعر لكمية ${toArabic(q)}، عادةً خلال حوالي ${h} ساعة.`)
     .replace(/ask the supplier for this quantity/gi, "اسأل المورد عن سعر الكمية دي")
     .replace(/close to ([\d.]+) oz/gi, (_, n) => `قريب من ${n} أونصة`)
+    .replace(/\bfor (\d[\d.,]*) /g, (_, n) => `لكمية ${n} `)
     .replace(/(\d+) days ago/g, (_, n) => `من ${n} أيام`)
     .replace(/→/g, "←")
     .replace(/← (Discover|Back|Change product)/g, "→ $1");

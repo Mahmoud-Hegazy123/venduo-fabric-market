@@ -20,23 +20,25 @@ export function RolePicker() {
   }
 
   return (
-    <main className="picker ops">
-      <div className="picker-inner">
-        <div className="stack">
-          <div className="logo">venduo<span>.fabrics</span></div>
-          <h1>{t("role.title")}</h1>
-          <p className="muted">{t("role.subtitle")}</p>
+    <div className="ops">
+      <main className="picker">
+        <div className="picker-inner">
+          <div className="stack">
+            <div className="logo">venduo<span>.fabrics</span></div>
+            <h1>{t("role.title")}</h1>
+            <p className="muted">{t("role.subtitle")}</p>
+          </div>
+          <div className="picker-options">
+            {(["brand", "venduo"] as const).map((role) => (
+              <button key={role} className="picker-option" onClick={() => choose(role)} disabled={busy !== null}>
+                <span className="big">{t(role === "brand" ? "role.brand" : "role.venduo")}</span>
+                <span className="muted">{t(role === "brand" ? "role.brandDesc" : "role.venduoDesc")}</span>
+              </button>
+            ))}
+          </div>
+          <div><LangToggle /></div>
         </div>
-        <div className="picker-options">
-          {(["brand", "venduo"] as const).map((role) => (
-            <button key={role} className="picker-option" onClick={() => choose(role)} disabled={busy !== null}>
-              <span className="big">{t(role === "brand" ? "role.brand" : "role.venduo")}</span>
-              <span className="muted">{t(role === "brand" ? "role.brandDesc" : "role.venduoDesc")}</span>
-            </button>
-          ))}
-        </div>
-        <div><LangToggle /></div>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

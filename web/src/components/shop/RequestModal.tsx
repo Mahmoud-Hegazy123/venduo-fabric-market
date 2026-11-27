@@ -59,7 +59,7 @@ export function RequestModal({
         {f.moq > 0 && q < f.moq && <b style={{ color: "var(--warning-ink)" }}>{t(`Below the minimum order of ${f.moq} ${u}.`)} </b>}
         {pr != null && type !== "quote" ? (
           <>
-            {t(`Listed price for ${fmt(q)} ${u}:`)} <b>EGP {fmt(pr)}/{u}</b>, {t("about")} <b>EGP {fmt(pr * q)}</b>.{" "}
+            {t(`Listed price for ${fmt(q)} ${u}:`)} <b>{t("EGP")} {fmt(pr)}/{t(u)}</b>{lang === "ar" ? "،" : ","} {t("about")} <b>{t("EGP")} {fmt(pr * q)}</b>.{" "}
             {t("The supplier confirms the final price and available quantity.")}
           </>
         ) : (
@@ -146,7 +146,7 @@ export function RequestModal({
             )}
             <div className="frow">
               <div className="field">
-                <label htmlFor="rQty">{t("Quantity")} ({u})</label>
+                <label htmlFor="rQty">{t("Quantity")} ({t(u)})</label>
                 <input id="rQty" type="number" min={1} value={qty} placeholder={t("e.g. 300")} onChange={(e) => setQty(e.target.value)} />
               </div>
               <div className="field">

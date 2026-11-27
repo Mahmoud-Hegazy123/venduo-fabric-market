@@ -68,6 +68,8 @@ section.block{padding:28px 0 4px}
 .cat b{display:block;font-weight:600;line-height:1.25}
 .cat small{display:block;color:var(--muted);font-size:13px}
 .ar{direction:rtl;unicode-bidi:isolate}
+/* Names and notes people typed keep their own direction, so "Summer 27" next to a count reads right in Arabic. */
+[data-i18n-skip]{unicode-bidi:isolate}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer;font-weight:500}
 .chip:hover{background:var(--hover)}

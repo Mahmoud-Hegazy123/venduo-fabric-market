@@ -20,7 +20,7 @@ export default async function OpsRequestPage({ params }: PageProps<"/venduo/requ
   const facts: [string, React.ReactNode][] = [
     [t("ops.col.brand"), <span key="b" className="ltr">{req.brandExternalId}</span>],
     [t("ops.col.supplier"), <Link key="s" href={`/venduo/suppliers/${req.supplier.id}`}>{loc(lang, req.supplier, "name")}</Link>],
-    ["", t("ops.supplierManaged", { who: t(`suppliers.managedBy.${req.supplier.managedBy}`) })],
+    [t("sform.managedBy"), t(`ops.runner.${req.supplier.managedBy}`)],
   ];
   if (req.quantity) facts.push([t("requests.qty"), `${formatNumber(lang, req.quantity)} ${unit}`]);
   if (req.sampleSize) facts.push([t("requests.sampleSize"), req.sampleSize]);
