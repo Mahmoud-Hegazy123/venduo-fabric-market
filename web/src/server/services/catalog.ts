@@ -192,6 +192,13 @@ function conditionsFor(f: FabricFilters, terms: string[] = []): SQL[] {
     c.push(sql`exists (select 1 from fabric_variants v join colors c on c.id = v.color_id
       where v.fabric_id = "fabrics"."id" and v.is_active and c.key = any(${sqlTextArray(f.colors)}))`);
   }
+  for (const share of f.fiberShares ?? []) {
+    const shareOf = sql`(select coalesce(sum(ff.pct), 0) from fabric_fibers ff where ff.fabric_id = "fabrics"."id" and ff.fiber_key = ${share.fiber})`;
+    if (share.main) {
+      c.push(sql`${share.fiber} = (select ff.fiber_key from fabric_fibers ff where ff.fabric_id = "fabrics"."id"
+        group by ff.fiber_key order by sum(ff.pct) desc limit 1)`);
+    } else c.push(sql`${shareOf} >= ${share.min ?? 0}`);
+  }
   for (const fiber of f.fibers ?? []) {
     c.push(sql`exists (select 1 from fabric_fibers ff where ff.fabric_id = "fabrics"."id" and ff.fiber_key = ${fiber})`);
   }
@@ -288,6 +295,7 @@ export async function searchFabrics(filters: FabricFilters): Promise<SearchResul
       ["feel", (f) => { delete f.feels; }],
       ["width", (f) => { delete f.widthMin; delete f.widthMax; }],
       ["price", (f) => { delete f.priceMax; }],
+      ["composition", (f) => { delete f.fiberShares; }],
     ];
     const loose = { ...merged };
     for (const [name, drop] of steps) {
@@ -313,6 +321,7 @@ function hasFromText(f: FabricFilters, name: string) {
     case "feel": return !!f.feels?.length;
     case "width": return f.widthMin !== undefined;
     case "price": return f.priceMax !== undefined;
+    case "composition": return !!f.fiberShares?.length;
     default: return false;
   }
 }

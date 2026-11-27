@@ -31,6 +31,61 @@ export function fiberOf(word: string): string | null {
   return fiberIn(word.toLowerCase()) ?? null;
 }
 
+/**
+ * Fibre conditions in search text. `min` = at least that share ("قطن 50%", "50% cotton");
+ * `main` = the largest share ("قطن" on its own). Elastane on its own means any elastane.
+ * Two or more fibres named without shares ("قطن بوليستر") mean a blend containing each.
+ */
+export type FiberCondition = { fiber: string; min?: number; main?: boolean };
+
+let exactWords: { normalize: (s: string) => string; map: Map<string, string> } | null = null;
+
+/** The fibre an exact word names ("قطن", "cotton"); "silky" is not silk. */
+export function fiberWord(word: string, normalize: (s: string) => string) {
+  if (exactWords?.normalize !== normalize) {
+    exactWords = { normalize, map: new Map(FIBERS.flatMap(([key, en, ar, , syn]) => [en, ar, ...syn].map((t) => [normalize(t), key] as [string, string]))) };
+  }
+  return exactWords.map.get(word) ?? null;
+}
+
+export const fiberCondition = (fiber: string): FiberCondition => (fiber === "elastane" ? { fiber, min: 1 } : { fiber, main: true });
+
+/** Takes fibre conditions out of normalised text; returns them and the text left over. */
+export function extractFiberConditions(text: string, normalize: (s: string) => string): { rest: string; conds: FiberCondition[] } {
+  const conds: FiberCondition[] = [];
+  const parts = text.split(/(\d+(?:\.\d+)?\s*%)/);
+  if (parts.length > 1) {
+    // "قطن 98%" names the fibre before each number; "98% cotton" after it.
+    const lastWord = (seg: string) => seg.trim().split(" ").pop() ?? "";
+    const firstWord = (seg: string) => seg.trim().split(" ")[0] ?? "";
+    const fiberFirst = !!fiberOf(lastWord(parts[0]));
+    for (let k = 1; k < parts.length; k += 2) {
+      const side = fiberFirst ? k - 1 : k + 1;
+      const word = fiberFirst ? lastWord(parts[side] ?? "") : firstWord(parts[side] ?? "");
+      const fiber = word ? fiberOf(word) : null;
+      if (!fiber) continue;
+      conds.push({ fiber, min: Math.min(100, parseFloat(parts[k])) });
+      parts[k] = " ";
+      const at = fiberFirst ? parts[side].lastIndexOf(word) : parts[side].indexOf(word);
+      parts[side] = parts[side].slice(0, at) + " " + parts[side].slice(at + word.length);
+    }
+  }
+  const rest = (" " + parts.join(" ") + " ").replace(/(^|\s)([^\s\d%]+)(?=\s|$)/g, (m, sp: string, word: string) => {
+    const fiber = fiberWord(word, normalize);
+    if (!fiber || conds.some((c) => c.fiber === fiber)) return m;
+    conds.push(fiberCondition(fiber));
+    return sp + " ";
+  });
+  return { rest, conds: blendIfSeveral(conds) };
+}
+
+/** Several fibres named without shares can't all be the main one: read them as a blend. */
+export function blendIfSeveral<T extends { main?: boolean; min?: number }>(conds: T[]) {
+  const mains = conds.filter((c) => c.main);
+  if (mains.length > 1) mains.forEach((c) => { c.main = false; c.min = 1; });
+  return conds;
+}
+
 /** "98% cotton, 2% elastane", "قطن 95% ليكرا 5%", "92% recycled polyester, 8% elastane" → shares. */
 export function parseFibers(text: string): FiberShare[] {
   const t = text.toLowerCase().replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));

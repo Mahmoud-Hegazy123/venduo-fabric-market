@@ -1,3 +1,4 @@
+import { extractFiberConditions } from "@/lib/composition";
 import type { FabricFilters } from "@/lib/filters";
 import catalog from "@/db/seed/catalog.json";
 
@@ -26,6 +27,7 @@ export function normalize(s: string) {
     .replace(/ة/g, "ه")
     .replace(/ى/g, "ي")
     .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/٪/g, "%")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -113,6 +115,14 @@ export function parseQuery(raw: string, extra: Vocabulary = []): ParsedQuery {
   const filters: FabricFilters = {};
   const chips: QueryChip[] = [];
   let text = ` ${normalize(raw)} `;
+
+  // Fibres first (same reading as the brand screens): "قطن 50%", "قطن 100%", "قطن" on its own.
+  const fibers = extractFiberConditions(text, normalize);
+  text = fibers.rest;
+  if (fibers.conds.length) {
+    filters.fiberShares = fibers.conds;
+    for (const c of fibers.conds) chips.push({ type: "fiber", value: c.fiber, text: c.main ? c.fiber : `${c.fiber} ≥ ${c.min}%` });
+  }
 
   for (const rule of NUMBER_RULES) {
     const m = text.match(rule.re);

@@ -179,7 +179,8 @@ export async function syncFabricV2(tx: Exec, fabricId: number) {
     rollSizeUnit: f.unit,
     moq: f.moq,
     repeatSupply: f.repeatSupply,
-    isActive: f.isActive,
+    // Hiding a fabric hides the fabric itself; its offer stays as it is, so the team still sees its price.
+    isActive: true,
   };
   let [offer] = await tx.select({ id: S.fabricOffers.id }).from(S.fabricOffers).where(and(eq(S.fabricOffers.fabricId, fabricId), eq(S.fabricOffers.kind, "ready")));
   if (offer) await tx.update(S.fabricOffers).set(offerValues).where(eq(S.fabricOffers.id, offer.id));

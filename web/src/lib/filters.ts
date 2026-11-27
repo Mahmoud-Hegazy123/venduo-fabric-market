@@ -19,6 +19,8 @@ export type FabricFilters = {
   feels?: string[];
   supply?: (typeof SUPPLY)[number][];
   fibers?: (typeof FIBERS)[number][];
+  /** From search text only: "قطن 50%" → {fiber: "cotton", min: 50}; "قطن" → {fiber: "cotton", main: true}. */
+  fiberShares?: { fiber: string; min?: number; main?: boolean }[];
   priceMin?: number;
   priceMax?: number;
   moqMax?: number;

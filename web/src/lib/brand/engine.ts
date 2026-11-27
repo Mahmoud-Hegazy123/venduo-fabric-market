@@ -1,5 +1,6 @@
 import type { Catalog, CatalogCategory, CatalogFabric, CatalogFilter } from "../catalog-types";
-import { fiberOf } from "../composition";
+import { FIBERS } from "@/db/reference-data";
+import { blendIfSeveral, extractFiberConditions, fiberCondition } from "../composition";
 import type { Lang } from "../i18n";
 
 /*
@@ -238,13 +239,17 @@ const lev = (a: string, b: string) => {
     for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
   return d[a.length][b.length];
 };
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
+/** A fibre condition from a fibre named without a share: main fibre, or any elastane. */
+const fiberCond = (fiber: string): QueryCond => ({ type: "fiber", val: fiber, ...fiberCondition(fiber) });
+
 const tol = (w: string) => (w.length >= 7 ? 2 : w.length >= 4 ? 1 : 0);
 
 /** [normalised word, type, value, original word], longest first. */
 function synMap(idx: CatalogIndex) {
   const out: [string, string, string, string][] = [];
   const add = (words: string[], type: string, value: string) => words.forEach((w) => w && out.push([norm(w), type, value, w]));
+  // Fibres first: on a tie, a typo like "cottn" means the fibre, not the cotton category.
+  FIBERS.forEach(([key, en, ar, , syn]) => add([en, ar, ...syn], "fiber", key));
   idx.c.synonyms.forEach((s) => add(s.words, s.type, s.value));
   // Names from the database, so new suppliers, colours and categories are understood too.
   idx.c.categories.forEach((c) => add([c.nameEn, c.nameAr], "cat", c.id));
@@ -261,35 +266,11 @@ export function parseQuery(idx: CatalogIndex, raw: string): ParsedQuery {
   const take = (re: RegExp, fn: (a: string[]) => void) => {
     q = q.replace(re, (...a) => { fn(a as string[]); return " "; });
   };
-  /*
-   * Fibres, before market names: "قطن 50%" / "50% cotton" means at least that share; "قطن 100%"
-   * means pure cotton; "قطن" on its own means cotton is the main fibre, in any fabric type.
-   * Elastane on its own ("ليكرا") means the fabric has some.
-   */
+  // Fibres, before market names: "قطن 50%", "قطن 100%", "قطن" on its own, "ليكرا".
   const takeFibers = () => {
-    const parts = q.split(/(\d+(?:\.\d+)?\s*%)/);
-    if (parts.length > 1) {
-      // "قطن 98%" names the fibre before each number; "98% cotton" after it.
-      const lastWord = (seg: string) => seg.trim().split(" ").pop() ?? "";
-      const firstWord = (seg: string) => seg.trim().split(" ")[0] ?? "";
-      const fiberFirst = !!fiberOf(lastWord(parts[0]));
-      for (let k = 1; k < parts.length; k += 2) {
-        const side = fiberFirst ? k - 1 : k + 1;
-        const word = fiberFirst ? lastWord(parts[side] ?? "") : firstWord(parts[side] ?? "");
-        const fiber = word ? fiberOf(word) : null;
-        if (!fiber) continue;
-        C.push({ type: "fiber", val: fiber, min: Math.min(100, parseFloat(parts[k])) });
-        parts[k] = " ";
-        parts[side] = fiberFirst ? parts[side].replace(new RegExp(`${escapeRe(word)}\\s*$`), " ") : parts[side].replace(new RegExp(`^\\s*${escapeRe(word)}`), " ");
-      }
-      q = " " + parts.join(" ") + " ";
-    }
-    q = q.replace(/(^|\s)([^\s\d%]+)(?=\s|$)/g, (m, sp: string, word: string) => {
-      const fiber = fiberOf(word);
-      if (!fiber || C.some((c) => c.type === "fiber" && c.val === fiber)) return m;
-      C.push(fiber === "elastane" ? { type: "fiber", val: fiber, min: 1 } : { type: "fiber", val: fiber, main: true });
-      return sp + " ";
-    });
+    const found = extractFiberConditions(q, norm);
+    q = found.rest;
+    found.conds.forEach((c) => C.push({ type: "fiber", val: c.fiber, min: c.min, main: c.main }));
   };
   take(/(?:under|below|less than|max|اقل من|تحت|لحد)\s*(\d+(?:\.\d+)?)\s*(?:egp|le|جنيه|ج)?/g, (a) => C.push({ type: "pmax", val: +a[1] }));
   take(/(\d+(?:\.\d+)?)\s*(?:egp|le|جنيه)(?=\s|$)/g, (a) => C.push({ type: "pmax", val: +a[1] }));
@@ -304,7 +285,7 @@ export function parseQuery(idx: CatalogIndex, raw: string): ParsedQuery {
     const re = new RegExp("(^|\\s)" + w.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&") + "(?=\\s|$)", "g");
     if (re.test(q)) {
       q = q.replace(re, " ");
-      if (!C.some((c) => c.type === type && c.val === val)) C.push({ type, val });
+      if (!C.some((c) => c.type === type && c.val === val)) C.push(type === "fiber" ? fiberCond(val) : { type, val });
     }
   });
   take(/(?:^|\s)(\d+(?:\.\d+)?)(?=\s|$)/g, (a) => {
@@ -316,6 +297,7 @@ export function parseQuery(idx: CatalogIndex, raw: string): ParsedQuery {
     let best: [number, string, string, string] | null = null;
     syn.forEach(([k, type, val, orig]) => {
       if (k.includes(" ")) return;
+      if (type === "fiber" && (k.length < 5 || w.startsWith(k))) return;
       const dist = lev(w, k);
       if (dist <= tol(k) && dist > 0 && (!best || dist < best[0])) best = [dist, type, val, orig];
     });
@@ -323,9 +305,10 @@ export function parseQuery(idx: CatalogIndex, raw: string): ParsedQuery {
     if (found) {
       const [, type, val, orig] = found;
       fixes.push([w, orig]);
-      if (!C.some((c) => c.type === type && c.val === val)) C.push({ type, val });
+      if (!C.some((c) => c.type === type && c.val === val)) C.push(type === "fiber" ? fiberCond(val) : { type, val });
     } else C.push({ type: "text", val: w });
   });
+  blendIfSeveral(C.filter((c) => c.type === "fiber"));
   return { raw, C, fixes };
 }
 
@@ -424,7 +407,7 @@ export function condLabel(idx: CatalogIndex, lang: Lang, c: QueryCond) {
       const x = idx.c.fibers.find((fb) => fb.key === c.val);
       const name = x ? pick(lang, x) : String(c.val);
       if (c.main) return lang === "ar" ? `${name} (خامة أساسية)` : `Mainly ${name.toLowerCase()}`;
-      if (c.val === "elastane" && c.min === 1) return lang === "ar" ? `فيه ${name}` : `With ${name.toLowerCase()}`;
+      if (c.min === 1) return lang === "ar" ? `فيه ${name}` : `With ${name.toLowerCase()}`;
       if (c.min === 100) return lang === "ar" ? `${name} 100%` : `100% ${name.toLowerCase()}`;
       return lang === "ar" ? `${name} ${c.min}% أو أكتر` : `${name} ${c.min}% or more`;
     }
