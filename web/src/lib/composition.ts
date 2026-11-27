@@ -26,6 +26,11 @@ const RECYCLED = /recycled|معاد تدوير|معاد تدويره/;
 
 const fiberIn = (seg: string) => MATCHERS.find(([, re]) => re.test(seg))?.[0];
 
+/** The fibre a word names, in Arabic or English ("قطن", "cotton", "ليكرا"), or null. */
+export function fiberOf(word: string): string | null {
+  return fiberIn(word.toLowerCase()) ?? null;
+}
+
 /** "98% cotton, 2% elastane", "قطن 95% ليكرا 5%", "92% recycled polyester, 8% elastane" → shares. */
 export function parseFibers(text: string): FiberShare[] {
   const t = text.toLowerCase().replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));

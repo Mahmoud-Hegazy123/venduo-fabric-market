@@ -1,4 +1,5 @@
 import type { Catalog, CatalogCategory, CatalogFabric, CatalogFilter } from "../catalog-types";
+import { fiberOf } from "../composition";
 import type { Lang } from "../i18n";
 
 /*
@@ -214,14 +215,19 @@ export const norm = (t: string) =>
     .replace(/ة/g, "ه")
     .replace(/ى/g, "ي")
     .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/٪/g, "%")
     .replace(/[،,]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 
 const STOP = new Set(["for", "fabric", "fabrics", "the", "a", "of", "with", "in", "and", "to", "i", "need", "want", "قماش", "قماشه", "اقمشه", "لل", "ل", "عايز", "محتاج", "عاوز", "و", "في", "من", "بتاع", "علشان", "عشان"]);
 
-/** `i` is the condition's position in the original query, kept when others are removed. */
-export type QueryCond = { type: string; val: string | number; oz?: number; unit?: string; i?: number };
+/**
+ * `i` is the condition's position in the original query, kept when others are removed.
+ * Fibre conditions: `min` = at least that share ("قطن 50%"); `main` = the fibre with the largest
+ * share ("قطن" on its own).
+ */
+export type QueryCond = { type: string; val: string | number; oz?: number; unit?: string; i?: number; min?: number; main?: boolean };
 export type ParsedQuery = { raw: string; C: QueryCond[]; fixes: [string, string][] };
 
 const lev = (a: string, b: string) => {
@@ -232,6 +238,7 @@ const lev = (a: string, b: string) => {
     for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
   return d[a.length][b.length];
 };
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
 const tol = (w: string) => (w.length >= 7 ? 2 : w.length >= 4 ? 1 : 0);
 
 /** [normalised word, type, value, original word], longest first. */
@@ -254,6 +261,36 @@ export function parseQuery(idx: CatalogIndex, raw: string): ParsedQuery {
   const take = (re: RegExp, fn: (a: string[]) => void) => {
     q = q.replace(re, (...a) => { fn(a as string[]); return " "; });
   };
+  /*
+   * Fibres, before market names: "قطن 50%" / "50% cotton" means at least that share; "قطن 100%"
+   * means pure cotton; "قطن" on its own means cotton is the main fibre, in any fabric type.
+   * Elastane on its own ("ليكرا") means the fabric has some.
+   */
+  const takeFibers = () => {
+    const parts = q.split(/(\d+(?:\.\d+)?\s*%)/);
+    if (parts.length > 1) {
+      // "قطن 98%" names the fibre before each number; "98% cotton" after it.
+      const lastWord = (seg: string) => seg.trim().split(" ").pop() ?? "";
+      const firstWord = (seg: string) => seg.trim().split(" ")[0] ?? "";
+      const fiberFirst = !!fiberOf(lastWord(parts[0]));
+      for (let k = 1; k < parts.length; k += 2) {
+        const side = fiberFirst ? k - 1 : k + 1;
+        const word = fiberFirst ? lastWord(parts[side] ?? "") : firstWord(parts[side] ?? "");
+        const fiber = word ? fiberOf(word) : null;
+        if (!fiber) continue;
+        C.push({ type: "fiber", val: fiber, min: Math.min(100, parseFloat(parts[k])) });
+        parts[k] = " ";
+        parts[side] = fiberFirst ? parts[side].replace(new RegExp(`${escapeRe(word)}\\s*$`), " ") : parts[side].replace(new RegExp(`^\\s*${escapeRe(word)}`), " ");
+      }
+      q = " " + parts.join(" ") + " ";
+    }
+    q = q.replace(/(^|\s)([^\s\d%]+)(?=\s|$)/g, (m, sp: string, word: string) => {
+      const fiber = fiberOf(word);
+      if (!fiber || C.some((c) => c.type === "fiber" && c.val === fiber)) return m;
+      C.push(fiber === "elastane" ? { type: "fiber", val: fiber, min: 1 } : { type: "fiber", val: fiber, main: true });
+      return sp + " ";
+    });
+  };
   take(/(?:under|below|less than|max|اقل من|تحت|لحد)\s*(\d+(?:\.\d+)?)\s*(?:egp|le|جنيه|ج)?/g, (a) => C.push({ type: "pmax", val: +a[1] }));
   take(/(\d+(?:\.\d+)?)\s*(?:egp|le|جنيه)(?=\s|$)/g, (a) => C.push({ type: "pmax", val: +a[1] }));
   take(/(\d+(?:\.\d+)?)\s*(?:oz|اونصه|اونص|اوقيه)/g, (a) => C.push({ type: "gsm", val: Math.round(+a[1] * 33.906), oz: +a[1] }));
@@ -261,6 +298,7 @@ export function parseQuery(idx: CatalogIndex, raw: string): ParsedQuery {
   take(/(\d+)\s*(?:cm|سم|سنتي)/g, (a) => C.push({ type: "width", val: +a[1] }));
   take(/(\d+)\s*(?:kg|kilo|كيلو|ك)(?=\s|$)/g, (a) => C.push({ type: "qty", val: +a[1], unit: "kg" }));
   take(/(\d+)\s*(?:m|meter|meters|metre|متر|م)(?=\s|$)/g, (a) => C.push({ type: "qty", val: +a[1], unit: "m" }));
+  takeFibers();
   const syn = synMap(idx);
   syn.forEach(([w, type, val]) => {
     const re = new RegExp("(^|\\s)" + w.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&") + "(?=\\s|$)", "g");
@@ -322,6 +360,11 @@ export function testC(idx: CatalogIndex, f: CatalogFabric, c: QueryCond, loose: 
     case "sup": return f.sup === c.val;
     case "attr": return c.val === "sanf" ? f.sanf : !!f.attrs[c.val as string];
     case "comp": return f.comp === c.val;
+    case "fiber": {
+      if (c.main) return f.composition.mainFiber === c.val;
+      const share = f.fibers.filter((x) => x.fiber === c.val).reduce((t, x) => t + x.pct, 0);
+      return share >= (c.min ?? 0) * (loose && (c.min ?? 0) < 100 ? 0.8 : 1);
+    }
     case "gsm": return Math.abs(f.gsm - +c.val) <= +c.val * (loose ? 0.35 : 0.15);
     case "width": return Math.abs(f.w - +c.val) <= (loose ? 15 : 5);
     case "pmax": { const p = unitPrice(f, qty); return p != null && p <= +c.val * (loose ? 1.15 : 1); }
@@ -337,6 +380,7 @@ export function testC(idx: CatalogIndex, f: CatalogFabric, c: QueryCond, loose: 
 export const RELAX: [string, string][] = [
   ["loose", "close sizes"], ["feel", "feel"], ["weight", "weight"], ["col", "colour"], ["text", "other words"], ["attr", "extras"],
   ["back", "fabric back"], ["stretch", "stretch"], ["av", "availability"], ["gsm", "the weight number"], ["width", "width"], ["pmax", "price"],
+  ["fiber", "composition"],
 ];
 
 /** Runs a site-wide search, loosening the query step by step until something matches. */
@@ -350,7 +394,7 @@ export function runSearch(idx: CatalogIndex, P: ParsedQuery, qty: number) {
   for (const [k, label] of RELAX) {
     if (res.length) break;
     if (k === "loose") {
-      if (C.some((c) => ["gsm", "width", "pmax"].includes(c.type))) { loose = true; relaxed.push(label); }
+      if (C.some((c) => ["gsm", "width", "pmax"].includes(c.type) || (c.type === "fiber" && !c.main && (c.min ?? 0) < 100))) { loose = true; relaxed.push(label); }
     } else {
       const before = active.length;
       active = active.filter((c) => c.type !== k);
@@ -376,6 +420,14 @@ export function condLabel(idx: CatalogIndex, lang: Lang, c: QueryCond) {
     case "sup": return pick(lang, idx.supplier(c.val as string));
     case "feel": { const x = idx.feel(c.val as string); return x ? pick(lang, x) : String(c.val); }
     case "comp": { const x = idx.composition(c.val as string); return x ? pick(lang, x) : String(c.val); }
+    case "fiber": {
+      const x = idx.c.fibers.find((fb) => fb.key === c.val);
+      const name = x ? pick(lang, x) : String(c.val);
+      if (c.main) return lang === "ar" ? `${name} (خامة أساسية)` : `Mainly ${name.toLowerCase()}`;
+      if (c.val === "elastane" && c.min === 1) return lang === "ar" ? `فيه ${name}` : `With ${name.toLowerCase()}`;
+      if (c.min === 100) return lang === "ar" ? `${name} 100%` : `100% ${name.toLowerCase()}`;
+      return lang === "ar" ? `${name} ${c.min}% أو أكتر` : `${name} ${c.min}% or more`;
+    }
     case "stretch": return "Stretch";
     case "back": return c.val === "terry" ? "French terry" : "Brushed fleece";
     case "weight": return c.val === "heavy" ? "Heavyweight" : "Lightweight";

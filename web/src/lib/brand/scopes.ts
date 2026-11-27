@@ -94,6 +94,11 @@ export function buildScope(idx: CatalogIndex, lang: Lang, p: ResultsParams, qty:
           if (c.type === "stretch") r.push("Has stretch");
           if (c.type === "back") r.push(c.val === "terry" ? "French terry" : "Brushed fleece");
           if (c.type === "pmax") r.push(`Under EGP ${c.val}`);
+          if (c.type === "fiber") {
+            const share = f.fibers.filter((x) => x.fiber === c.val).reduce((t, x) => t + x.pct, 0);
+            const fiber = idx.c.fibers.find((x) => x.key === c.val);
+            if (share > 0 && fiber) r.push(lang === "ar" ? `${fiber.nameAr} ${+share.toFixed(1)}%` : `${+share.toFixed(1)}% ${fiber.nameEn.toLowerCase()}`);
+          }
         });
         return r.length ? tr(lang, "Matches:") + " " + r.slice(0, 3).map((x) => tr(lang, x)).join(" · ") : "";
       },
