@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AVL, CatalogIndex, isStretch, norm, parseQuery, testC, unitPrice } from "@/lib/brand/engine";
 import type { Catalog, CatalogFabric } from "@/lib/catalog-types";
+import { parseComposition } from "@/lib/composition";
 import { ValidationError } from "../errors";
 
 /*
@@ -40,36 +41,8 @@ export const compareInput = z.object({
 
 /* ---------- composition ---------- */
 
-const FIBERS: [string, RegExp][] = [
-  ["elastane", /elastane|spandex|lycra|ليكرا|اسبندكس|إيلاستان|ايلاستان/],
-  ["polyester", /polyester|poly(?!-viscose)|بوليستر/],
-  ["viscose", /viscose|rayon|فسكوز|فيسكوز|رايون/],
-  ["cotton", /cotton|قطن/],
-  ["linen", /linen|كتان|تيل/],
-  ["wool", /wool|صوف/],
-  ["nylon", /nylon|polyamide|نايلون/],
-  ["modal", /modal|مودال/],
-];
-
-/** Fibre percentages from free text, e.g. "98% cotton, 2% elastane" or "قطن 98% ليكرا 2%" → {cotton: 98, elastane: 2}. */
-export function parseComposition(text: string): Record<string, number> {
-  const t = text.toLowerCase().replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
-  const fiberIn = (seg: string) => FIBERS.find(([, re]) => re.test(seg))?.[0];
-  // Split around percentages: ["", "98%", " cotton, ", "2%", " elastane"].
-  const parts = t.split(/(\d+(?:\.\d+)?\s*%)/);
-  const out: Record<string, number> = {};
-  // "قطن 98%" names the fibre before each number; "98% cotton" after it. The text before the first number tells which.
-  const fiberFirst = !!fiberIn(parts[0]);
-  for (let i = 1; i < parts.length; i += 2) {
-    const fiber = fiberIn((fiberFirst ? parts[i - 1] : parts[i + 1]) ?? "");
-    if (fiber) out[fiber] = (out[fiber] ?? 0) + parseFloat(parts[i]);
-  }
-  // Fibres named without any percentage share what's left.
-  const named = FIBERS.filter(([f, re]) => re.test(t) && !(f in out)).map(([f]) => f);
-  const left = Math.max(0, 100 - Object.values(out).reduce((x, y) => x + y, 0));
-  named.forEach((f) => { out[f] = left / named.length; });
-  return out;
-}
+// Composition parsing lives in lib/composition so the catalog and this API read it the same way.
+export { parseComposition };
 
 /** 1 for the same blend, 0 for nothing in common. */
 function compositionSimilarity(a: Record<string, number>, b: Record<string, number>) {

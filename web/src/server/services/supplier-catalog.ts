@@ -4,6 +4,7 @@ import type { FabricInput, SupplierInput } from "@/lib/catalog-input";
 import type { CurrentUser } from "../current-user";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { fromPriceSql, getSupplier } from "./catalog";
+import { syncFabricV2 } from "./catalog-v2-sync";
 
 /*
  * Managing a supplier's profile and catalog. For now the Venduo team does this for every
@@ -150,6 +151,8 @@ export async function writeFabric(tx: Tx, supplierId: number, fabricId: number |
     const colorRows = await tx.select({ id: colors.id }).from(colors).where(inArray(colors.key, colorKeys));
     await tx.insert(fabricColors).values(colorRows.map((c) => ({ fabricId: id!, colorId: c.id })));
   }
+  // Keep the catalog v2 tables in step until the form writes them directly.
+  await syncFabricV2(tx, id);
   return id;
 }
 
@@ -185,5 +188,6 @@ export async function setFabricActive(user: CurrentUser, id: number, isActive: b
   const current = await getFabricForEdit(id);
   assertCanManage(user, await getSupplier(current.supplierId));
   await db.update(fabrics).set({ isActive }).where(eq(fabrics.id, id));
+  await syncFabricV2(db, id);
   return { id, isActive };
 }

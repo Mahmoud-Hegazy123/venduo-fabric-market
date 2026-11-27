@@ -55,6 +55,18 @@ export const requestStatus = pgEnum("request_status", [
   "cancelled",
 ]);
 export const eventKind = pgEnum("event_kind", ["created", "status", "message", "update"]);
+
+/* Catalog v2: fabrics classified on every axis. See docs/database-old-vs-new.md. */
+export const fiberClass = pgEnum("fiber_class", ["natural", "regenerated", "synthetic"]);
+/** How the supplier sells: by the metre, by the kilo, or by the roll (roll size given on the offer). */
+export const saleUnit = pgEnum("sale_unit", ["m", "kg", "roll"]);
+export const offerKind = pgEnum("offer_kind", ["ready", "made_to_order", "deadstock", "pre_order"]);
+export const widthForm = pgEnum("width_form", ["open", "tubular"]);
+export const stretchKind = pgEnum("stretch_kind", ["none", "two_way", "four_way"]);
+export const opacityLevel = pgEnum("opacity_level", ["sheer", "semi_opaque", "opaque"]);
+export const drapeLevel = pgEnum("drape_level", ["high", "medium", "low"]);
+export const sampleKind = pgEnum("sample_kind", ["swatch", "hanger", "metre", "yardage"]);
+export const synonymEntity = pgEnum("synonym_entity", ["fiber", "fabric_type", "color", "garment", "finish_state", "pattern_type"]);
 export const actorRole = pgEnum("actor_role", ["brand", "venduo", "supplier"]);
 
 /* ---------- Reference data ---------- */
@@ -102,6 +114,7 @@ export const colors = pgTable("colors", {
   nameAr: text("name_ar").notNull(),
   /** Any CSS background value: a hex colour or a gradient for prints. */
   swatch: text("swatch").notNull(),
+  familyKey: text("family_key"),
 });
 
 /** Composition groups used for filtering, e.g. "CVC 80/20". */
@@ -127,6 +140,55 @@ export const garments = pgTable("garments", {
   sort: smallint("sort").notNull().default(0),
 });
 
+/* ---------- Catalog v2 reference lists (managed by the platform, picked by suppliers) ---------- */
+
+const named = {
+  nameEn: text("name_en").notNull(),
+  nameAr: text("name_ar").notNull(),
+  sort: smallint("sort").notNull().default(0),
+};
+
+export const fibers = pgTable("fibers", {
+  key: text("key").primaryKey(), // e.g. "cotton"
+  ...named,
+  class: fiberClass("class").notNull(),
+});
+
+export const constructions = pgTable("constructions", {
+  key: text("key").primaryKey(), // woven, knit, nonwoven, coated
+  ...named,
+  /** Unit a new fabric of this construction is sold in unless the supplier says otherwise. */
+  defaultUnit: saleUnit("default_unit").notNull(),
+});
+
+export const fabricTypes = pgTable("fabric_types", {
+  key: text("key").primaryKey(), // e.g. "single_jersey"
+  ...named,
+  constructionKey: text("construction_key")
+    .notNull()
+    .references(() => constructions.key),
+});
+
+export const finishStates = pgTable("finish_states", { key: text("key").primaryKey(), ...named });
+export const patternTypes = pgTable("pattern_types", { key: text("key").primaryKey(), ...named });
+export const patternMethods = pgTable("pattern_methods", { key: text("key").primaryKey(), ...named });
+export const colorFamilies = pgTable("color_families", { key: text("key").primaryKey(), ...named, swatch: text("swatch") });
+export const performanceProperties = pgTable("performance_properties", { key: text("key").primaryKey(), ...named });
+export const certifications = pgTable("certifications", { key: text("key").primaryKey(), ...named });
+export const countries = pgTable("countries", { code: text("code").primaryKey(), ...named }); // ISO 3166-1 alpha-2
+
+/** Other words for reference values, for search: "ميلتون", "fleece" → fabric type "melton". */
+export const synonyms = pgTable(
+  "synonyms",
+  {
+    id: serial("id").primaryKey(),
+    entity: synonymEntity("entity").notNull(),
+    entityKey: text("entity_key").notNull(),
+    term: text("term").notNull(),
+  },
+  (t) => [uniqueIndex("synonyms_entity_term").on(t.entity, t.entityKey, t.term)],
+);
+
 /* ---------- Suppliers and catalog ---------- */
 
 export const suppliers = pgTable("suppliers", {
@@ -142,6 +204,7 @@ export const suppliers = pgTable("suppliers", {
   foundedYear: smallint("founded_year"),
   replyHours: smallint("reply_hours"),
   logo: text("logo"),
+  countryCode: text("country_code"),
   /** Checked by the Venduo team. */
   verified: boolean("verified").notNull().default(true),
   managedBy: managedBy("managed_by").notNull().default("venduo"),
@@ -183,6 +246,24 @@ export const fabrics = pgTable(
     attributes: jsonb("attributes").$type<Record<string, unknown>>().notNull().default({}),
     /** CSS class of the illustrative swatch, used until real photos exist. */
     swatch: text("swatch"),
+
+    /* Catalog v2 specification. Optional fields stay null until known. */
+    segment: text("segment").notNull().default("apparel"),
+    fabricTypeKey: text("fabric_type_key").references(() => fabricTypes.key),
+    /** Grams per linear metre, used for costing woven fabrics. */
+    glm: smallint("glm"),
+    widthForm: widthForm("width_form"),
+    /** Null = not stated by the supplier; read as derived from elastane. */
+    stretch: stretchKind("stretch"),
+    stretchPct: num("stretch_pct", 5, 1),
+    finishStateKey: text("finish_state_key").references(() => finishStates.key),
+    patternTypeKey: text("pattern_type_key").references(() => patternTypes.key),
+    patternMethodKey: text("pattern_method_key").references(() => patternMethods.key),
+    opacity: opacityLevel("opacity"),
+    drape: drapeLevel("drape"),
+    originCountry: text("origin_country").references(() => countries.code),
+    careInstructions: text("care_instructions"),
+
     isActive: boolean("is_active").notNull().default(true),
     /** When the supplier last confirmed price and availability. */
     catalogUpdatedAt: timestamp("catalog_updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -226,8 +307,143 @@ export const fabricMedia = pgTable("fabric_media", {
   fabricId: integer("fabric_id")
     .notNull()
     .references(() => fabrics.id, { onDelete: "cascade" }),
+  /** Set when the photo shows one colour. */
+  variantId: integer("variant_id").references(() => fabricVariants.id, { onDelete: "set null" }),
   url: text("url").notNull(),
   kind: text("kind").notNull().default("image"),
+  sort: smallint("sort").notNull().default(0),
+});
+
+/* ---------- Catalog v2: what the fabric is made of, and its colours ---------- */
+
+/** Composition as percentages. Rows for one fabric add up to 100. */
+export const fabricFibers = pgTable(
+  "fabric_fibers",
+  {
+    id: serial("id").primaryKey(),
+    fabricId: integer("fabric_id")
+      .notNull()
+      .references(() => fabrics.id, { onDelete: "cascade" }),
+    fiberKey: text("fiber_key")
+      .notNull()
+      .references(() => fibers.key),
+    pct: num("pct", 5, 2).notNull(),
+    recycled: boolean("recycled").notNull().default(false),
+  },
+  (t) => [uniqueIndex("fabric_fibers_unique").on(t.fabricId, t.fiberKey, t.recycled)],
+);
+
+/** One row per colour the fabric comes in. Requests point at a variant. */
+export const fabricVariants = pgTable(
+  "fabric_variants",
+  {
+    id: serial("id").primaryKey(),
+    fabricId: integer("fabric_id")
+      .notNull()
+      .references(() => fabrics.id, { onDelete: "cascade" }),
+    colorId: integer("color_id")
+      .notNull()
+      .references(() => colors.id),
+    supplierColorCode: text("supplier_color_code"),
+    pantone: text("pantone"),
+    isActive: boolean("is_active").notNull().default(true),
+  },
+  (t) => [uniqueIndex("fabric_variants_color").on(t.fabricId, t.colorId)],
+);
+
+export const fabricEndUses = pgTable(
+  "fabric_end_uses",
+  {
+    fabricId: integer("fabric_id")
+      .notNull()
+      .references(() => fabrics.id, { onDelete: "cascade" }),
+    garmentKey: text("garment_key")
+      .notNull()
+      .references(() => garments.key),
+  },
+  (t) => [primaryKey({ columns: [t.fabricId, t.garmentKey] })],
+);
+
+export const fabricPerformance = pgTable(
+  "fabric_performance",
+  {
+    fabricId: integer("fabric_id")
+      .notNull()
+      .references(() => fabrics.id, { onDelete: "cascade" }),
+    propertyKey: text("property_key")
+      .notNull()
+      .references(() => performanceProperties.key),
+  },
+  (t) => [primaryKey({ columns: [t.fabricId, t.propertyKey] })],
+);
+
+/** A certificate is a file with an expiry date, not just a label. */
+export const fabricCertifications = pgTable("fabric_certifications", {
+  id: serial("id").primaryKey(),
+  fabricId: integer("fabric_id")
+    .notNull()
+    .references(() => fabrics.id, { onDelete: "cascade" }),
+  certificationKey: text("certification_key")
+    .notNull()
+    .references(() => certifications.key),
+  fileUrl: text("file_url"),
+  expiresAt: date("expires_at"),
+});
+
+/* ---------- Catalog v2: how the fabric is sold ---------- */
+
+/**
+ * A way the fabric is sold. Today each fabric has one "ready" offer with a one-roll minimum;
+ * wholesale can add, say, a made-to-order offer with its own minimum, lead time and prices.
+ */
+export const fabricOffers = pgTable(
+  "fabric_offers",
+  {
+    id: serial("id").primaryKey(),
+    fabricId: integer("fabric_id")
+      .notNull()
+      .references(() => fabrics.id, { onDelete: "cascade" }),
+    kind: offerKind("kind").notNull().default("ready"),
+    unit: saleUnit("unit").notNull(),
+    /** How much one roll holds, in `roll_size_unit`. Required when `unit` is "roll". */
+    rollSize: num("roll_size"),
+    rollSizeUnit: fabricUnit("roll_size_unit"),
+    /** Minimum order in `unit`; 0 = no minimum. */
+    moq: num("moq").notNull().default(0),
+    leadDaysMin: smallint("lead_days_min"),
+    leadDaysMax: smallint("lead_days_max"),
+    repeatSupply: repeatSupply("repeat_supply").notNull().default("regular"),
+    customColor: boolean("custom_color").notNull().default(false),
+    customColorMoq: num("custom_color_moq"),
+    currency: text("currency").notNull().default("EGP"),
+    isActive: boolean("is_active").notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [index("fabric_offers_fabric").on(t.fabricId)],
+);
+
+/** Price by quantity for one offer. A null price means "ask for price". */
+export const offerPriceTiers = pgTable(
+  "offer_price_tiers",
+  {
+    id: serial("id").primaryKey(),
+    offerId: integer("offer_id")
+      .notNull()
+      .references(() => fabricOffers.id, { onDelete: "cascade" }),
+    minQty: num("min_qty").notNull(),
+    price: num("price"),
+  },
+  (t) => [uniqueIndex("offer_price_tiers_tier").on(t.offerId, t.minQty)],
+);
+
+export const sampleOptions = pgTable("sample_options", {
+  id: serial("id").primaryKey(),
+  fabricId: integer("fabric_id")
+    .notNull()
+    .references(() => fabrics.id, { onDelete: "cascade" }),
+  kind: sampleKind("kind").notNull(),
+  /** Null = free or not priced yet. */
+  price: num("price"),
   sort: smallint("sort").notNull().default(0),
 });
 
