@@ -60,9 +60,9 @@ export class CatalogIndex {
     this.c.fabrics.some((b) => (b.cat === "jersey" || b.cat === "fleece") && b.sup === f.sup && b.col.some((c) => f.col.includes(c)));
 }
 
+/** Stretch as the supplier states it, or worked out from elastane when not stated. */
 export function isStretch(f: CatalogFabric) {
-  const a = f.attrs;
-  return !!(a.elas || (a.stretch && a.stretch !== "rigid") || /elastane/i.test(f.compEn) || a.sstretch);
+  return f.stretch !== "none";
 }
 export function decorationMatches(f: CatalogFabric, kind: string) {
   const methods = [...((f.attrs.print as string[]) || []), ...((f.attrs.deco as string[]) || [])];

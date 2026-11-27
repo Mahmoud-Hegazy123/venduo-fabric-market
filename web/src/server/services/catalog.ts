@@ -4,7 +4,7 @@ import type { FabricFilters } from "@/lib/filters";
 import { NotFoundError } from "../errors";
 import { parseQuery, type ParsedQuery, type Vocabulary } from "./search-query";
 
-const { fabrics, suppliers, fabricPrices, fabricColors, colors, categories, categoryFilters, garments } = schema;
+const { fabrics, suppliers, colors, categories, categoryFilters, garments, fabricOffers, offerPriceTiers, fabricVariants } = schema;
 
 /* ---------- Reference data ---------- */
 
@@ -66,7 +66,7 @@ export type FabricCard = {
   nameAr: string;
   categoryId: string;
   image: string | null;
-  unit: "m" | "kg";
+  unit: "m" | "kg" | "roll";
   gsm: number | null;
   widthCm: number | null;
   compositionEn: string;
@@ -94,12 +94,15 @@ export function priceAt(prices: PriceTier[], qty: number) {
 
 /*
  * Correlated subqueries spell out table names: inside a select list Drizzle leaves columns
- * unqualified, and fabric_prices.id would shadow fabrics.id.
+ * unqualified, and an inner "id" would shadow fabrics.id. Prices come from each fabric's
+ * active "ready" offer, the way retail brands buy today.
  */
+
+const READY_OFFER = sql`select o.id from fabric_offers o where o.fabric_id = "fabrics"."id" and o.kind = 'ready' and o.is_active order by o.id limit 1`;
 
 /** First-tier price, used to show, filter and sort by price. */
 export const fromPriceSql = sql<number | null>`(
-  select fp.price from fabric_prices fp where fp.fabric_id = "fabrics"."id" order by fp.min_qty asc limit 1
+  select t.price from offer_price_tiers t where t.offer_id = (${READY_OFFER}) order by t.min_qty asc limit 1
 )`.mapWith((v) => (v === null ? null : Number(v)));
 
 const cardColumns = {
@@ -108,14 +111,15 @@ const cardColumns = {
   nameAr: fabrics.nameAr,
   categoryId: fabrics.categoryId,
   image: categories.image,
-  unit: fabrics.unit,
+  unit: fabricOffers.unit,
   gsm: fabrics.gsm,
   widthCm: fabrics.widthCm,
   compositionEn: fabrics.compositionEn,
   compositionAr: fabrics.compositionAr,
-  moq: fabrics.moq,
-  repeatSupply: fabrics.repeatSupply,
-  sampleAvailable: fabrics.sampleAvailable,
+  moq: fabricOffers.moq,
+  repeatSupply: fabricOffers.repeatSupply,
+  sampleAvailable: sql<boolean>`exists (select 1 from sample_options so where so.fabric_id = "fabrics"."id")`,
+  offerId: fabricOffers.id,
   catalogUpdatedAt: fabrics.catalogUpdatedAt,
   supplier: {
     id: suppliers.id,
@@ -134,6 +138,7 @@ async function loadCards(where: SQL | undefined, orderBy: SQL[] = [desc(fabrics.
     .from(fabrics)
     .innerJoin(suppliers, eq(suppliers.id, fabrics.supplierId))
     .innerJoin(categories, eq(categories.id, fabrics.categoryId))
+    .innerJoin(fabricOffers, sql`${fabricOffers.id} = (${READY_OFFER})`)
     .where(and(eq(fabrics.isActive, true), eq(suppliers.isActive, true), where))
     .orderBy(...orderBy, asc(fabrics.id))
     .$dynamic();
@@ -142,24 +147,28 @@ async function loadCards(where: SQL | undefined, orderBy: SQL[] = [desc(fabrics.
   return (await attachDetails(rows)) as FabricCard[];
 }
 
-async function attachDetails<T extends { id: number }>(rows: T[]) {
+/** Colours (active variants) and the offer's price tiers for each row. */
+async function attachDetails<T extends { id: number; offerId: number | null }>(rows: T[]) {
   if (!rows.length) return [];
   const ids = rows.map((r) => r.id);
+  const offerIds = rows.map((r) => r.offerId).filter((x): x is number => x !== null);
   const [colorRows, priceRows] = await Promise.all([
     db
-      .select({ fabricId: fabricColors.fabricId, id: colors.id, key: colors.key, nameEn: colors.nameEn, nameAr: colors.nameAr, swatch: colors.swatch })
-      .from(fabricColors)
-      .innerJoin(colors, eq(colors.id, fabricColors.colorId))
-      .where(inArray(fabricColors.fabricId, ids))
+      .select({ fabricId: fabricVariants.fabricId, id: colors.id, key: colors.key, nameEn: colors.nameEn, nameAr: colors.nameAr, swatch: colors.swatch })
+      .from(fabricVariants)
+      .innerJoin(colors, eq(colors.id, fabricVariants.colorId))
+      .where(and(inArray(fabricVariants.fabricId, ids), eq(fabricVariants.isActive, true)))
       .orderBy(asc(colors.id)),
-    db
-      .select({ fabricId: fabricPrices.fabricId, minQty: fabricPrices.minQty, price: fabricPrices.price })
-      .from(fabricPrices)
-      .where(inArray(fabricPrices.fabricId, ids))
-      .orderBy(asc(fabricPrices.minQty)),
+    offerIds.length
+      ? db
+          .select({ offerId: offerPriceTiers.offerId, minQty: offerPriceTiers.minQty, price: offerPriceTiers.price })
+          .from(offerPriceTiers)
+          .where(inArray(offerPriceTiers.offerId, offerIds))
+          .orderBy(asc(offerPriceTiers.minQty))
+      : Promise.resolve([]),
   ]);
   return rows.map((r) => {
-    const prices = priceRows.filter((p) => p.fabricId === r.id).map(({ minQty, price }) => ({ minQty, price }));
+    const prices = priceRows.filter((p) => p.offerId === r.offerId).map(({ minQty, price }) => ({ minQty, price }));
     return {
       ...r,
       colors: colorRows.filter((c) => c.fabricId === r.id).map(({ fabricId: _f, ...c }) => c),
@@ -178,28 +187,32 @@ function conditionsFor(f: FabricFilters, terms: string[] = []): SQL[] {
   if (f.supplierType) c.push(eq(suppliers.type, f.supplierType));
   if (f.garment) c.push(sql`${f.garment} = any(${fabrics.garments})`);
   if (f.feels?.length) c.push(sql`${fabrics.feels} && ${sqlTextArray(f.feels)}`);
-  if (f.supply?.length) c.push(inArray(fabrics.repeatSupply, f.supply));
+  if (f.supply?.length) c.push(inArray(fabricOffers.repeatSupply, f.supply));
   if (f.colors?.length) {
-    c.push(sql`exists (select 1 from fabric_colors fc join colors c on c.id = fc.color_id
-      where fc.fabric_id = "fabrics"."id" and c.key = any(${sqlTextArray(f.colors)}))`);
+    c.push(sql`exists (select 1 from fabric_variants v join colors c on c.id = v.color_id
+      where v.fabric_id = "fabrics"."id" and v.is_active and c.key = any(${sqlTextArray(f.colors)}))`);
   }
-  for (const fiber of f.fibers ?? []) c.push(ilike(fabrics.compositionEn, `%${fiber}%`));
+  for (const fiber of f.fibers ?? []) {
+    c.push(sql`exists (select 1 from fabric_fibers ff where ff.fabric_id = "fabrics"."id" and ff.fiber_key = ${fiber})`);
+  }
   if (f.priceMin !== undefined) c.push(gte(fromPriceSql, f.priceMin));
   if (f.priceMax !== undefined) {
     // Any tier at or under the limit counts, since larger orders get the lower price.
-    c.push(sql`exists (select 1 from fabric_prices fp where fp.fabric_id = "fabrics"."id"
-      and fp.price is not null and fp.price <= ${f.priceMax})`);
+    c.push(sql`exists (select 1 from offer_price_tiers t where t.offer_id = (${READY_OFFER})
+      and t.price is not null and t.price <= ${f.priceMax})`);
   }
-  if (f.moqMax !== undefined) c.push(lte(fabrics.moq, f.moqMax));
+  if (f.moqMax !== undefined) c.push(lte(fabricOffers.moq, f.moqMax));
   if (f.gsmMin !== undefined) c.push(gte(fabrics.gsm, f.gsmMin));
   if (f.gsmMax !== undefined) c.push(lte(fabrics.gsm, f.gsmMax));
   if (f.widthMin !== undefined) c.push(gte(fabrics.widthCm, f.widthMin));
   if (f.widthMax !== undefined) c.push(lte(fabrics.widthCm, f.widthMax));
   if (f.shrinkageMax !== undefined) c.push(and(isNotNull(fabrics.shrinkagePct), lte(fabrics.shrinkagePct, f.shrinkageMax))!);
-  if (f.sampleOnly) c.push(eq(fabrics.sampleAvailable, true));
+  if (f.sampleOnly) c.push(sql`exists (select 1 from sample_options so where so.fabric_id = "fabrics"."id")`);
   if (f.sanforized) c.push(eq(fabrics.sanforized, true));
   if (f.stretch) {
-    c.push(or(ilike(fabrics.compositionEn, "%elastane%"), sql`${fabrics.attributes}->>'stretch' in ('true','comfort','super')`)!);
+    // As stated by the supplier, or worked out from elastane when not stated.
+    c.push(sql`(${fabrics.stretch} in ('two_way', 'four_way') or (${fabrics.stretch} is null and exists (
+      select 1 from fabric_fibers ff where ff.fabric_id = "fabrics"."id" and ff.fiber_key = 'elastane')))`);
   }
   for (const [key, value] of Object.entries(f.attrs ?? {})) {
     if (value === true) c.push(sql`(${fabrics.attributes}->>${key})::boolean is true`);
@@ -323,13 +336,33 @@ export async function getFabric(id: number, opts: { includeInactive?: boolean } 
     .innerJoin(categories, eq(categories.id, fabrics.categoryId))
     .where(and(eq(fabrics.id, id), opts.includeInactive ? undefined : eq(fabrics.isActive, true)));
   if (!row) throw new NotFoundError("Fabric");
-  const [details] = await attachDetails([{ id }]);
-  const filters = await db
+  const [offer] = await db
     .select()
-    .from(categoryFilters)
-    .where(eq(categoryFilters.categoryId, row.fabric.categoryId))
-    .orderBy(asc(categoryFilters.sort));
-  return { ...row.fabric, supplier: row.supplier, category: { ...row.category, filters }, colors: details.colors, prices: details.prices };
+    .from(fabricOffers)
+    .where(and(eq(fabricOffers.fabricId, id), eq(fabricOffers.kind, "ready"), eq(fabricOffers.isActive, true)))
+    .orderBy(asc(fabricOffers.id))
+    .limit(1);
+  const [details] = await attachDetails([{ id, offerId: offer?.id ?? null }]);
+  const [filters, fiberRows, samples] = await Promise.all([
+    db.select().from(categoryFilters).where(eq(categoryFilters.categoryId, row.fabric.categoryId)).orderBy(asc(categoryFilters.sort)),
+    db.select().from(schema.fabricFibers).where(eq(schema.fabricFibers.fabricId, id)),
+    db.select({ id: schema.sampleOptions.id }).from(schema.sampleOptions).where(eq(schema.sampleOptions.fabricId, id)),
+  ]);
+  return {
+    ...row.fabric,
+    // Selling terms come from the ready offer.
+    unit: offer?.unit ?? row.fabric.unit,
+    moq: offer?.moq ?? row.fabric.moq,
+    rollSize: offer?.rollSize ?? row.fabric.rollSize,
+    repeatSupply: offer?.repeatSupply ?? row.fabric.repeatSupply,
+    sampleAvailable: samples.length > 0,
+    offerId: offer?.id ?? null,
+    fibers: fiberRows.map((x) => ({ fiber: x.fiberKey, pct: x.pct, recycled: x.recycled })).sort((a, b) => b.pct - a.pct),
+    supplier: row.supplier,
+    category: { ...row.category, filters },
+    colors: details.colors,
+    prices: details.prices,
+  };
 }
 
 export type FabricDetail = Awaited<ReturnType<typeof getFabric>>;
@@ -353,8 +386,8 @@ export async function matchingRib(fabric: FabricDetail) {
     and(
       eq(fabrics.categoryId, "rib"),
       eq(fabrics.supplierId, fabric.supplierId),
-      sql`exists (select 1 from fabric_colors fc where fc.fabric_id = "fabrics"."id"
-        and fc.color_id = any(array[${sql.join(colorIds.map((id) => sql`${id}`), sql`, `)}]::int[]))`,
+      sql`exists (select 1 from fabric_variants v where v.fabric_id = "fabrics"."id" and v.is_active
+        and v.color_id = any(array[${sql.join(colorIds.map((id) => sql`${id}`), sql`, `)}]::int[]))`,
     ),
   );
 }

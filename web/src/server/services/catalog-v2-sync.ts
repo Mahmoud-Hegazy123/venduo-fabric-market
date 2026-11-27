@@ -85,7 +85,20 @@ export function fabricTypeFor(f: Pick<V1Fabric, "categoryId" | "nameEn">, a: Att
   }
 }
 
-function specFor(f: V1Fabric, colorKeys: string[]): Partial<typeof S.fabrics.$inferInsert> {
+type V1Source = Pick<V1Fabric, "categoryId" | "nameEn" | "compositionEn" | "attributes">;
+
+/**
+ * The v2 description of a fabric worked out from its v1 fields. Pure, so the fixed test catalog
+ * (seed file) is converted exactly like the database.
+ */
+export function deriveV2(f: V1Source, colorKeys: string[]) {
+  const a = f.attributes as Attrs;
+  const fibers = parseFibers(f.compositionEn);
+  if (a.recyc === true) fibers.filter((s) => s.fiber === "polyester").forEach((s) => { s.recycled = true; });
+  return { spec: specFor(f, colorKeys), fibers, performance: performanceFor(a) };
+}
+
+function specFor(f: V1Source, colorKeys: string[]) {
   const a = f.attributes as Attrs;
   const printed = a.pattern === "print" || a.printm === "digital" || a.printm === "rotary" || colorKeys.includes("print");
   const finish = a.pfd === true ? "rfd" : printed ? "printed" : /optic white/i.test(f.nameEn) ? "optic_white" : "dyed";
@@ -104,7 +117,7 @@ function specFor(f: V1Fabric, colorKeys: string[]): Partial<typeof S.fabrics.$in
     patternMethodKey: printed ? (a.printm === "digital" ? "digital_print" : a.printm === "rotary" ? "rotary_print" : "printed") : null,
     opacity: ({ sheer: "sheer", semi: "semi_opaque", opaque: "opaque" } as const)[a.opacity as "sheer"] ?? null,
     drape: ({ high: "high", med: "medium" } as const)[a.drape as "high"] ?? null,
-  };
+  } satisfies Partial<typeof S.fabrics.$inferInsert>;
 }
 
 function performanceFor(a: Attrs) {
@@ -125,14 +138,13 @@ export async function syncFabricV2(tx: Exec, fabricId: number) {
     .from(S.fabricColors)
     .innerJoin(S.colors, eq(S.colors.id, S.fabricColors.colorId))
     .where(eq(S.fabricColors.fabricId, fabricId));
-  const a = f.attributes as Attrs;
+  const v2 = deriveV2(f, colorRows.map((c) => c.key));
 
   // Specification columns.
-  await tx.update(S.fabrics).set(specFor(f, colorRows.map((c) => c.key))).where(eq(S.fabrics.id, fabricId));
+  await tx.update(S.fabrics).set(v2.spec).where(eq(S.fabrics.id, fabricId));
 
   // Composition as percentages.
-  const shares = parseFibers(f.compositionEn);
-  if (a.recyc === true) shares.filter((s) => s.fiber === "polyester").forEach((s) => { s.recycled = true; });
+  const shares = v2.fibers;
   await tx.delete(S.fabricFibers).where(eq(S.fabricFibers.fabricId, fabricId));
   if (shares.length) await tx.insert(S.fabricFibers).values(shares.map((s) => ({ fabricId, fiberKey: s.fiber, pct: s.pct, recycled: s.recycled })));
 
@@ -155,7 +167,7 @@ export async function syncFabricV2(tx: Exec, fabricId: number) {
     if (known.length) await tx.insert(S.fabricEndUses).values(known.map((g) => ({ fabricId, garmentKey: g.key })));
   }
   await tx.delete(S.fabricPerformance).where(eq(S.fabricPerformance.fabricId, fabricId));
-  const perf = performanceFor(a);
+  const perf = v2.performance;
   if (perf.length) await tx.insert(S.fabricPerformance).values(perf.map((propertyKey) => ({ fabricId, propertyKey })));
 
   // The one "ready" offer, with the fabric's price tiers.

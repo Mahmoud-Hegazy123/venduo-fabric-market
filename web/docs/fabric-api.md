@@ -202,12 +202,18 @@ Returns the category, garment and colour keys you can send:
 | Field | Meaning |
 |---|---|
 | `code`, `name` | Supplier's article code; name in English and Arabic |
-| `composition` | Text as the supplier writes it, plus fibre percentages |
+| `fabricType`, `construction` | e.g. single jersey / knit, poplin / woven |
+| `composition` | Text as the supplier writes it; fibre percentages (`fibers`, `shares` with recycled flags); `mainFiber`, `pure` (single fibre), `fiberClass` (natural, regenerated, synthetic or blend), `elastanePct`, `recycledPct` |
+| `finish`, `pattern` | e.g. dyed, printed, ready for dyeing; solid or a print |
+| `widthForm`, `opacity`, `drape` | Open or tubular; sheer to opaque; drape level. `null` when not known |
+| `performance`, `origin` | e.g. moisture-wicking, quick-dry; country of origin |
+| `stretchKind`, `stretchStated` | `none`, `two_way` or `four_way`; `stretchStated` is false when worked out from elastane |
+| `leadTimeDays` | Lead time range in days, when known |
 | `weightGsm`, `weightOz` | Weight in GSM; oz is given for denim only |
 | `widthCm` | Roll width |
 | `stretch`, `stretchType` | Has stretch (elastane or stretch denim); the kind when known, e.g. `comfort`, `super`, `four` |
 | `colors` | Colours the supplier offers |
-| `price` | EGP per unit. `unit` is `m` (woven, per metre) or `kg` (knits, per kilo). `tiers` is the price by quantity; a `null` price means "ask for price". `atQuantity` is the price for the quantity you sent |
+| `price` | EGP per unit. `unit` is `m`, `kg` or `roll`, as the supplier sells it; `rollSize` and `rollUnit` say what a roll holds. `tiers` is the price by quantity; a `null` price means "ask for price". `atQuantity` is the price for the quantity you sent |
 | `availability` | Whether the supplier restocks it: `regular` (regularly restocked), `limited` (restock not confirmed) or `leftover` (one-off batch). This is **not** a live stock count; suppliers don't share remaining quantities, so Venduo confirms the quantity per order |
 | `minimumOrder` | Smallest quantity sold, same unit as the price; `0` means no minimum |
 | `sampleAvailable` | A sample can be requested |

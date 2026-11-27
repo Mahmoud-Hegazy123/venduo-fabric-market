@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
 import catalogSeed from "@/db/seed/catalog.json";
 import type { Catalog, CatalogFabric } from "@/lib/catalog-types";
+import { summarize, type FiberShare } from "@/lib/composition";
 
 /*
  * The whole active catalog in one payload, for the brand screens. Searching, filter counts and the
@@ -9,18 +10,46 @@ import type { Catalog, CatalogFabric } from "@/lib/catalog-types";
  * fabrics; past that, filtering and counts should move to the server (see services/catalog.ts).
  */
 
-const { fabrics, suppliers, fabricPrices, fabricColors, colors, categories, categoryFilters, garments, compositions, feels, requests, requestItems } = schema;
+const {
+  fabrics, suppliers, colors, categories, categoryFilters, garments, compositions, feels, requests, requestItems,
+  fabricTypes, fabricFibers, fabricVariants, fabricEndUses, fabricPerformance, fabricOffers, offerPriceTiers, sampleOptions,
+  fibers, constructions, finishStates, patternTypes, performanceProperties, countries, synonyms,
+} = schema;
+
+/** The v2 classification fields every catalog fabric carries, from its fibres and stated values. */
+export function classification(shares: FiberShare[], stated: { stretch: CatalogFabric["stretch"] | null }) {
+  const composition = summarize(shares);
+  return {
+    fibers: shares,
+    composition,
+    // Not stated by the supplier: stretchy when it has elastane.
+    stretch: stated.stretch ?? (composition.elastanePct > 0 ? ("two_way" as const) : ("none" as const)),
+    stretchStated: stated.stretch !== null,
+  };
+}
 
 export async function getCatalogSnapshot(): Promise<Catalog> {
-  const [fabricRows, priceRows, colorLinks, cats, filters, sups, cols, gars, comps, feelRows, popular] = await Promise.all([
+  const [fabricRows, offerRows, tierRows, variantRows, fiberRows, endUseRows, perfRows, sampleRows, cats, filters, sups, cols, gars, comps, feelRows, popular, ref] = await Promise.all([
     db
-      .select({ f: fabrics, sup: suppliers.slug })
+      .select({ f: fabrics, sup: suppliers.slug, construction: fabricTypes.constructionKey })
       .from(fabrics)
       .innerJoin(suppliers, eq(suppliers.id, fabrics.supplierId))
+      .leftJoin(fabricTypes, eq(fabricTypes.key, fabrics.fabricTypeKey))
       .where(and(eq(fabrics.isActive, true), eq(suppliers.isActive, true)))
       .orderBy(asc(fabrics.id)),
-    db.select().from(fabricPrices).orderBy(asc(fabricPrices.minQty)),
-    db.select({ fabricId: fabricColors.fabricId, key: colors.key }).from(fabricColors).innerJoin(colors, eq(colors.id, fabricColors.colorId)).orderBy(asc(colors.id)),
+    // Each fabric's "ready" offer: what retail brands buy today.
+    db.select().from(fabricOffers).where(and(eq(fabricOffers.kind, "ready"), eq(fabricOffers.isActive, true))).orderBy(asc(fabricOffers.id)),
+    db.select().from(offerPriceTiers).orderBy(asc(offerPriceTiers.minQty)),
+    db
+      .select({ fabricId: fabricVariants.fabricId, key: colors.key })
+      .from(fabricVariants)
+      .innerJoin(colors, eq(colors.id, fabricVariants.colorId))
+      .where(eq(fabricVariants.isActive, true))
+      .orderBy(asc(colors.id)),
+    db.select().from(fabricFibers),
+    db.select().from(fabricEndUses),
+    db.select().from(fabricPerformance),
+    db.select({ fabricId: sampleOptions.fabricId }).from(sampleOptions),
     db.select().from(categories).orderBy(asc(categories.sort)),
     db.select().from(categoryFilters).orderBy(asc(categoryFilters.sort)),
     db.select().from(suppliers).where(eq(suppliers.isActive, true)).orderBy(asc(suppliers.id)),
@@ -29,37 +58,74 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
     db.select().from(compositions),
     db.select().from(feels).orderBy(asc(feels.sort)),
     popularFabricIds(8),
+    referenceLists(),
   ]);
 
   const now = Date.now();
-  const list: CatalogFabric[] = fabricRows.map(({ f, sup }) => ({
-    id: f.id,
-    ref: f.supplierRef,
-    nameEn: f.nameEn,
-    nameAr: f.nameAr,
-    cat: f.categoryId,
-    sup,
-    supplierId: f.supplierId,
-    av: f.repeatSupply,
-    unit: f.unit,
-    gsm: f.gsm ?? 0,
-    w: f.widthCm ?? 0,
-    comp: f.compositionKey,
-    compEn: f.compositionEn,
-    compAr: f.compositionAr,
-    p: priceRows.filter((p) => p.fabricId === f.id).map(({ minQty, price }) => ({ minQty, price })),
-    moq: f.moq,
-    roll: f.rollSize ?? (f.unit === "kg" ? 25 : 50),
-    shr: f.shrinkagePct ?? 0,
-    sanf: f.sanforized,
-    col: colorLinks.filter((c) => c.fabricId === f.id).map((c) => c.key),
-    sample: f.sampleAvailable,
-    prod: f.garments,
-    feel: f.feels,
-    sw: f.swatch ?? cats.find((c) => c.id === f.categoryId)?.swatch ?? "",
-    upd: Math.max(1, Math.round((now - f.catalogUpdatedAt.getTime()) / 86_400_000)),
-    attrs: f.attributes,
-  }));
+  const group = <T extends { fabricId: number }>(rows: T[]) => {
+    const m = new Map<number, T[]>();
+    for (const r of rows) m.set(r.fabricId, [...(m.get(r.fabricId) ?? []), r]);
+    return m;
+  };
+  const offerOf = new Map<number, (typeof offerRows)[number]>();
+  for (const o of offerRows) if (!offerOf.has(o.fabricId)) offerOf.set(o.fabricId, o);
+  const tiersOf = new Map<number, typeof tierRows>();
+  for (const t of tierRows) tiersOf.set(t.offerId, [...(tiersOf.get(t.offerId) ?? []), t]);
+  const variantsOf = group(variantRows);
+  const fibersOf = group(fiberRows);
+  const endUsesOf = group(endUseRows);
+  const perfOf = group(perfRows);
+  const samplesOf = new Set(sampleRows.map((r) => r.fabricId));
+
+  const list: CatalogFabric[] = fabricRows.flatMap(({ f, sup, construction }) => {
+    const offer = offerOf.get(f.id);
+    if (!offer) return []; // not for sale
+    const shares = (fibersOf.get(f.id) ?? []).map((x) => ({ fiber: x.fiberKey, pct: x.pct, recycled: x.recycled })).sort((a, b) => b.pct - a.pct);
+    const rollUnit = offer.rollSizeUnit ?? (offer.unit === "kg" ? "kg" : "m");
+    return [{
+      id: f.id,
+      ref: f.supplierRef,
+      nameEn: f.nameEn,
+      nameAr: f.nameAr,
+      cat: f.categoryId,
+      sup,
+      supplierId: f.supplierId,
+      av: offer.repeatSupply,
+      unit: offer.unit,
+      gsm: f.gsm ?? 0,
+      w: f.widthCm ?? 0,
+      comp: f.compositionKey,
+      // The supplier's own wording when there is one; it can carry details like "combed".
+      compEn: f.compositionEn,
+      compAr: f.compositionAr,
+      p: (tiersOf.get(offer.id) ?? []).map(({ minQty, price }) => ({ minQty, price })),
+      moq: offer.moq,
+      roll: offer.rollSize ?? (rollUnit === "kg" ? 25 : 50),
+      rollUnit,
+      shr: f.shrinkagePct ?? 0,
+      sanf: f.sanforized,
+      col: (variantsOf.get(f.id) ?? []).map((v) => v.key),
+      sample: samplesOf.has(f.id),
+      prod: (endUsesOf.get(f.id) ?? []).map((e) => e.garmentKey),
+      feel: f.feels,
+      sw: f.swatch ?? cats.find((c) => c.id === f.categoryId)?.swatch ?? "",
+      upd: Math.max(1, Math.round((now - f.catalogUpdatedAt.getTime()) / 86_400_000)),
+      attrs: f.attributes,
+      fabricType: f.fabricTypeKey,
+      construction,
+      ...classification(shares, { stretch: f.stretch }),
+      finish: f.finishStateKey,
+      patternType: f.patternTypeKey,
+      patternMethod: f.patternMethodKey,
+      widthForm: f.widthForm,
+      opacity: f.opacity,
+      drape: f.drape,
+      origin: f.originCountry,
+      performance: (perfOf.get(f.id) ?? []).map((p) => p.propertyKey),
+      offerId: offer.id,
+      leadDays: [offer.leadDaysMin, offer.leadDaysMax] as [number | null, number | null],
+    }];
+  });
 
   return {
     fabrics: list,
@@ -93,6 +159,32 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
     feels: feelRows.map(({ key, nameEn, nameAr }) => ({ key, nameEn, nameAr })),
     synonyms: catalogSeed.synonyms.map((s) => ({ words: s.words, type: s.type, value: String(s.value) })),
     popular: popular.filter((id) => list.some((f) => f.id === id)),
+    ...ref,
+  };
+}
+
+/** The catalog v2 reference lists, in the shape the screens use. */
+export async function referenceLists() {
+  const [fib, cons, types, fin, pat, perf, ctry, syn] = await Promise.all([
+    db.select().from(fibers).orderBy(asc(fibers.sort)),
+    db.select().from(constructions).orderBy(asc(constructions.sort)),
+    db.select().from(fabricTypes).orderBy(asc(fabricTypes.sort)),
+    db.select().from(finishStates).orderBy(asc(finishStates.sort)),
+    db.select().from(patternTypes).orderBy(asc(patternTypes.sort)),
+    db.select().from(performanceProperties).orderBy(asc(performanceProperties.sort)),
+    db.select().from(countries).orderBy(asc(countries.sort)),
+    db.select().from(synonyms).where(eq(synonyms.entity, "fabric_type")),
+  ]);
+  const ref = (r: { key: string; nameEn: string; nameAr: string }) => ({ key: r.key, nameEn: r.nameEn, nameAr: r.nameAr });
+  return {
+    fibers: fib.map((f) => ({ ...ref(f), class: f.class })),
+    constructions: cons.map(ref),
+    fabricTypes: types.map((t) => ({ ...ref(t), construction: t.constructionKey })),
+    finishStates: fin.map(ref),
+    patternTypes: pat.map(ref),
+    performanceProperties: perf.map(ref),
+    countries: ctry.map((c) => ({ key: c.code, nameEn: c.nameEn, nameAr: c.nameAr })),
+    typeSynonyms: types.map((t) => ({ key: t.key, terms: syn.filter((s) => s.entityKey === t.key).map((s) => s.term) })),
   };
 }
 

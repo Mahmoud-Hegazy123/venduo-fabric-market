@@ -54,21 +54,55 @@ function compositionSimilarity(a: Record<string, number>, b: Record<string, numb
 
 /* ---------- output shape ---------- */
 
+/** Fibre percentages as a map, e.g. {cotton: 98, elastane: 2}. */
+const fiberMap = (f: CatalogFabric) => {
+  const out: Record<string, number> = {};
+  for (const s of f.fibers) out[s.fiber] = (out[s.fiber] ?? 0) + s.pct;
+  return out;
+};
+
+type Ref = { key: string; nameEn: string; nameAr: string };
+const named = (list: Ref[], key: string | null) => {
+  const r = key ? list.find((x) => x.key === key) : undefined;
+  return r ? { key: r.key, name: { en: r.nameEn, ar: r.nameAr } } : null;
+};
+
 export function fabricOut(idx: CatalogIndex, f: CatalogFabric, origin: string, quantity?: number) {
   const cat = idx.category(f.cat);
   const sup = idx.supplier(f.sup);
   const stretchType = f.attrs.stretch ?? f.attrs.sstretch ?? null;
+  const c = idx.c;
   return {
     id: f.id,
     code: f.ref,
     name: { en: f.nameEn, ar: f.nameAr },
     category: { key: cat.id, name: { en: cat.nameEn, ar: cat.nameAr } },
-    composition: { text: { en: f.compEn, ar: f.compAr }, fibers: parseComposition(f.compEn) },
+    fabricType: named(c.fabricTypes, f.fabricType),
+    construction: named(c.constructions, f.construction),
+    composition: {
+      text: { en: f.compEn, ar: f.compAr },
+      fibers: fiberMap(f),
+      shares: f.fibers.map((s) => ({ fiber: s.fiber, pct: s.pct, recycled: s.recycled })),
+      mainFiber: f.composition.mainFiber,
+      pure: f.composition.pure,
+      fiberClass: f.composition.fiberClass,
+      elastanePct: f.composition.elastanePct,
+      recycledPct: f.composition.recycledPct,
+    },
     weightGsm: f.gsm,
     weightOz: f.cat === "denim" ? +(f.gsm / 33.906).toFixed(1) : null,
     widthCm: f.w,
+    widthForm: f.widthForm,
     stretch: isStretch(f),
+    stretchKind: f.stretch,
+    stretchStated: f.stretchStated,
     stretchType: typeof stretchType === "string" ? stretchType : null,
+    finish: named(c.finishStates, f.finish),
+    pattern: named(c.patternTypes, f.patternType),
+    opacity: f.opacity,
+    drape: f.drape,
+    performance: f.performance.map((k) => named(c.performanceProperties, k)).filter((x) => x !== null),
+    origin: named(c.countries, f.origin),
     colors: f.col.map((k) => { const c = idx.color(k); return { key: k, name: { en: c?.nameEn ?? k, ar: c?.nameAr ?? k }, swatch: c?.swatch ?? null }; }),
     price: {
       currency: "EGP",
@@ -76,6 +110,8 @@ export function fabricOut(idx: CatalogIndex, f: CatalogFabric, origin: string, q
       from: f.p[0]?.price ?? null,
       atQuantity: quantity ? unitPrice(f, quantity) : null,
       tiers: f.p.map((t) => ({ minQuantity: t.minQty, price: t.price })),
+      rollSize: f.roll,
+      rollUnit: f.rollUnit,
     },
     availability: {
       repeatSupply: f.av,
@@ -83,6 +119,7 @@ export function fabricOut(idx: CatalogIndex, f: CatalogFabric, origin: string, q
       note: "Repeat supply, not a live stock count. Venduo confirms the quantity with the supplier.",
     },
     minimumOrder: { quantity: f.moq, unit: f.unit },
+    leadTimeDays: { min: f.leadDays[0], max: f.leadDays[1] },
     sampleAvailable: f.sample,
     photo: { url: `${origin}/fabrics/${f.cat}.webp`, illustrative: true },
     supplier: { name: { en: sup.nameEn, ar: sup.nameAr }, type: sup.type, area: { en: sup.areaEn, ar: sup.areaAr } },
@@ -115,7 +152,7 @@ export function matchFabrics(catalog: Catalog, input: MatchInput, origin: string
   if (input.composition) {
     const want = parseComposition(input.composition);
     if (Object.keys(want).length) {
-      criteria.push({ field: "composition", weight: 3, wanted: want, score: (f) => compositionSimilarity(want, parseComposition(f.compEn)), actual: (f) => parseComposition(f.compEn) });
+      criteria.push({ field: "composition", weight: 3, wanted: want, score: (f) => compositionSimilarity(want, fiberMap(f)), actual: (f) => fiberMap(f) });
     } else ignored.push(`composition "${input.composition}" (no known fibre)`);
   }
   if (input.gsm || input.gsmMin || input.gsmMax) {

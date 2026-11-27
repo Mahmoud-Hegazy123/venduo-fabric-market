@@ -50,9 +50,19 @@ function availText(av: CatalogFabric["av"]) {
 
 /** Tier labels in rolls, e.g. "1–4 rolls (50–200 m)". */
 function tierLabel(f: CatalogFabric, i: number) {
+  const next = f.p[i + 1];
+  if (f.unit === "roll") {
+    // Priced per roll already: tier quantities are rolls; show what they hold.
+    const from = Math.max(1, f.p[i].minQty);
+    const holds = (rolls: number) => `${rolls * f.roll} ${f.rollUnit}`;
+    if (next) {
+      const to = Math.max(from, next.minQty - 1);
+      return { main: `${from}–${to} rolls`, small: `(${holds(from)}–${holds(to)})` };
+    }
+    return { main: `${from}+ rolls`, small: `(${holds(from)}+)` };
+  }
   const R = f.roll;
   const from = Math.max(1, Math.round(f.p[i].minQty / R));
-  const next = f.p[i + 1];
   if (next) {
     const to = Math.max(from, Math.round(next.minQty / R) - 1);
     return { main: `${from}–${to} rolls`, small: i === 0 ? `(${f.p[i].minQty}–${to * R} ${f.unit})` : `(${f.p[i].minQty}+ ${f.unit})` };

@@ -1,4 +1,5 @@
 import type { FilterOption, WeightBand } from "@/db/schema";
+import type { CompositionSummary, FiberShare } from "./composition";
 
 /* The catalog as the brand screens use it: loaded once, then searched and filtered in the browser. */
 
@@ -13,7 +14,8 @@ export type CatalogFabric = {
   sup: string; // supplier slug
   supplierId: number;
   av: "regular" | "limited" | "leftover";
-  unit: "m" | "kg";
+  /** Sale unit of the fabric's ready offer. For "roll", `roll` and `rollUnit` say what a roll holds. */
+  unit: "m" | "kg" | "roll";
   gsm: number;
   w: number;
   comp: string | null;
@@ -22,6 +24,7 @@ export type CatalogFabric = {
   p: PriceTier[];
   moq: number;
   roll: number;
+  rollUnit: "m" | "kg";
   shr: number;
   sanf: boolean;
   col: string[]; // colour keys
@@ -31,7 +34,29 @@ export type CatalogFabric = {
   sw: string;
   upd: number; // days since the catalog was updated
   attrs: Record<string, unknown>;
+
+  /* Catalog v2 classification. */
+  fabricType: string | null;
+  construction: string | null;
+  fibers: FiberShare[];
+  composition: CompositionSummary;
+  /** As stated by the supplier, or worked out from elastane when not stated. */
+  stretch: "none" | "two_way" | "four_way";
+  stretchStated: boolean;
+  finish: string | null;
+  patternType: string | null;
+  patternMethod: string | null;
+  widthForm: "open" | "tubular" | null;
+  opacity: "sheer" | "semi_opaque" | "opaque" | null;
+  drape: "high" | "medium" | "low" | null;
+  origin: string | null;
+  performance: string[];
+  offerId: number | null;
+  leadDays: [number | null, number | null];
 };
+
+/** A platform reference value with its Arabic and English names. */
+export type RefValue = { key: string; nameEn: string; nameAr: string };
 
 export type CatalogFilter = {
   key: string;
@@ -81,4 +106,14 @@ export type Catalog = {
   synonyms: { words: string[]; type: string; value: string }[];
   /** Fabric ids ordered by completed purchases. */
   popular: number[];
+
+  /* Catalog v2 reference lists. */
+  fibers: (RefValue & { class: "natural" | "regenerated" | "synthetic" })[];
+  constructions: RefValue[];
+  fabricTypes: (RefValue & { construction: string })[];
+  finishStates: RefValue[];
+  patternTypes: RefValue[];
+  performanceProperties: RefValue[];
+  countries: RefValue[];
+  typeSynonyms: { key: string; terms: string[] }[];
 };
