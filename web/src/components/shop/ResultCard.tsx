@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AVL, fmt, oz, pick, priceRange, unitPrice } from "@/lib/brand/engine";
+import { AVL, fmt, oz, pick, priceRange, unitPrice, photoOf } from "@/lib/brand/engine";
 import type { CatalogFabric } from "@/lib/catalog-types";
 import { useShop } from "./ShopProvider";
 
@@ -63,7 +63,7 @@ export function ResultCard({
       }}
     >
       <div className="result-photo-wrap">
-        <img className="result-fabric-photo" src={`/fabrics/${f.cat}.webp`} width={320} height={320} alt="" loading="lazy" decoding="async" />
+        <img className="result-fabric-photo" src={photoOf(idx, f)} width={320} height={320} alt="" loading="lazy" decoding="async" />
         <button className="heart" aria-pressed={isSaved} aria-label={isSaved ? `${t("Saved to")} ${collectionName(f.id)}` : `${t("Save")} ${name}`} onClick={() => openSave(f.id)}>
           {isSaved ? "♥" : "♡"}
         </button>
@@ -89,7 +89,7 @@ export function ResultCard({
         <dl className="result-specs">
           <div className="result-spec-weight">
             <dt>{t("Weight")}</dt>
-            <dd>{f.cat === "denim" ? <><span className="weight-primary">{t(`${oz(f.gsm)} oz`)}</span><span className="weight-secondary">{t(`${f.gsm} GSM`)}</span></> : t(`${f.gsm} GSM`)}</dd>
+            <dd>{f.fabricType === "denim" ? <><span className="weight-primary">{t(`${oz(f.gsm)} oz`)}</span><span className="weight-secondary">{t(`${f.gsm} GSM`)}</span></> : t(`${f.gsm} GSM`)}</dd>
           </div>
           <div className="result-spec-width"><dt>{t("Roll width")}</dt><dd>{t(`${f.w} cm`)}</dd></div>
         </dl>
@@ -102,7 +102,7 @@ export function ResultCard({
             {libraryContext && bought[f.id] && (
               <><span>{t("Bought")}</span><p>{new Intl.DateTimeFormat(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { month: "short", year: "numeric" }).format(new Date(bought[f.id].date))}</p></>
             )}
-            {f.cat === "denim" && <><span>{t("Weight")}</span><p>{t(`${oz(f.gsm)} oz · ${f.gsm} GSM`)}</p></>}
+            {f.fabricType === "denim" && <><span>{t("Weight")}</span><p>{t(`${oz(f.gsm)} oz · ${f.gsm} GSM`)}</p></>}
           </SpecsPopover>
           <button className="result-compare" aria-pressed={comparing} onClick={() => toggleCmp(f.id)}>
             {comparing ? `✓ ${t("Comparing")}` : t("Compare")}

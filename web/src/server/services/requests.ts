@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, ne, notInArray, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne, notInArray, sql, type SQL } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "@/db";
 import type { RequestEventDetails } from "@/db/schema";
 import {
@@ -16,7 +16,14 @@ import { NotFoundError, ValidationError } from "../errors";
  * with the supplier; the supplier ships straight to the brand. One request per supplier.
  */
 
-const { requests, requestItems, requestEvents, fabrics, suppliers, colors, categories } = schema;
+const { requests, requestItems, requestEvents, fabrics, suppliers, colors } = schema;
+
+/** The fabric's ready offer, its sale unit, its section picture, and whether it has samples. */
+const READY_OFFER = sql`(select o.id from fabric_offers o where o.fabric_id = "fabrics"."id" and o.kind = 'ready' order by o.id limit 1)`;
+const unitSql = sql<"m" | "kg" | "roll">`(select o.unit from fabric_offers o where o.id = ${READY_OFFER})`;
+const imageSql = sql<string | null>`(select s.image from section_types st join sections s on s.key = st.section_key
+  where st.fabric_type_key = "fabrics"."fabric_type_key" order by s.sort limit 1)`;
+const hasSamplesSql = sql<boolean>`exists (select 1 from sample_options so where so.fabric_id = "fabrics"."id")`;
 
 /** A brand can cancel until the Venduo team has ordered from the supplier. */
 const CANCELLABLE: RequestStatus[] = ["new", "contacting_supplier"];
@@ -36,7 +43,7 @@ export async function createRequests(user: CurrentUser & { brandExternalId: stri
   if (!input.items.length) throw new ValidationError("Pick at least one fabric");
   const ids = [...new Set(input.items.map((i) => i.fabricId))];
   const found = await db
-    .select({ id: fabrics.id, supplierId: fabrics.supplierId, moq: fabrics.moq, unit: fabrics.unit, sampleAvailable: fabrics.sampleAvailable, nameEn: fabrics.nameEn })
+    .select({ id: fabrics.id, supplierId: fabrics.supplierId, sampleAvailable: hasSamplesSql, nameEn: fabrics.nameEn })
     .from(fabrics)
     .where(and(inArray(fabrics.id, ids), eq(fabrics.isActive, true)));
   if (found.length !== ids.length) throw new NotFoundError("Fabric");
@@ -111,13 +118,12 @@ async function withItems(rows: RequestRow[]) {
       nameEn: fabrics.nameEn,
       nameAr: fabrics.nameAr,
       supplierRef: fabrics.supplierRef,
-      unit: fabrics.unit,
-      image: categories.image,
+      unit: unitSql,
+      image: imageSql,
       color: { id: colors.id, nameEn: colors.nameEn, nameAr: colors.nameAr, swatch: colors.swatch },
     })
     .from(requestItems)
     .innerJoin(fabrics, eq(fabrics.id, requestItems.fabricId))
-    .innerJoin(categories, eq(categories.id, fabrics.categoryId))
     .leftJoin(colors, eq(colors.id, requestItems.colorId))
     .where(inArray(requestItems.requestId, rows.map((r) => r.request.id)))
     .orderBy(asc(requestItems.id));

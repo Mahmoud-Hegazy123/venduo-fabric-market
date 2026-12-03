@@ -10,7 +10,7 @@ type Item = { k: string; label: string; sub?: string; sw?: string | null; href: 
 
 /**
  * Search box with suggestions (fabric types, products, fabrics, suppliers), as in the prototype.
- * With a scope (category or supplier page) it searches inside that scope.
+ * With a scope (section or supplier page) it searches inside that scope.
  */
 export function SearchForm({
   id,
@@ -22,7 +22,7 @@ export function SearchForm({
   id: string;
   className?: string;
   placeholder: string;
-  scope?: { category?: string; supplier?: string; test?: (fabricId: number) => boolean };
+  scope?: { section?: string; supplier?: string; test?: (fabricId: number) => boolean };
   initial?: string;
 }) {
   const { t, lang, idx } = useShop();
@@ -31,11 +31,11 @@ export function SearchForm({
   const [items, setItems] = useState<Item[]>([]);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const scoped = !!(scope?.category || scope?.supplier);
+  const scoped = !!(scope?.section || scope?.supplier);
 
   const searchHref = (q: string) => {
     const sp = new URLSearchParams();
-    if (scope?.category) sp.set("category", scope.category);
+    if (scope?.section) sp.set("section", scope.section);
     if (scope?.supplier) sp.set("supplier", scope.supplier);
     if (q) sp.set("q", q);
     return `/brand/fabrics?${sp}`;
@@ -45,9 +45,11 @@ export function SearchForm({
     const n = norm(q);
     if (!n) return [];
     const out: Item[] = [];
-    idx.c.categories.forEach((c) => {
-      const aliases = [c.nameEn, c.nameAr, c.aliasesAr, ...idx.c.synonyms.filter((s) => s.type === "cat" && s.value === c.id).flatMap((s) => s.words)];
-      if (aliases.some((a) => norm(a).includes(n))) out.push({ k: "Fabric type", label: pick(lang, c), sw: c.swatch, href: `/brand/fabrics?category=${c.id}` });
+    idx.c.sections.forEach((c) => {
+      // A section also answers to the names of its fabric types ("بوبلين" → shirting).
+      const typeWords = idx.c.synonyms.filter((s) => s.type === "type" && c.types.includes(s.value)).flatMap((s) => s.words);
+      const aliases = [c.nameEn, c.nameAr, c.aliasesAr, ...typeWords];
+      if (aliases.some((a) => norm(a).includes(n))) out.push({ k: "Fabric type", label: pick(lang, c), sw: c.swatch ?? undefined, href: `/brand/fabrics?section=${c.id}` });
     });
     idx.c.garments.forEach((g) => {
       const aliases = [g.nameEn, g.nameAr, ...idx.c.synonyms.filter((s) => s.type === "prod" && s.value === g.key).flatMap((s) => s.words)];
@@ -59,7 +61,7 @@ export function SearchForm({
       .forEach((s) => out.push({ k: "Supplier", label: pick(lang, s), sub: t(s.type === "mill" ? "Mill" : "Large trader"), href: `/brand/fabrics?supplier=${s.slug}` }));
     const all = [{ k: "", label: lang === "ar" ? `ابحث عن «${q}»` : `Search for “${q}”`, href: searchHref(q) }, ...out.slice(0, 9)];
     if (!scoped) return all;
-    // Inside a category or supplier page, only the search itself and fabrics in scope.
+    // Inside a section or supplier page, only the search itself and fabrics in scope.
     return all.filter((it) => it.k === "" || (it.k === "Fabric" && scope?.test?.(Number(it.href.split("/").pop()))));
   };
 

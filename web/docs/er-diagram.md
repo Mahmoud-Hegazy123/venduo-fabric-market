@@ -4,10 +4,10 @@ Source of truth: `src/db/schema.ts`. Brands and users live on the main Venduo pl
 users or brands tables here: rows keep the platform's ids in `brand_external_id`, `created_by_external_id`
 and `author_external_id`.
 
-The catalog is being moved to **catalog v2**: every fabric classified on every axis as structured data,
-with how it is sold kept apart from what it is. The v2 tables are filled from the v1 columns on every
-deploy and whenever a fabric is saved, until the catalog form writes them directly. The brand screens,
-search and the public API already read v2. See `docs/database-old-vs-new.md` (Arabic) for the reasoning.
+Every fabric is classified on every axis as structured data, with how it is sold kept apart from what it
+is. The reference lists live in code (`src/db/reference-data.ts`) and are written to the database on
+every deploy. The catalog form, the Excel import and the seed all save fabrics through
+`src/server/services/fabric-write.ts`.
 
 ## 1. Fabric specification and reference lists
 
@@ -66,7 +66,7 @@ erDiagram
         boolean sanforized
         text composition_en "supplier wording"
         text composition_ar
-        jsonb attributes "rare category-specific details"
+        jsonb attributes "rare type-specific details (yarn, wash, sheen)"
         text swatch "illustration until real photos"
         boolean is_active
         timestamptz catalog_updated_at
@@ -252,28 +252,31 @@ erDiagram
 The brand sees a simpler status derived from `requests.status` (`src/lib/request-status.ts`).
 Request items will point at an offer and a colour variant in a later step.
 
-## 3. Screens and access
+## 3. Home page sections and access
+
+Sections are rules, not labels on fabrics: a section shows every fabric whose type is listed for it in
+`section_types`, so a new fabric appears in its section on its own and regrouping touches no fabric.
+The filters shown inside each section are defined with the sections in `src/db/reference-data.ts`.
 
 ```mermaid
 erDiagram
-    categories ||--o{ category_filters : "filters shown"
-    categories ||--o{ fabrics : "v1 category"
-    compositions |o--o{ fabrics : "v1 composition group"
+    sections ||--|{ section_types : "shows"
+    fabric_types ||--o{ section_types : ""
+    fabric_types ||--o{ fabrics : "is a"
 
-    categories {
-        text id PK "cotton, denim, fleece..."
+    sections {
+        text key PK "tees, fleece, rib, denim, shirting, twill, linen, flowy, sport, suiting"
         text name_en
         text name_ar
         text aliases_ar
         text image
+        text swatch
         jsonb weight_bands
+        smallint sort
     }
-    category_filters {
-        serial id PK
-        text category_id FK
-        text key "a key in fabrics.attributes"
-        filter_type type "one | many | bool | yesno"
-        jsonb options
+    section_types {
+        text section_key PK, FK
+        text fabric_type_key PK, FK
     }
     api_keys {
         serial id PK
@@ -285,12 +288,3 @@ erDiagram
         timestamptz revoked_at
     }
 ```
-
-`categories` and `category_filters` drive the brand screens' entry points and filters today. A later
-step turns the entry points into rules over the v2 fields, so a fabric can appear under several of them.
-
-## v1 columns still in place
-
-Kept until the catalog form writes v2 directly, then removed: `fabrics.category_id`, `unit`, `moq`,
-`roll_size`, `repeat_supply`, `sample_available`, `garments`, `composition_key`; the tables
-`fabric_prices` and `fabric_colors`.

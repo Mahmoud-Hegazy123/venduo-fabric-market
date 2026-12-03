@@ -65,9 +65,9 @@ Docs: `/developers`; OpenAPI: `/api/v1/openapi.json`. Logic lives in `src/server
 | Method and path | Purpose |
 | --- | --- |
 | `POST /api/session` `{role}` | Demo: act as `brand` or `venduo` |
-| `GET /api/fabrics?q=&category=&supplier=&color=&pmax=…` | Search and filter (params in `src/lib/filters.ts`) |
+| `GET /api/fabrics?q=&section=&type=&supplier=&color=&pmax=…` | Search and filter (params in `src/lib/filters.ts`) |
 | `GET /api/fabrics/:id` | Fabric with similar fabrics and matching rib |
-| `GET /api/categories`, `/api/categories/:id`, `/api/suppliers`, `/api/suppliers/:slug`, `/api/reference` | Catalog reference data |
+| `GET /api/sections`, `/api/sections/:key`, `/api/suppliers`, `/api/suppliers/:slug`, `/api/reference` | Catalog reference data |
 | `GET /api/brand/library` | Saved fabrics, collections, past purchases |
 | `POST /api/brand/saved`, `DELETE /api/brand/saved/:fabricId` | Save / unsave |
 | `GET, POST /api/brand/collections`, `PATCH, DELETE /api/brand/collections/:id` | Collections |

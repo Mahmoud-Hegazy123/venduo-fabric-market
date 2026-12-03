@@ -1,6 +1,6 @@
 import { extractFiberConditions } from "@/lib/composition";
 import type { FabricFilters } from "@/lib/filters";
-import catalog from "@/db/seed/catalog.json";
+import { searchWords } from "@/lib/search-words";
 
 /*
  * Turns free text such as "جينز اسود استرتش 12 أونصة" into filters.
@@ -11,7 +11,7 @@ import catalog from "@/db/seed/catalog.json";
 export type QueryChip = { type: string; value: string; text: string };
 export type ParsedQuery = { filters: FabricFilters; terms: string[]; chips: QueryChip[] };
 
-/** Extra words known at request time (category, supplier, colour and garment names from the database). */
+/** Extra words known at request time (section, supplier, colour and garment names from the database). */
 export type Vocabulary = { words: string[]; type: string; value: string }[];
 
 const STOP = new Set(
@@ -75,37 +75,33 @@ const NUMBER_RULES: { re: RegExp; apply: (n: number, f: FabricFilters) => QueryC
 ];
 
 function baseVocabulary(): Vocabulary {
-  return catalog.synonyms.map((s) => ({ words: s.words, type: s.type, value: String(s.value) }));
+  return searchWords();
 }
 
 function applyWord(type: string, value: string, f: FabricFilters) {
-  const push = (key: "colors" | "feels" | "suppliers" | "supply", v: string) => {
+  const push = (key: "colors" | "suppliers" | "supply" | "fabricTypes" | "finishStates" | "performance", v: string) => {
     const list = (f[key] as string[] | undefined) ?? [];
     if (!list.includes(v)) (f as Record<string, unknown>)[key] = [...list, v];
   };
   switch (type) {
-    case "cat": f.category = value; break;
+    case "section": f.section = value; break;
+    case "type": push("fabricTypes", value); break;
     case "prod": f.garment = value; break;
     case "col": push("colors", value); break;
-    case "feel": push("feels", value); break;
     case "sup": push("suppliers", value); break;
     case "av": push("supply", value); break;
     case "stype": f.supplierType = value as "mill" | "trader"; break;
     case "stretch": f.stretch = true; break;
-    case "back": f.attrs = { ...f.attrs, back: [value] }; break;
     case "weight":
       if (value === "heavy") f.gsmMin = Math.max(f.gsmMin ?? 0, 280);
       else f.gsmMax = Math.min(f.gsmMax ?? 9999, 180);
       break;
     case "attr":
       if (value === "sanf") f.sanforized = true;
-      else f.attrs = { ...f.attrs, [value]: true };
+      else if (value === "rfd") push("finishStates", "rfd");
+      else if (value === "recycled") f.recycled = true;
+      else push("performance", value);
       break;
-    case "comp": {
-      const fiber = ({ c100: "cotton", poly: "polyester", cvc: "cotton" } as const)[value as "c100"];
-      if (fiber) f.fibers = [...new Set([...(f.fibers ?? []), fiber])];
-      break;
-    }
     default: return false;
   }
   return true;

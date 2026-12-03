@@ -1,4 +1,4 @@
-import type { FilterOption, WeightBand } from "@/db/schema";
+import type { FilterOption, WeightBand } from "@/db/reference-data";
 import type { CompositionSummary, FiberShare } from "./composition";
 
 /* The catalog as the brand screens use it: loaded once, then searched and filtered in the browser. */
@@ -10,7 +10,8 @@ export type CatalogFabric = {
   ref: string;
   nameEn: string;
   nameAr: string;
-  cat: string;
+  /** Home page section, from the fabric type. */
+  section: string | null;
   sup: string; // supplier slug
   supplierId: number;
   av: "regular" | "limited" | "leftover";
@@ -18,7 +19,6 @@ export type CatalogFabric = {
   unit: "m" | "kg" | "roll";
   gsm: number;
   w: number;
-  comp: string | null;
   compEn: string;
   compAr: string;
   p: PriceTier[];
@@ -30,10 +30,12 @@ export type CatalogFabric = {
   col: string[]; // colour keys
   sample: boolean;
   prod: string[]; // garment keys
-  feel: string[];
   sw: string;
   upd: number; // days since the catalog was updated
+  /** Rare type-specific details (yarn, wash, sheen…). */
   attrs: Record<string, unknown>;
+  /** What section filters look at (see lib/catalog-facets.ts). */
+  facets: Record<string, unknown>;
 
   /* Catalog v2 classification. */
   fabricType: string | null;
@@ -68,16 +70,17 @@ export type CatalogFilter = {
   options: FilterOption[];
   noteEn: string | null;
   noteAr: string | null;
-  sort: number;
 };
 
-export type CatalogCategory = {
+/** A home page section: the fabric types it shows, its weight bands and its filters. */
+export type CatalogSection = {
   id: string;
   nameEn: string;
   nameAr: string;
   aliasesAr: string;
   image: string | null;
   swatch: string | null;
+  types: string[];
   weightBands: WeightBand[];
   filters: CatalogFilter[];
 };
@@ -99,12 +102,10 @@ export type Named = { key: string; nameEn: string; nameAr: string };
 
 export type Catalog = {
   fabrics: CatalogFabric[];
-  categories: CatalogCategory[];
+  sections: CatalogSection[];
   suppliers: CatalogSupplier[];
   colors: (Named & { id: number; swatch: string })[];
   garments: Named[];
-  compositions: Named[];
-  feels: Named[];
   synonyms: { words: string[]; type: string; value: string }[];
   /** Fabric ids ordered by completed purchases. */
   popular: number[];

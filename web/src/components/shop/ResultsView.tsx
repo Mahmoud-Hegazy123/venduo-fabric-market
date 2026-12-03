@@ -45,7 +45,7 @@ export function ResultsView({ params }: { params: ResultsParams & { rm?: string 
   const q = +qty;
   const ctx: Ctx = { idx, scope, S, qty: q };
   const sc = inScope(ctx);
-  const cat = scope.cat ? idx.category(scope.cat) : null;
+  const cat = scope.cat ? idx.section(scope.cat) : null;
   const list = sortedResults(ctx);
   const update = (fn: (s: FilterState) => void) => setS((prev) => { const next = structuredClone(prev); fn(next); return next; });
   const resetKeep = () => setS((prev) => ({ ...freshState(), sort: prev.sort, sups: prev.sups }));
@@ -83,7 +83,7 @@ export function ResultsView({ params }: { params: ResultsParams & { rm?: string 
       {count !== undefined && <span className="n">{count}</span>}
     </label>
   );
-  const checks = (key: "av" | "comp" | "width", values: { value: string; label: string; hint?: string }[], valOf: (f: CatalogFabric) => string) => {
+  const checks = (key: "av" | "fiber" | "width", values: { value: string; label: string; hint?: string }[], valOf: (f: CatalogFabric) => string) => {
     const vals = values.filter((v) => sc.some((f) => valOf(f) === v.value));
     if (vals.length < 2 && !S[key].length) return null;
     return vals.map((v) => opt(v.value, v.label, S[key].includes(v.value), () => update((s) => { s[key] = toggleIn(s[key], v.value); }), countFor(ctx, key, (f) => valOf(f) === v.value), v.hint));
@@ -97,12 +97,12 @@ export function ResultsView({ params }: { params: ResultsParams & { rm?: string 
   const categoryGroup = (cf: CatalogFilter, siblings: CatalogFilter[]) => {
     const sel = S.x[cf.key];
     const xk = "x:" + cf.key;
-    const title = cf.labelEn;
+    const title = label(cf);
     const note = cf.noteEn ?? undefined;
     if (cf.type === "bool") {
       // Yes/no filters with the same title share one group (e.g. Quality: anti-pilling, PFD).
       return group(title, siblings.map((b) =>
-        opt(b.key, b.options[0] ? label(b.options[0]) : label(b), !!S.x[b.key], () => update((s) => { s.x[b.key] = !s.x[b.key]; }), countFor(ctx, "x:" + b.key, (f) => !!f.attrs[b.key]), b.options[0] ? hint(b.options[0]) : undefined),
+        opt(b.key, b.options[0] ? label(b.options[0]) : label(b), !!S.x[b.key], () => update((s) => { s.x[b.key] = !s.x[b.key]; }), countFor(ctx, "x:" + b.key, (f) => !!f.facets[b.key]), b.options[0] ? hint(b.options[0]) : undefined),
       ), note);
     }
     if (cf.type === "yesno") {
@@ -113,20 +113,20 @@ export function ResultsView({ params }: { params: ResultsParams & { rm?: string 
       ), note);
     }
     const picked = Array.isArray(sel) ? sel : [];
-    const present = (f: CatalogFabric, o: string) => (cf.type === "many" ? ((f.attrs[cf.key] as string[]) || []).includes(o) : f.attrs[cf.key] === o);
+    const present = (f: CatalogFabric, o: string) => (cf.type === "many" ? ((f.facets[cf.key] as string[]) || []).includes(o) : f.facets[cf.key] === o);
     const all = cf.key === "fwash";
     const opts = cf.options.filter((o) => (all ? o.value !== "no" : sc.some((f) => present(f, o.value))));
     if (!all && opts.length < 2 && !picked.length && cf.type === "one") return null;
     if (!opts.length) return null;
     return group(title, opts.map((o) =>
       opt(o.value, label(o), picked.includes(o.value), () => update((s) => { s.x[cf.key] = toggleIn(picked, o.value); }),
-        countFor(ctx, xk, (f) => (cf.key === "fwash" ? (o.value === "acid" ? f.attrs.fwash === "acid" : !!f.attrs.fwash && f.attrs.fwash !== "no") : present(f, o.value))), hint(o)),
+        countFor(ctx, xk, (f) => (cf.key === "fwash" ? (o.value === "acid" ? f.facets.fwash === "acid" : !!f.facets.fwash && f.facets.fwash !== "no") : present(f, o.value))), hint(o)),
     ), note);
   };
 
-  const catGroups = (from: number, to: number) => {
+  const catGroups = () => {
     if (!cat) return [];
-    const filters = cat.filters.filter((f) => f.sort >= from && f.sort < to);
+    const filters = cat.filters;
     const out: React.ReactNode[] = [];
     const seenBool = new Set<string>();
     for (const cf of filters) {
@@ -136,7 +136,7 @@ export function ResultsView({ params }: { params: ResultsParams & { rm?: string 
         out.push(categoryGroup(cf, filters.filter((x) => x.type === "bool" && x.labelEn === cf.labelEn)));
       } else out.push(categoryGroup(cf, []));
       // Matching pieces from the same supplier, placed as in the prototype.
-      if (cat.id === "fleece" && cf.key === "back") out.push(group("Matching rib", boolOpt("rib", t("Rib in the same colour, same supplier"), idx.ribMatch, t("For cuffs and waistband"))));
+      if (cat.id === "fleece" && cf.key === "type") out.push(group("Matching rib", boolOpt("rib", t("Rib in the same colour, same supplier"), idx.ribMatch, t("For cuffs and waistband"))));
       if (cat.id === "rib" && cf.key === "ribtype") out.push(group("Matching fabric", boolOpt("body", t("Jersey or fleece in the same colour"), idx.ribBody, t("Same supplier"))));
     }
     return out;
@@ -216,14 +216,12 @@ export function ResultsView({ params }: { params: ResultsParams & { rm?: string 
   const extraGroups = [
     group("Can I buy it again?", checks("av", (Object.keys(AVL) as (keyof typeof AVL)[]).map((k) => ({ value: k, label: t(AVL[k]), hint: t(AVL_HINT[k]) })), (f) => f.av)),
     group("Sample", boolOpt("sample", t("Sample available"), (f) => f.sample)),
-    ...catGroups(0, 50),
+    ...catGroups(),
     group("Minimum order", moqOpts.map(([v, l]) => opt(v, t(l), S.moq === v, () => update((s) => { s.moq = v; }), undefined, undefined, "radio", "moq"))),
     weightGroup,
-    ...catGroups(50, 70),
     shrinkGroup,
-    group("Composition", checks("comp", idx.c.compositions.map((c) => ({ value: c.key, label: pick(lang, c) })), (f) => f.comp ?? "")),
+    group("Main fibre", checks("fiber", idx.c.fibers.map((x) => ({ value: x.key, label: pick(lang, x) })), (f) => f.composition.mainFiber ?? "")),
     group("Width", checks("width", (Object.keys(WBAND) as (keyof typeof WBAND)[]).map((k) => ({ value: k, label: t(WBAND[k]) })), (f) => widthBand(f.w))),
-    ...catGroups(70, 1000),
   ];
 
   /* ---------- active filter chips ---------- */
@@ -239,14 +237,14 @@ export function ResultsView({ params }: { params: ResultsParams & { rm?: string 
   if (S.shr !== "any") chips.push(["shr", t(`Shrink ≤ ${S.shr}%`), () => update((s) => { s.shr = "any"; })]);
   if (S.sanf) chips.push(["sanf", t("Pre-shrunk"), () => update((s) => { s.sanf = false; })]);
   S.col.forEach((v) => { const c = idx.color(v); chips.push(["col:" + v, c ? pick(lang, c) : v, () => update((s) => { s.col = s.col.filter((x) => x !== v); })]); });
-  S.comp.forEach((v) => { const c = idx.composition(v); chips.push(["comp:" + v, c ? pick(lang, c) : v, () => update((s) => { s.comp = s.comp.filter((x) => x !== v); })]); });
+  S.fiber.forEach((v) => { const c = idx.fiber(v); chips.push(["fiber:" + v, c ? pick(lang, c) : v, () => update((s) => { s.fiber = s.fiber.filter((x) => x !== v); })]); });
   S.width.forEach((v) => chips.push(["width:" + v, t(WBAND[v as keyof typeof WBAND]), () => update((s) => { s.width = s.width.filter((x) => x !== v); })]));
   S.sups.forEach((v) => chips.push(["sups:" + v, pick(lang, idx.supplier(v)), () => update((s) => { s.sups = s.sups.filter((x) => x !== v); })]));
   if (S.sample) chips.push(["sample", t("Sample available"), () => update((s) => { s.sample = false; })]);
   if (S.rib) chips.push(["rib", t("Matching rib"), () => update((s) => { s.rib = false; })]);
   if (S.body) chips.push(["body", t("Matching fabric"), () => update((s) => { s.body = false; })]);
   for (const [k, v] of Object.entries(S.x)) {
-    const cf = cat?.filters.find((f) => f.key === k) ?? idx.c.categories.flatMap((c) => c.filters).find((f) => f.key === k);
+    const cf = cat?.filters.find((f) => f.key === k) ?? idx.c.sections.flatMap((c) => c.filters).find((f) => f.key === k);
     if (!cf) continue;
     if (Array.isArray(v)) v.forEach((o) => { const op = cf.options.find((x) => x.value === o); chips.push([`x|${k}|${o}`, op ? label(op) : o, () => update((s) => { s.x[k] = (s.x[k] as string[]).filter((x) => x !== o); })]); });
     else if (v === true) chips.push([`x|${k}`, cf.options[0] ? label(cf.options[0]) : label(cf), () => update((s) => { delete s.x[k]; })]);
@@ -262,22 +260,22 @@ export function ResultsView({ params }: { params: ResultsParams & { rm?: string 
         {t("No fabrics match all these filters.")} <button className="link" onClick={clearAll}>{t("Clear all filters")}</button>
         {scope.search && (
           <div className="chips" style={{ justifyContent: "center", marginTop: 12 }}>
-            {idx.c.categories.slice(0, 6).map((c) => <button key={c.id} className="chip" onClick={() => router.push(`/brand/fabrics?category=${c.id}`)}>{pick(lang, c)}</button>)}
+            {idx.c.sections.slice(0, 6).map((c) => <button key={c.id} className="chip" onClick={() => router.push(`/brand/fabrics?section=${c.id}`)}>{pick(lang, c)}</button>)}
           </div>
         )}
       </div>
     );
   } else if (scope.prodSel && !scope.cat) {
-    // A product page: body fabric and matching rib first, then the rest by category.
+    // A product page: body fabric and matching rib first, then the rest by section.
     const used = new Set<number>();
     const sections: React.ReactNode[] = [];
     (PARTS[scope.prodSel] ?? []).forEach(([title, sub, cats]) => {
-      const l = list.filter((f) => cats.includes(f.cat) && !used.has(f.id));
+      const l = list.filter((f) => cats.includes(f.section ?? "") && !used.has(f.id));
       l.forEach((f) => used.add(f.id));
       if (l.length) sections.push(<div key={title} className="gsec"><h2>{t(title)}</h2><span>{t(sub)} · {l.length}</span></div>, ...l.map((f) => <ResultCard key={f.id} f={f} note={scope.reason?.(f)} />));
     });
-    idx.c.categories.forEach((c) => {
-      const l = list.filter((f) => f.cat === c.id && !used.has(f.id));
+    idx.c.sections.forEach((c) => {
+      const l = list.filter((f) => f.section === c.id && !used.has(f.id));
       if (l.length) sections.push(<div key={c.id} className="gsec"><h2>{pick(lang, c)}</h2><span>{l.length}</span></div>, ...l.map((f) => <ResultCard key={f.id} f={f} />));
     });
     results = sections;
@@ -285,7 +283,7 @@ export function ResultsView({ params }: { params: ResultsParams & { rm?: string 
     results = list.map((f) => <ResultCard key={f.id} f={f} note={scope.reason?.(f)} showSupplier={!scope.sup} />);
   }
 
-  const category = scope.fixedCat && scope.cat && !scope.search ? idx.category(scope.cat) : null;
+  const category = scope.fixedCat && scope.cat && !scope.search ? idx.section(scope.cat) : null;
   const supplier = scope.sup ? idx.supplier(scope.sup) : null;
   const n = list.length;
 
@@ -313,7 +311,7 @@ export function ResultsView({ params }: { params: ResultsParams & { rm?: string 
           id="rsearch"
           className="search rsearch"
           placeholder={t(supplier ? "Search this supplier's fabrics" : category ? "Search within this category" : "Search fabrics")}
-          scope={supplier ? { supplier: supplier.slug, test: (id) => scope.test(idx.fabric(id)!) } : category ? { category: category.id, test: (id) => scope.test(idx.fabric(id)!) } : undefined}
+          scope={supplier ? { supplier: supplier.slug, test: (id) => scope.test(idx.fabric(id)!) } : category ? { section: category.id, test: (id) => scope.test(idx.fabric(id)!) } : undefined}
           initial={scope.q || scope.search?.P.raw || ""}
         />
       </div>
@@ -408,7 +406,7 @@ function ScopeBar({
   const router = useRouter();
   const { scope, S, qty } = ctx;
   const b = baseScope({ ...ctx, scope: { ...scope, cat: null } });
-  const cats = idx.c.categories.filter((c) => b.some((f) => f.cat === c.id));
+  const cats = idx.c.sections.filter((c) => b.some((f) => f.section === c.id));
   const sc = inScope(ctx);
   const supIds = idx.c.suppliers.filter((s) => sc.some((f) => f.sup === s.slug));
   const rows: React.ReactNode[] = [];
@@ -496,7 +494,7 @@ function ScopeBar({
 function QuickRow({ ctx, update }: { ctx: Ctx; update: (fn: (s: FilterState) => void) => void }) {
   const { t, lang, idx } = useShop();
   const { scope, S } = ctx;
-  const cat = scope.cat ? idx.category(scope.cat) : null;
+  const cat = scope.cat ? idx.section(scope.cat) : null;
   const knit = (!!scope.cat && KNITS.includes(scope.cat)) || (!scope.cat && KG_PRODUCTS.includes(scope.prodSel ?? ""));
   const mixed = !scope.cat && !knit;
   const one = mixed ? "50 m / 25 kg" : knit ? "25 kg" : "50 m";

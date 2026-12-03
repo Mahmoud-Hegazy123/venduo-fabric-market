@@ -8,12 +8,12 @@ import { Q, WIZ, type FinderState } from "./finder";
 
 /*
  * Results scopes, read from the URL so results pages can be linked:
- *   ?category=denim  ?supplier=skc  ?product=hoodies  ?feel=Soft  ?q=…  ?finder=<answers>
- * A category or supplier page with ?q= searches inside it.
+ *   ?section=denim  ?supplier=skc  ?product=hoodies  ?q=…  ?finder=<answers>
+ * A section or supplier page with ?q= searches inside it.
  */
 
 /** `rm` lists search conditions the brand removed (indexes into the parsed query). */
-export type ResultsParams = { category?: string; supplier?: string; product?: string; feel?: string; q?: string; finder?: string; rm?: string };
+export type ResultsParams = { section?: string; supplier?: string; product?: string; q?: string; finder?: string; rm?: string };
 
 const base = (over: Partial<Scope>): Scope => ({
   title: "", sub: "", test: () => true, cat: null, fixedCat: false, sup: null, prodFixed: null, prodSel: null, q: "", query: null, ...over,
@@ -50,28 +50,22 @@ export function buildScope(idx: CatalogIndex, lang: Lang, p: ResultsParams, qty:
     if (z) return finishFinder(idx, lang, z, qty);
   }
 
-  if (p.category) {
-    const c = idx.category(p.category);
-    scope = base({ title: c ? pick(lang, c) : p.category, sub: c?.aliasesAr ?? "", test: (f) => f.cat === p.category, cat: p.category, fixedCat: true });
+  if (p.section) {
+    const c = idx.section(p.section);
+    scope = base({ title: c ? pick(lang, c) : p.section, sub: c?.aliasesAr ?? "", test: (f) => f.section === p.section, cat: p.section, fixedCat: true });
   } else if (p.supplier) {
     const s = idx.supplier(p.supplier);
     scope = base({ title: s ? pick(lang, s) : p.supplier, test: (f) => f.sup === p.supplier, sup: p.supplier });
   } else if (p.product) {
     scope = base({ title: productTitle(idx, lang, p.product), sub: tr(lang, productSub(p.product)), test: (f) => f.prod.includes(p.product!), prodFixed: p.product, prodSel: p.product });
-  } else if (p.feel) {
-    const feel = idx.feel(p.feel);
-    scope = base({
-      title: lang === "ar" ? `أقمشة ${feel?.nameAr ?? p.feel}` : `${p.feel} fabrics`,
-      sub: tr(lang, "Browse by look and feel"),
-      test: (f) => f.feel.includes(p.feel!),
-    });
   } else if (p.q) {
     // Site-wide search.
     const P = parseQuery(idx, p.q);
     const removed = new Set((p.rm ?? "").split(",").filter(Boolean).map(Number));
     P.C = P.C.map((c, i) => ({ ...c, i })).filter((c) => !removed.has(c.i));
     const found = runSearch(idx, P, qty);
-    const cats = [...new Set(P.C.filter((c) => c.type === "cat").map((c) => String(c.val)))];
+    const sectionOfType = (t: string) => idx.c.sections.find((x) => x.types.includes(t))?.id;
+    const cats = [...new Set(P.C.flatMap((c) => (c.type === "section" ? [String(c.val)] : c.type === "type" ? [sectionOfType(String(c.val)) ?? ""] : [])).filter(Boolean))];
     const prods = P.C.filter((c) => c.type === "prod").map((c) => String(c.val));
     const gsmC = P.C.find((c) => c.type === "gsm");
     scope = base({
@@ -92,7 +86,6 @@ export function buildScope(idx: CatalogIndex, lang: Lang, p: ResultsParams, qty:
         found.active.forEach((c) => {
           if (c.type === "col" && f.col.includes(String(c.val))) { const col = idx.color(String(c.val)); r.push(lang === "ar" ? `باللون ${col?.nameAr}` : `In ${col?.nameEn.toLowerCase()}`); }
           if (c.type === "stretch") r.push("Has stretch");
-          if (c.type === "back") r.push(c.val === "terry" ? "French terry" : "Brushed fleece");
           if (c.type === "pmax") r.push(`Under EGP ${c.val}`);
           if (c.type === "fiber") {
             const share = f.fibers.filter((x) => x.fiber === c.val).reduce((t, x) => t + x.pct, 0);
@@ -109,7 +102,7 @@ export function buildScope(idx: CatalogIndex, lang: Lang, p: ResultsParams, qty:
     scope = base({ title: tr(lang, "Results") });
   }
 
-  // Search inside a category or supplier page.
+  // Search inside a section or supplier page.
   if (p.q && (scope.fixedCat || scope.sup)) {
     scope.q = p.q;
     scope.query = parseQuery(idx, p.q);
@@ -129,6 +122,7 @@ export function finishFinder(idx: CatalogIndex, lang: Lang, z: FinderState, qty:
   const fabs = z.fab ? [p.fabs.find((f) => f.id === z.fab)!] : p.fabs;
   const fab = fabs.length === 1 ? fabs[0] : null;
   const cats = [...new Set(fabs.map((f) => f.cat))];
+  // `cat` in the finder is a section key.
   const g = idx.garment(z.prod);
   const prodName = g ? (lang === "ar" ? g.nameAr : g.nameEn.toLowerCase()) : z.prod;
   const title = p.simple || !fab
@@ -136,7 +130,7 @@ export function finishFinder(idx: CatalogIndex, lang: Lang, z: FinderState, qty:
     : lang === "ar" ? `${tr(lang, fab.label)} لـ${prodName}` : `${fab.label} for ${prodName}`;
   let scope = base({
     title,
-    test: (f) => fabs.some((fb) => f.cat === fb.cat && (!fb.prod || f.prod.includes(fb.prod))),
+    test: (f) => fabs.some((fb) => f.section === fb.cat && (!fb.prod || f.prod.includes(fb.prod))),
     cat: cats.length === 1 ? cats[0] : null,
     fixedCat: cats.length === 1,
     prodFixed: cats.length === 1 ? null : z.prod,

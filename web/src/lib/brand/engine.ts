@@ -1,15 +1,16 @@
-import type { Catalog, CatalogCategory, CatalogFabric, CatalogFilter } from "../catalog-types";
+import type { Catalog, CatalogFabric, CatalogFilter, CatalogSection } from "../catalog-types";
 import { FIBERS } from "@/db/reference-data";
 import { blendIfSeveral, extractFiberConditions, fiberCondition } from "../composition";
 import type { Lang } from "../i18n";
 
 /*
  * Browsing logic for the brand screens, carried over from the prototype (index.html): filters with
- * live counts, smart search with typo tolerance, and scopes (category, supplier, product, search).
+ * live counts, smart search with typo tolerance, and scopes (section, supplier, product, search).
  * Pure functions over the catalog snapshot; React components hold the state.
  */
 
-export const KNITS = ["jersey", "fleece", "rib", "sport"];
+/** Sections of knitted fabrics (sold by the kilo, weighed in GSM only). */
+export const KNITS = ["tees", "fleece", "rib", "sport"];
 export const KG_PRODUCTS = ["hoodies", "t-shirts", "sportswear"];
 export const AVL = { regular: "Regularly restocked", limited: "Restock not confirmed", leftover: "One-off batch" } as const;
 export const AVL_HINT = {
@@ -20,8 +21,8 @@ export const AVL_HINT = {
 export const WBAND = { lt150: "Under 150 cm", "150to160": "150–160 cm", gt160: "Over 160 cm" } as const;
 export const PARTS: Record<string, [string, string, string[]][]> = {
   hoodies: [["Body fabric", "Fleece or French terry for the body and hood", ["fleece"]], ["Rib for cuffs and waistband", "Same supplier, so colours can match", ["rib"]]],
-  "t-shirts": [["Body fabric", "Jersey and knits for the body", ["jersey", "sport"]], ["Neck rib", "For the collar band", ["rib"]]],
-  sportswear: [["Body fabric", "Performance knits", ["sport", "jersey"]], ["Rib & trims", "For cuffs and collars", ["rib"]]],
+  "t-shirts": [["Body fabric", "Jersey and knits for the body", ["tees", "sport"]], ["Neck rib", "For the collar band", ["rib"]]],
+  sportswear: [["Body fabric", "Performance knits", ["sport", "tees"]], ["Rib & trims", "For cuffs and collars", ["rib"]]],
 };
 
 export const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
@@ -51,15 +52,20 @@ export class CatalogIndex {
   }
   fabric(id: number) { return this.byId.get(id); }
   supplier(slug: string) { return this.c.suppliers.find((s) => s.slug === slug)!; }
-  category(id: string) { return this.c.categories.find((x) => x.id === id)!; }
+  section(id: string) { return this.c.sections.find((x) => x.id === id)!; }
   color(key: string) { return this.c.colors.find((x) => x.key === key); }
   garment(key: string) { return this.c.garments.find((x) => x.key === key); }
-  composition(key: string | null) { return key ? this.c.compositions.find((x) => x.key === key) : undefined; }
-  feel(key: string) { return this.c.feels.find((x) => x.key === key); }
+  fiber(key: string) { return this.c.fibers.find((x) => x.key === key); }
+  fabricType(key: string | null) { return key ? this.c.fabricTypes.find((x) => x.key === key) : undefined; }
   ribMatch = (f: CatalogFabric) =>
-    this.c.fabrics.some((r) => r.cat === "rib" && r.id !== f.id && r.sup === f.sup && r.col.some((c) => f.col.includes(c)));
+    this.c.fabrics.some((r) => r.section === "rib" && r.id !== f.id && r.sup === f.sup && r.col.some((c) => f.col.includes(c)));
   ribBody = (f: CatalogFabric) =>
-    this.c.fabrics.some((b) => (b.cat === "jersey" || b.cat === "fleece") && b.sup === f.sup && b.col.some((c) => f.col.includes(c)));
+    this.c.fabrics.some((b) => (b.section === "tees" || b.section === "fleece") && b.sup === f.sup && b.col.some((c) => f.col.includes(c)));
+}
+
+/** Illustrative photo for a fabric until real photos exist: its section's picture. */
+export function photoOf(idx: CatalogIndex, f: CatalogFabric) {
+  return (f.section && idx.section(f.section)?.image) || "/fabrics/cotton.webp";
 }
 
 /** Stretch as the supplier states it, or worked out from elastane when not stated. */
@@ -85,13 +91,14 @@ export type FilterState = {
   shr: string;
   sanf: boolean;
   col: string[];
-  comp: string[];
+  /** Main fibre keys. */
+  fiber: string[];
   width: string[];
   sample: boolean;
   decoration: string;
   sups: string[];
   sort: "rel" | "price" | "upd";
-  /** Category filters, keyed like category_filters.key. */
+  /** Section filters, keyed like the filters in reference-data SECTIONS (fabric facets). */
   x: Record<string, string[] | boolean | string>;
   /** Fleece: matching rib from the same supplier. Rib: matching body fabric. */
   rib: boolean;
@@ -100,11 +107,11 @@ export type FilterState = {
 
 export const freshState = (): FilterState => ({
   av: [], pmin: "", pmax: "", moq: "any", wmin: "", wmax: "", wUnit: "gsm", wSet: false, shr: "any", sanf: false,
-  col: [], comp: [], width: [], sample: false, decoration: "any", sups: [], sort: "rel", x: {}, rib: false, body: false,
+  col: [], fiber: [], width: [], sample: false, decoration: "any", sups: [], sort: "rel", x: {}, rib: false, body: false,
 });
 
 export function categoryFilterPasses(f: CatalogFabric, cf: CatalogFilter, sel: FilterState["x"][string]) {
-  const v = f.attrs[cf.key];
+  const v = f.facets[cf.key];
   if (cf.type === "bool") return !sel || !!v;
   if (cf.type === "yesno") return !sel || sel === "any" || (sel === "yes") === !!v;
   const picked = Array.isArray(sel) ? sel : [];
@@ -150,16 +157,16 @@ export function passes(ctx: Ctx, f: CatalogFabric, skip?: string) {
   if (skip !== "shr" && S.shr !== "any" && f.shr > +S.shr) return false;
   if (skip !== "sanf" && S.sanf && !f.sanf) return false;
   if (skip !== "col" && S.col.length && !S.col.some((c) => f.col.includes(c))) return false;
-  if (skip !== "comp" && S.comp.length && !S.comp.includes(f.comp ?? "")) return false;
+  if (skip !== "fiber" && S.fiber.length && !S.fiber.includes(f.composition.mainFiber ?? "")) return false;
   if (skip !== "width" && S.width.length && !S.width.includes(widthBand(f.w))) return false;
   if (skip !== "sample" && S.sample && !f.sample) return false;
   if (skip !== "decoration" && S.decoration !== "any" && !decorationMatches(f, S.decoration)) return false;
   if (skip !== "rib" && S.rib && !idx.ribMatch(f)) return false;
   if (skip !== "body" && S.body && !idx.ribBody(f)) return false;
-  const cat = scope.cat ? idx.category(scope.cat) : null;
+  const cat = scope.cat ? idx.section(scope.cat) : null;
   for (const [k, sel] of Object.entries(S.x)) {
     if (skip === "x:" + k) continue;
-    const cf = (cat ?? idx.category(f.cat))?.filters.find((x) => x.key === k);
+    const cf = (cat ?? (f.section ? idx.section(f.section) : null))?.filters.find((x) => x.key === k);
     if (cf && !categoryFilterPasses(f, cf, sel)) return false;
   }
   return true;
@@ -174,13 +181,13 @@ export function textHit(ctx: Ctx, f: CatalogFabric) {
 }
 export const baseScope = (ctx: Ctx) =>
   ctx.idx.c.fabrics.filter(ctx.scope.test).filter((f) => !ctx.scope.prodSel || f.prod.includes(ctx.scope.prodSel)).filter((f) => textHit(ctx, f));
-export const inScope = (ctx: Ctx) => baseScope(ctx).filter((f) => !ctx.scope.cat || f.cat === ctx.scope.cat);
+export const inScope = (ctx: Ctx) => baseScope(ctx).filter((f) => !ctx.scope.cat || f.section === ctx.scope.cat);
 export const countFor = (ctx: Ctx, key: string, pred: (f: CatalogFabric) => boolean) =>
   inScope(ctx).filter((f) => passes(ctx, f, key) && pred(f)).length;
 
 export function autoCat(ctx: Ctx): string | null {
   if (ctx.scope.fixedCat) return ctx.scope.cat;
-  const cats = [...new Set(baseScope({ ...ctx, scope: { ...ctx.scope, cat: null } }).map((f) => f.cat))];
+  const cats = [...new Set(baseScope({ ...ctx, scope: { ...ctx.scope, cat: null } }).map((f) => f.section))];
   return cats.length === 1 ? cats[0] : null;
 }
 
@@ -196,7 +203,7 @@ export function sortedResults(ctx: Ctx) {
 }
 
 /** Weight bands for the quick weight select. */
-export function quickWeightBands(cat: CatalogCategory | null) {
+export function quickWeightBands(cat: CatalogSection | null) {
   return cat?.weightBands.length
     ? cat.weightBands
     : [
@@ -248,11 +255,11 @@ const tol = (w: string) => (w.length >= 7 ? 2 : w.length >= 4 ? 1 : 0);
 function synMap(idx: CatalogIndex) {
   const out: [string, string, string, string][] = [];
   const add = (words: string[], type: string, value: string) => words.forEach((w) => w && out.push([norm(w), type, value, w]));
-  // Fibres first: on a tie, a typo like "cottn" means the fibre, not the cotton category.
+  // Fibres first: on a tie, a typo like "cottn" means the fibre.
   FIBERS.forEach(([key, en, ar, , syn]) => add([en, ar, ...syn], "fiber", key));
   idx.c.synonyms.forEach((s) => add(s.words, s.type, s.value));
-  // Names from the database, so new suppliers, colours and categories are understood too.
-  idx.c.categories.forEach((c) => add([c.nameEn, c.nameAr], "cat", c.id));
+  // Names from the database, so new suppliers, colours and sections are understood too.
+  idx.c.sections.forEach((c) => add([c.nameEn, c.nameAr], "section", c.id));
   idx.c.suppliers.forEach((s) => add([s.nameEn, s.nameAr], "sup", s.slug));
   idx.c.colors.forEach((c) => add([c.nameEn, c.nameAr], "col", c.key));
   idx.c.garments.forEach((g) => add([g.nameEn, g.nameAr], "prod", g.key));
@@ -291,7 +298,7 @@ export function parseQuery(idx: CatalogIndex, raw: string): ParsedQuery {
   take(/(?:^|\s)(\d+(?:\.\d+)?)(?=\s|$)/g, (a) => {
     const n = +a[1];
     if (n >= 60 && n <= 700) C.push({ type: "gsm", val: n });
-    else if (n >= 4 && n <= 20 && C.some((c) => c.type === "cat" && c.val === "denim")) C.push({ type: "gsm", val: Math.round(n * 33.906), oz: n });
+    else if (n >= 4 && n <= 20 && C.some((c) => (c.type === "type" || c.type === "section") && c.val === "denim")) C.push({ type: "gsm", val: Math.round(n * 33.906), oz: n });
   });
   q.split(" ").filter((w) => w && !STOP.has(w) && w.length > 1).forEach((w) => {
     let best: [number, string, string, string] | null = null;
@@ -313,10 +320,11 @@ export function parseQuery(idx: CatalogIndex, raw: string): ParsedQuery {
 }
 
 function hay(idx: CatalogIndex, f: CatalogFabric) {
-  const cat = idx.category(f.cat);
+  const sec = f.section ? idx.section(f.section) : null;
+  const type = idx.fabricType(f.fabricType);
   const sup = idx.supplier(f.sup);
   return norm(
-    [f.nameEn, f.nameAr, f.compEn, f.compAr, cat.nameEn, cat.nameAr, cat.aliasesAr, sup.nameEn, sup.nameAr,
+    [f.nameEn, f.nameAr, f.compEn, f.compAr, sec?.nameEn ?? "", sec?.nameAr ?? "", sec?.aliasesAr ?? "", type?.nameEn ?? "", type?.nameAr ?? "", sup.nameEn, sup.nameAr,
       ...f.prod.flatMap((p) => { const g = idx.garment(p); return g ? [g.nameEn, g.nameAr] : [p]; }),
       ...f.col.flatMap((c) => { const x = idx.color(c); return x ? [x.nameEn, x.nameAr] : [c]; })].join(" "),
   ).split(" ");
@@ -324,14 +332,13 @@ function hay(idx: CatalogIndex, f: CatalogFabric) {
 
 export function testC(idx: CatalogIndex, f: CatalogFabric, c: QueryCond, loose: boolean, qty: number): boolean {
   switch (c.type) {
-    case "cat": return f.cat === c.val;
+    case "section": return f.section === c.val;
+    case "type": return f.fabricType === c.val;
     case "prod": return f.prod.includes(c.val as string);
     case "col": return f.col.includes(c.val as string);
-    case "feel": return f.feel.includes(c.val as string);
     case "stretch": return isStretch(f);
-    case "back": return f.attrs.back === c.val;
     case "weight": {
-      const b = idx.category(f.cat)?.weightBands ?? [];
+      const b = (f.section ? idx.section(f.section)?.weightBands : null) ?? [];
       const unitOz = b[0]?.unit === "oz";
       const g = f.gsm;
       if (c.val === "heavy") { const h = b[2]; return h ? (unitOz ? g / 33.906 >= (h.min ?? 0) : g >= (h.min ?? 0)) : g >= 300; }
@@ -341,8 +348,11 @@ export function testC(idx: CatalogIndex, f: CatalogFabric, c: QueryCond, loose: 
     case "av": return f.av === c.val;
     case "stype": return idx.supplier(f.sup).type === c.val;
     case "sup": return f.sup === c.val;
-    case "attr": return c.val === "sanf" ? f.sanf : !!f.attrs[c.val as string];
-    case "comp": return f.comp === c.val;
+    case "attr":
+      if (c.val === "sanf") return f.sanf;
+      if (c.val === "rfd") return f.finish === "rfd";
+      if (c.val === "recycled") return f.composition.recycledPct > 0;
+      return f.performance.includes(c.val as string);
     case "fiber": {
       if (c.main) return f.composition.mainFiber === c.val;
       const share = f.fibers.filter((x) => x.fiber === c.val).reduce((t, x) => t + x.pct, 0);
@@ -361,8 +371,8 @@ export function testC(idx: CatalogIndex, f: CatalogFabric, c: QueryCond, loose: 
 }
 
 export const RELAX: [string, string][] = [
-  ["loose", "close sizes"], ["feel", "feel"], ["weight", "weight"], ["col", "colour"], ["text", "other words"], ["attr", "extras"],
-  ["back", "fabric back"], ["stretch", "stretch"], ["av", "availability"], ["gsm", "the weight number"], ["width", "width"], ["pmax", "price"],
+  ["loose", "close sizes"], ["weight", "weight"], ["col", "colour"], ["text", "other words"], ["attr", "extras"],
+  ["stretch", "stretch"], ["av", "availability"], ["gsm", "the weight number"], ["width", "width"], ["pmax", "price"],
   ["fiber", "composition"],
 ];
 
@@ -397,12 +407,11 @@ export function condLabel(idx: CatalogIndex, lang: Lang, c: QueryCond) {
     case "pmax": return `Under EGP ${c.val}`;
     case "qty": return `Need ${c.val} ${c.unit}`;
     case "text": return `“${c.val}”`;
-    case "cat": return pick(lang, idx.category(c.val as string));
+    case "section": return pick(lang, idx.section(c.val as string));
+    case "type": { const x = idx.fabricType(c.val as string); return x ? pick(lang, x) : String(c.val); }
     case "prod": { const g = idx.garment(c.val as string); return g ? pick(lang, g) : String(c.val); }
     case "col": { const x = idx.color(c.val as string); return x ? pick(lang, x) : String(c.val); }
     case "sup": return pick(lang, idx.supplier(c.val as string));
-    case "feel": { const x = idx.feel(c.val as string); return x ? pick(lang, x) : String(c.val); }
-    case "comp": { const x = idx.composition(c.val as string); return x ? pick(lang, x) : String(c.val); }
     case "fiber": {
       const x = idx.c.fibers.find((fb) => fb.key === c.val);
       const name = x ? pick(lang, x) : String(c.val);
@@ -412,11 +421,10 @@ export function condLabel(idx: CatalogIndex, lang: Lang, c: QueryCond) {
       return lang === "ar" ? `${name} ${c.min}% أو أكتر` : `${name} ${c.min}% or more`;
     }
     case "stretch": return "Stretch";
-    case "back": return c.val === "terry" ? "French terry" : "Brushed fleece";
     case "weight": return c.val === "heavy" ? "Heavyweight" : "Lightweight";
     case "av": return AVL[c.val as keyof typeof AVL];
     case "stype": return c.val === "mill" ? "Mills" : "Large traders";
-    case "attr": return ({ pfd: "Prepared for dye", pill: "Anti-pilling", sanf: "Pre-shrunk", recyc: "Recycled", eco: "Eco" } as Record<string, string>)[c.val as string] ?? String(c.val);
+    case "attr": return ({ rfd: "Prepared for dye", anti_pilling: "Anti-pilling", sanf: "Pre-shrunk", recycled: "Recycled" } as Record<string, string>)[c.val as string] ?? String(c.val);
     default: return String(c.val);
   }
 }

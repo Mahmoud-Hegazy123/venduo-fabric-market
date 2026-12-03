@@ -12,32 +12,46 @@ import { Tip } from "./Tip";
 
 const VIEW_NOTE = { flat: "Flat, full width", drape: "Drape on the body", close: "Close-up of the weave" } as const;
 
-/** Specification rows as in the prototype; category details come from the category's filters. */
+const FACET_KEYS = new Set(["type", "structure", "finishState", "stretchy", "stretchKind", "widthForm", "opacity", "drape", "patternType", "perf"]);
+const STRETCH = { none: "No stretch", two_way: "2-way stretch", four_way: "4-way stretch" } as const;
+const OPACITY = { sheer: "Sheer", semi_opaque: "Semi-opaque", opaque: "Opaque" } as const;
+const DRAPE = { high: "High drape", medium: "Medium drape", low: "Low drape" } as const;
+
+/** Specification rows: the fabric's classification, then its section's type-specific details. */
 export function specRows(idx: CatalogIndex, lang: Lang, t: (s: string) => string, f: CatalogFabric): [string, React.ReactNode][] {
   const u = f.unit;
-  const cat = idx.category(f.cat);
-  const form = cat.filters.find((x) => x.key === "form")?.options.find((o) => o.value === f.attrs.form);
+  const sec = f.section ? idx.section(f.section) : null;
+  const ref = (list: { key: string; nameEn: string; nameAr: string }[], key: string | null) => { const x = key ? list.find((v) => v.key === key) : undefined; return x ? pick(lang, x) : null; };
   const lbl = (o: { labelEn: string; labelAr: string }) => (lang === "ar" ? o.labelAr || o.labelEn : o.labelEn);
-  const r: [string, React.ReactNode][] = [
-    ["Category", pick(lang, cat)],
-    ["Composition", lang === "ar" ? f.compAr : f.compEn],
-    ["Weight", t(`${f.gsm} GSM${KNITS.includes(f.cat) ? "" : ` · ${oz(f.gsm)} oz`}`)],
-    ["Width", <>{t(`${f.w} cm`)}{form ? ` · ${lbl(form)}` : ""}</>],
-    ["Shrinkage", t(`${f.shr}% after wash${f.sanf ? " · pre-shrunk" : ""}`)],
-    ["Colours", <span key="c" className="colrow">{f.col.map((c) => { const col = idx.color(c); return <i key={c} title={col ? pick(lang, col) : c} style={{ background: col?.swatch }} />; })}</span>],
-  ];
-  for (const cf of cat.filters) {
-    if (cf.key === "form") continue;
+  const type = ref(idx.c.fabricTypes, f.fabricType);
+  const structure = ref(idx.c.structures, f.structure);
+  const r: [string, React.ReactNode][] = [];
+  if (type) r.push(["Fabric type", type]);
+  if (structure) r.push(["Weave", structure]);
+  r.push(["Composition", lang === "ar" ? f.compAr : f.compEn]);
+  r.push(["Weight", t(`${f.gsm} GSM${KNITS.includes(f.section ?? "") ? "" : ` · ${oz(f.gsm)} oz`}`)]);
+  r.push(["Width", <>{t(`${f.w} cm`)}{f.widthForm ? ` · ${t(f.widthForm === "open" ? "Open width" : "Tubular")}` : ""}</>]);
+  const finish = ref(idx.c.finishStates, f.finish);
+  if (finish) r.push(["Finish", finish]);
+  if (f.patternType && f.patternType !== "solid") { const p = ref(idx.c.patternTypes, f.patternType); if (p) r.push(["Pattern", p]); }
+  r.push(["Stretch", t(STRETCH[f.stretch])]);
+  if (f.opacity) r.push(["Opacity", t(OPACITY[f.opacity])]);
+  if (f.drape) r.push(["Drape", t(DRAPE[f.drape])]);
+  if (f.performance.length) r.push(["Performance", f.performance.map((k) => ref(idx.c.performanceProperties, k) ?? k).join(lang === "ar" ? "، " : ", ")]);
+  r.push(["Shrinkage", t(`${f.shr}% after wash${f.sanf ? " · pre-shrunk" : ""}`)]);
+  r.push(["Colours", <span key="c" className="colrow">{f.col.map((c) => { const col = idx.color(c); return <i key={c} title={col ? pick(lang, col) : c} style={{ background: col?.swatch }} />; })}</span>]);
+  for (const cf of sec?.filters ?? []) {
+    if (FACET_KEYS.has(cf.key)) continue;
     const v = f.attrs[cf.key];
     if (v === undefined || v === null) continue;
-    if (cf.type === "bool") r.push([cf.options[0]?.labelEn ?? cf.labelEn, t(v ? "Yes" : "No")]);
-    else if (cf.type === "yesno") r.push([cf.labelEn, t(v ? "Yes" : "No")]);
-    else if (cf.type === "many") r.push([cf.labelEn, (v as string[]).map((o) => { const op = cf.options.find((x) => x.value === o); return op ? lbl(op) : o; }).join(lang === "ar" ? "، " : ", ")]);
-    else if (cf.key === "fwash" && v === "no") r.push([cf.labelEn, t("Not suitable")]);
-    else { const op = cf.options.find((x) => x.value === v); r.push([cf.labelEn, op ? lbl(op) : String(v)]); }
+    if (cf.type === "bool") r.push([lbl(cf.options[0] ?? cf), t(v ? "Yes" : "No")]);
+    else if (cf.type === "yesno") r.push([lbl(cf), t(v ? "Yes" : "No")]);
+    else if (cf.type === "many") r.push([lbl(cf), (v as string[]).map((o) => { const op = cf.options.find((x) => x.value === o); return op ? lbl(op) : o; }).join(lang === "ar" ? "، " : ", ")]);
+    else if (cf.key === "fwash" && v === "no") r.push([lbl(cf), t("Not suitable")]);
+    else { const op = cf.options.find((x) => x.value === v); r.push([lbl(cf), op ? lbl(op) : String(v)]); }
   }
   r.push(["Minimum order", f.moq ? t(`${f.moq} ${u}`) : t("No minimum")]);
-  r.push(["Roll size", t(`About ${f.roll} ${u}`)]);
+  r.push(["Roll size", t(`About ${f.roll} ${f.rollUnit}`)]);
   r.push(["Sample", t(f.sample ? "Available" : "Not available")]);
   return r;
 }
@@ -80,13 +94,13 @@ export function FabricView({ id }: { id: number }) {
 
   const s = idx.supplier(f.sup);
   const u = f.unit;
-  const c = idx.category(f.cat);
+  const c = f.section ? idx.section(f.section) : null;
   const q = +qty;
   const all = idx.c.fabrics;
-  const matches = f.cat === "rib"
-    ? all.filter((b) => (b.cat === "jersey" || b.cat === "fleece") && b.sup === f.sup && b.col.some((x) => f.col.includes(x)))
-    : ["fleece", "jersey", "sport"].includes(f.cat) ? all.filter((r) => r.cat === "rib" && r.sup === f.sup && r.col.some((x) => f.col.includes(x))) : [];
-  const similar = all.filter((x) => x.cat === f.cat && x.id !== f.id).sort((a, b) => Math.abs(a.gsm - f.gsm) - Math.abs(b.gsm - f.gsm)).slice(0, 4);
+  const matches = f.section === "rib"
+    ? all.filter((b) => (b.section === "tees" || b.section === "fleece") && b.sup === f.sup && b.col.some((x) => f.col.includes(x)))
+    : ["fleece", "tees", "sport"].includes(f.section ?? "") ? all.filter((r) => r.section === "rib" && r.sup === f.sup && r.col.some((x) => f.col.includes(x))) : [];
+  const similar = all.filter((x) => x.section === f.section && x.id !== f.id).sort((a, b) => Math.abs(a.gsm - f.gsm) - Math.abs(b.gsm - f.gsm)).slice(0, 4);
   const more = all.filter((x) => x.sup === f.sup && x.id !== f.id).slice(0, 4);
   const pr = q > 0 ? f.p[tierFor(f, q)]?.price ?? null : null;
   const on = q > 0 ? tierFor(f, q) : -1;
@@ -100,7 +114,7 @@ export function FabricView({ id }: { id: number }) {
     <div id="view-fabric">
       <nav className="crumbs" aria-label="Breadcrumb">
         <button onClick={() => router.push("/brand")}>{t("Discover")}</button><span>›</span>
-        <button onClick={() => router.push(`/brand/fabrics?category=${c.id}`)}>{pick(lang, c)}</button><span>›</span>
+        {c && <><button onClick={() => router.push(`/brand/fabrics?section=${c.id}`)}>{pick(lang, c)}</button><span>›</span></>}
         <span>{pick(lang, f)}</span>
       </nav>
       <div className="fab">
@@ -187,7 +201,7 @@ export function FabricView({ id }: { id: number }) {
       {matches.length > 0 && (
         <section className="fsec">
           <div className="head">
-            <h2>{lang === "ar" ? `${t(f.cat === "rib" ? "Matching body fabric" : "Matching rib")} من ${supName}` : `${f.cat === "rib" ? "Matching body fabric" : "Matching rib"} from ${supName}`}</h2>
+            <h2>{lang === "ar" ? `${t(f.section === "rib" ? "Matching body fabric" : "Matching rib")} من ${supName}` : `${f.section === "rib" ? "Matching body fabric" : "Matching rib"} from ${supName}`}</h2>
             <span className="more">{t("Shares a colour with this fabric")}</span>
           </div>
           <div className="row">{matches.map((m) => <ResultCard key={m.id} f={m} />)}</div>

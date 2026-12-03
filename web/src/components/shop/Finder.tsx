@@ -40,12 +40,6 @@ export function Finder({ resume }: { resume?: FinderState | null }) {
             </button>
           ))}
         </div>
-        <details className="wzfeel">
-          <summary>{t("Prefer to browse by feel?")}</summary>
-          <div className="chips">
-            {idx.c.feels.map((f) => <button key={f.key} className="chip" onClick={() => router.push(`/brand/fabrics?feel=${f.key}`)}>{pick(lang, f)}</button>)}
-          </div>
-        </details>
       </section>
     );
   }

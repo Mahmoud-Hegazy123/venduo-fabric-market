@@ -7,7 +7,7 @@ const MATCH_REQUEST = `curl -X POST https://venduo-fabric-market.vercel.app/api/
   -H "Authorization: Bearer vfk_test_…" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "category": "fleece",
+    "fabricType": ["melton", "french_terry"],
     "garment": "hoodies",
     "composition": "80% cotton, 20% polyester",
     "gsm": 320,
@@ -29,7 +29,6 @@ const MATCH_RESPONSE = `{
         "id": 9,
         "code": "SK-009",
         "name": { "en": "Brushed Fleece 320", "ar": "ميلتون موبر 320" },
-        "category": { "key": "fleece", "name": { "en": "Fleece & French terry", "ar": "ميلتون" } },
         "composition": { "text": { "en": "80% cotton, 20% polyester", "ar": "80% قطن, 20% بوليستر" }, "fibers": { "cotton": 80, "polyester": 20 } },
         "weightGsm": 320, "weightOz": null, "widthCm": 185,
         "stretch": false, "stretchType": null,
@@ -66,7 +65,7 @@ const FIELDS: [string, string][] = [
   ["price", "EGP per unit. unit is m (woven) or kg (knits). tiers lists the price by quantity; atQuantity is the price for the quantity you sent"],
   ["availability", "Whether the supplier restocks it: regular, limited (not confirmed) or leftover (one-off batch). Not a live stock count; Venduo confirms quantities per order"],
   ["minimumOrder", "Smallest quantity sold, in the same unit"],
-  ["photo", "Image URL. illustrative is true while only a category illustration exists"],
+  ["photo", "Image URL. illustrative is true while only a section illustration exists"],
 ];
 
 export default function DevelopersPage() {
@@ -95,14 +94,14 @@ export default function DevelopersPage() {
       <section className="panel section">
         <h2>1. Suggest fabrics: <code>POST /api/v1/fabrics/match</code></h2>
         <p>
-          All fields are optional; send what the tech pack gives you. <code>category</code> limits results to that category; every other field
+          All fields are optional; send what the tech pack gives you. <code>fabricType</code> limits results to those fabric types; every other field
           is scored, and results come best first with a <code>score</code> from 0 to 1. <code>matched</code> lists what fits;
           <code>differences</code> shows what you asked for next to what the fabric has.
         </p>
         <table className="table">
           <tbody>
             {[
-              ["category", "Category key from /reference, e.g. fleece, denim"],
+              ["fabricType", "Fabric type key or keys from /reference, e.g. melton, denim"],
               ["garment", "Garment key, e.g. hoodies, t-shirts"],
               ["composition", "e.g. \"98% cotton, 2% elastane\" (Arabic works too)"],
               ["gsm or gsmMin / gsmMax", "Target weight or a range"],
@@ -135,7 +134,7 @@ export default function DevelopersPage() {
         <h2>3. More</h2>
         <ul>
           <li><code>GET /api/v1/fabrics/&#123;id&#125;?quantity=300</code>: one fabric</li>
-          <li><code>GET /api/v1/reference</code>: allowed category, garment and colour keys</li>
+          <li><code>GET /api/v1/reference</code>: allowed fabric type, structure, garment and colour keys</li>
         </ul>
       </section>
 

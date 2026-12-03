@@ -173,3 +173,291 @@ export const COUNTRIES: [code: string, en: string, ar: string][] = [
   ["ID", "Indonesia", "إندونيسيا"],
   ["VN", "Vietnam", "فيتنام"],
 ];
+
+/* ---------- Home page sections ---------- */
+
+export type WeightBand = { key: string; labelEn: string; labelAr: string; min: number | null; max: number | null; unit: "gsm" | "oz" };
+export type FilterOption = { value: string; labelEn: string; labelAr: string; hintEn?: string; hintAr?: string };
+/**
+ * A filter shown inside a section. `key` names a fabric facet: a catalog v2 field (type, structure,
+ * finishState, stretchy, stretchKind, widthForm, opacity, drape, patternType, perf) or a key in the
+ * fabric's `attributes` for rare type-specific details (yarn, wash, sheen…).
+ */
+export type SectionFilter = {
+  key: string;
+  type: "one" | "many" | "bool" | "yesno";
+  labelEn: string;
+  labelAr: string;
+  options: FilterOption[];
+  noteEn?: string;
+  noteAr?: string;
+};
+export type Section = {
+  key: string;
+  en: string;
+  ar: string;
+  /** Other words people use for it, searched as text. */
+  aliasesAr: string;
+  image: string;
+  swatch: string;
+  /** Fabric types shown in this section. */
+  types: string[];
+  weightBands: WeightBand[];
+  filters: SectionFilter[];
+};
+
+const optsFrom = (list: [string, string, string, ...unknown[]][], keys: string[]): FilterOption[] =>
+  keys.map((k) => {
+    const row = list.find((r) => r[0] === k)!;
+    return { value: k, labelEn: row[1], labelAr: row[2] };
+  });
+const o = (value: string, labelEn: string, labelAr: string, hintEn?: string, hintAr?: string): FilterOption =>
+  ({ value, labelEn, labelAr, ...(hintEn ? { hintEn, hintAr } : {}) });
+
+const F = {
+  type: (keys: string[]): SectionFilter => ({ key: "type", type: "one", labelEn: "Fabric type", labelAr: "نوع القماش", options: optsFrom(FABRIC_TYPES, keys) }),
+  structure: (keys: string[]): SectionFilter => ({ key: "structure", type: "one", labelEn: "Weave", labelAr: "النسجة", options: optsFrom(STRUCTURES, keys) }),
+  finish: (keys: string[]): SectionFilter => ({ key: "finishState", type: "one", labelEn: "Finish", labelAr: "التشطيب", options: optsFrom(FINISH_STATES, keys) }),
+  perf: (keys: string[]): SectionFilter => ({ key: "perf", type: "many", labelEn: "Performance", labelAr: "خصائص الأداء", options: optsFrom(PERFORMANCE, keys) }),
+  stretchy: (): SectionFilter => ({ key: "stretchy", type: "yesno", labelEn: "Stretch", labelAr: "استرتش", options: [] }),
+  stretchKind: (): SectionFilter => ({
+    key: "stretchKind", type: "one", labelEn: "Stretch", labelAr: "الاسترتش",
+    options: [o("two_way", "2-way stretch", "استرتش في اتجاهين"), o("four_way", "4-way stretch", "استرتش في أربع اتجاهات")],
+  }),
+  form: (): SectionFilter => ({
+    key: "widthForm", type: "one", labelEn: "Knit form", labelAr: "شكل التوب",
+    options: [o("tubular", "Tubular", "دائري"), o("open", "Open width", "مفتوح العرض")],
+  }),
+  opacity: (): SectionFilter => ({
+    key: "opacity", type: "one", labelEn: "Opacity", labelAr: "الشفافية",
+    options: [o("sheer", "Sheer", "شفاف"), o("semi_opaque", "Semi-opaque", "شبه معتم"), o("opaque", "Opaque", "معتم")],
+  }),
+  drape: (): SectionFilter => ({
+    key: "drape", type: "one", labelEn: "Drape", labelAr: "الانسدال",
+    options: [o("high", "High drape", "انسدال عالي"), o("medium", "Medium drape", "انسدال متوسط")],
+  }),
+  pattern: (): SectionFilter => ({
+    key: "patternType", type: "one", labelEn: "Pattern", labelAr: "النقشة",
+    options: [o("solid", "Plain", "سادة"), o("other_print", "Printed", "مطبوع")],
+  }),
+  /* Type-specific details kept in `attributes`. */
+  yarn: (): SectionFilter => ({
+    key: "yarn", type: "one", labelEn: "Yarn", labelAr: "الغزل",
+    options: [
+      o("combed", "Combed ring-spun", "غزل حلقي ممشط", "Softest, smoothest surface", "أنعم ملمس وأملس سطح"),
+      o("carded", "Carded ring-spun", "غزل حلقي مسرّح", "Mid-range", "جودة متوسطة"),
+      o("oe", "Open-end", "غزل طرف مفتوح", "Budget, rougher hand", "اقتصادي وملمسه أخشن"),
+    ],
+  }),
+  print: (methods: string[]): SectionFilter => ({
+    key: "print", type: "many", labelEn: "Print & decoration", labelAr: "الطباعة والتطريز",
+    options: [o("screen", "Screen print", "طباعة سلك سكرين"), o("dtf", "DTF", "DTF"), o("dtg", "DTG", "DTG"), o("puff", "Puff print", "طباعة بارزة"), o("emb", "Embroidery", "تطريز")]
+      .filter((x) => methods.includes(x.value)),
+  }),
+  softFinish: (values: string[]): SectionFilter => ({
+    key: "finish", type: "one", labelEn: "Hand finish", labelAr: "تجهيز الملمس",
+    options: [
+      o("silicone", "Silicone soft", "تنعيم سيليكون"), o("bio", "Bio-wash", "غسيل حيوي"), o("peached", "Peached", "ملمس خوخي"),
+      o("enzyme", "Enzyme washed", "غسيل إنزيمي"), o("merc", "Mercerized", "مرسريز", "Smooth with a soft sheen", "ناعم بلمعة خفيفة"),
+      o("peach", "Peached", "ملمس خوخي"), o("easy", "Easy-care (non-iron)", "سهل العناية بدون كي", "Needs little or no ironing", "محتاج كي بسيط أو بدون كي"),
+      o("none", "No special finish", "بدون تجهيز إضافي"),
+    ].filter((x) => values.includes(x.value)),
+  }),
+};
+
+export const SECTIONS: Section[] = [
+  {
+    key: "tees", en: "Tees & jersey", ar: "تيشيرتات وجيرسي", aliasesAr: "تريكو، سنجل جيرسيه، تيشيرت، بولو",
+    image: "/fabrics/jersey.webp", swatch: "s-jersey", types: ["single_jersey", "pique", "interlock"],
+    weightBands: [
+      { key: "l", min: 0, max: 160, unit: "gsm", labelEn: "Light up to 160", labelAr: "خفيف لحد 160" },
+      { key: "m", min: 161, max: 199, unit: "gsm", labelEn: "Regular 160–200", labelAr: "عادي 160–200" },
+      { key: "h", min: 200, max: null, unit: "gsm", labelEn: "Heavyweight 200+", labelAr: "وزن تقيل 200+" },
+    ],
+    filters: [F.type(["single_jersey", "pique", "interlock"]), F.form(), F.yarn(), F.print(["screen", "dtf", "dtg"]), F.softFinish(["silicone", "bio", "none"]), F.perf(["anti_pilling"]), F.finish(["dyed", "rfd", "optic_white", "melange"]), F.stretchy()],
+  },
+  {
+    key: "fleece", en: "Fleece & French terry", ar: "ميلتون وفرنش تيري", aliasesAr: "ميلتون، موبر، حلقات، سويت شيرت",
+    image: "/fabrics/fleece.webp", swatch: "s-fleece", types: ["melton", "french_terry"],
+    weightBands: [
+      { key: "l", min: 0, max: 290, unit: "gsm", labelEn: "Light up to 290", labelAr: "خفيف لحد 290" },
+      { key: "m", min: 291, max: 370, unit: "gsm", labelEn: "Mid 290–370", labelAr: "متوسط 290–370" },
+      { key: "h", min: 371, max: null, unit: "gsm", labelEn: "Heavy 370+", labelAr: "تقيل 370+" },
+    ],
+    filters: [
+      { ...F.type(["french_terry", "melton"]), labelEn: "Back of fabric", labelAr: "ضهر القماش" },
+      F.form(),
+      {
+        key: "fwash", type: "one", labelEn: "Wash & fade", labelAr: "الغسيل والبهتان",
+        options: [
+          o("garment", "Garment-wash ready", "مناسب للغسيل بعد الخياطة", "Can be washed after sewing for a softer, faded look", "ينفع يتغسل بعد الخياطة لملمس أنعم ولون باهت"),
+          o("acid", "Acid & stone wash ready", "مناسب للغسيل الحمضي والحجري", "Takes strong vintage fades", "مناسب لتأثيرات البهتان القوية"),
+          o("no", "Not ready for washing", "مش مناسب للغسيل"),
+        ],
+      },
+      F.print(["screen", "dtf", "puff", "emb"]), F.yarn(), F.softFinish(["silicone", "peached", "enzyme", "none"]), F.perf(["anti_pilling"]), F.finish(["dyed", "rfd", "melange"]), F.stretchy(),
+    ],
+  },
+  {
+    key: "rib", en: "Rib", ar: "ريب", aliasesAr: "ريب، أساور، ياقات، وافل",
+    image: "/fabrics/rib.webp", swatch: "s-rib", types: ["rib"],
+    weightBands: [
+      { key: "l", min: 0, max: 219, unit: "gsm", labelEn: "Light under 220", labelAr: "خفيف أقل من 220" },
+      { key: "m", min: 220, max: 259, unit: "gsm", labelEn: "Mid 220–260", labelAr: "متوسط 220–260" },
+      { key: "h", min: 260, max: null, unit: "gsm", labelEn: "Heavy 260+", labelAr: "تقيل 260+" },
+    ],
+    filters: [
+      { key: "ribtype", type: "one", labelEn: "Rib type", labelAr: "نوع الريب", options: [o("r1x1", "1x1 rib", "1x1 ريب"), o("r2x2", "2x2 rib", "2x2 ريب"), o("waffle", "Waffle", "وافل")] },
+      F.form(), F.stretchy(),
+    ],
+  },
+  {
+    key: "denim", en: "Denim", ar: "جينز", aliasesAr: "جينز، دنيم",
+    image: "/fabrics/denim.webp", swatch: "s-denim", types: ["denim"],
+    weightBands: [
+      { key: "l", min: 0, max: 9.9, unit: "oz", labelEn: "Light under 10 oz", labelAr: "خفيف أقل من 10 أونصة" },
+      { key: "m", min: 10, max: 12.9, unit: "oz", labelEn: "Mid 10–13 oz", labelAr: "متوسط 10–13 أونصة" },
+      { key: "h", min: 13, max: null, unit: "oz", labelEn: "Heavy 13 oz+", labelAr: "تقيل 13 أونصة+" },
+    ],
+    filters: [
+      {
+        key: "stretch", type: "one", labelEn: "Stretch", labelAr: "الاسترتش",
+        options: [
+          o("rigid", "Rigid", "بدون استرتش", "0% elastane", "0% ليكرا"),
+          o("comfort", "Comfort stretch", "استرتش بسيط", "1–2% elastane", "1–2% ليكرا"),
+          o("super", "Super stretch", "استرتش عالي", "3%+ elastane, high recovery", "3% ليكرا أو أكتر"),
+        ],
+      },
+      { key: "wash", type: "one", labelEn: "Wash", labelAr: "الغسلة", options: [o("raw", "Raw", "خام"), o("rinse", "Rinse", "شطفة"), o("stone", "Stone wash", "غسيل حجري"), o("light", "Light wash", "غسيل فاتح")] },
+    ],
+  },
+  {
+    key: "shirting", en: "Shirting & poplin", ar: "قمصان وبوبلين", aliasesAr: "قمصان، قميص، بوبلين، أكسفورد",
+    image: "/fabrics/cotton.webp", swatch: "s-poplin", types: ["poplin", "oxford"],
+    weightBands: [
+      { key: "l", min: 0, max: 119, unit: "gsm", labelEn: "Light under 120", labelAr: "خفيف أقل من 120" },
+      { key: "m", min: 120, max: 150, unit: "gsm", labelEn: "Mid 120–150", labelAr: "متوسط 120–150" },
+      { key: "h", min: 151, max: null, unit: "gsm", labelEn: "Heavy 150+", labelAr: "تقيل 150+" },
+    ],
+    filters: [F.type(["poplin", "oxford"]), F.softFinish(["merc", "peach", "easy", "none"]), F.opacity(), F.stretchy(), F.finish(["dyed", "rfd", "optic_white", "printed"])],
+  },
+  {
+    key: "twill", en: "Twill, gabardine & canvas", ar: "تويل وجبردين وكانفاس", aliasesAr: "تويل، دريل، جبردين، كانفاس، شينو، كارجو",
+    image: "/fabrics/suiting.webp", swatch: "s-gabardine", types: ["twill", "drill", "gabardine", "canvas"],
+    weightBands: [
+      { key: "l", min: 0, max: 199, unit: "gsm", labelEn: "Light under 200", labelAr: "خفيف أقل من 200" },
+      { key: "m", min: 200, max: 260, unit: "gsm", labelEn: "Mid 200–260", labelAr: "متوسط 200–260" },
+      { key: "h", min: 261, max: null, unit: "gsm", labelEn: "Heavy 260+", labelAr: "تقيل 260+" },
+    ],
+    filters: [F.type(["twill", "drill", "gabardine", "canvas"]), F.stretchy(), F.perf(["wrinkle_resistant", "water_repellent"]), F.finish(["dyed", "rfd"])],
+  },
+  {
+    key: "linen", en: "Linen", ar: "كتان", aliasesAr: "كتان، تيل",
+    image: "/fabrics/linen.webp", swatch: "s-linen", types: ["linen_weave"],
+    weightBands: [
+      { key: "l", min: 0, max: 149, unit: "gsm", labelEn: "Light under 150", labelAr: "خفيف أقل من 150" },
+      { key: "m", min: 150, max: 200, unit: "gsm", labelEn: "Mid 150–200", labelAr: "متوسط 150–200" },
+      { key: "h", min: 201, max: null, unit: "gsm", labelEn: "Heavy 200+", labelAr: "تقيل 200+" },
+    ],
+    filters: [
+      { key: "hand", type: "one", labelEn: "Hand feel", labelAr: "الملمس", options: [o("washed", "Washed, soft", "مغسول وناعم"), o("crisp", "Crisp", "ماسك نفسه")] },
+      { key: "slub", type: "bool", labelEn: "Texture", labelAr: "الملمس", options: [o("true", "Visible slub", "عقد بارزة في النسيج")] },
+      { key: "gwash", type: "bool", labelEn: "Wash", labelAr: "الغسيل", options: [o("true", "Garment-wash ready", "مناسب للغسيل بعد الخياطة")] },
+      F.opacity(),
+    ],
+  },
+  {
+    key: "flowy", en: "Viscose, crepe & chiffon", ar: "فسكوز وكريب وشيفون", aliasesAr: "فسكوز، كريب، شيفون، جورجيت، ستان، نيدا، عبايات",
+    image: "/fabrics/viscose.webp", swatch: "s-viscose", types: ["viscose_challis", "crepe", "chiffon", "satin", "nida"],
+    weightBands: [
+      { key: "l", min: 0, max: 99, unit: "gsm", labelEn: "Light under 100", labelAr: "خفيف أقل من 100" },
+      { key: "m", min: 100, max: 160, unit: "gsm", labelEn: "Mid 100–160", labelAr: "متوسط 100–160" },
+      { key: "h", min: 161, max: null, unit: "gsm", labelEn: "Heavy 160+", labelAr: "تقيل 160+" },
+    ],
+    filters: [
+      F.type(["viscose_challis", "crepe", "chiffon", "satin", "nida"]), F.opacity(), F.drape(),
+      { key: "sheen", type: "one", labelEn: "Sheen", labelAr: "اللمعة", options: [o("matte", "Matte", "مطفي"), o("semi", "Semi-sheen", "لمعة خفيفة"), o("high", "High shine", "لمعة عالية")] },
+      { key: "lining", type: "one", labelEn: "Lining", labelAr: "البطانة", options: [o("no", "No lining needed", "مش محتاج بطانة"), o("yes", "Needs lining", "محتاج بطانة")] },
+      F.pattern(),
+      { key: "deco", type: "many", labelEn: "Decoration", labelAr: "التطريز", options: [o("emb", "Embroidery", "تطريز"), o("sub", "Sublimation print", "طباعة سبلميشن"), o("beads", "Beading", "تطريز خرز")] },
+      F.perf(["wrinkle_resistant"]),
+    ],
+  },
+  {
+    key: "sport", en: "Sportswear", ar: "رياضي", aliasesAr: "رياضي، دراي فيت، ليكرا رياضي، ميش، سكوبا",
+    image: "/fabrics/sport.webp", swatch: "s-sport", types: ["performance_knit", "mesh", "scuba"],
+    weightBands: [
+      { key: "l", min: 0, max: 139, unit: "gsm", labelEn: "Light under 140", labelAr: "خفيف أقل من 140" },
+      { key: "m", min: 140, max: 200, unit: "gsm", labelEn: "Mid 140–200", labelAr: "متوسط 140–200" },
+      { key: "h", min: 201, max: null, unit: "gsm", labelEn: "Heavy 200+", labelAr: "تقيل 200+" },
+    ],
+    filters: [
+      F.type(["performance_knit", "mesh", "scuba"]), F.perf(["moisture_wicking", "quick_dry", "uv_protection", "anti_odor"]), F.stretchKind(),
+      { key: "subl", type: "bool", labelEn: "Printing", labelAr: "الطباعة", options: [o("true", "Sublimation-ready", "جاهز لطباعة السبلميشن", "White polyester base", "أرضية بوليستر بيضاء")] },
+      F.form(),
+    ],
+  },
+  {
+    key: "suiting", en: "Suiting", ar: "بدل", aliasesAr: "بدل، صوف، قماش بدل",
+    image: "/fabrics/suiting.webp", swatch: "s-gabardine", types: ["suiting"],
+    weightBands: [
+      { key: "l", min: 0, max: 219, unit: "gsm", labelEn: "Summer under 220", labelAr: "صيفي أقل من 220" },
+      { key: "m", min: 220, max: 280, unit: "gsm", labelEn: "All-season 220–280", labelAr: "لكل المواسم 220–280" },
+      { key: "h", min: 281, max: null, unit: "gsm", labelEn: "Winter 280+", labelAr: "شتوي 280+" },
+    ],
+    filters: [
+      F.structure(["twill", "herringbone", "plain"]),
+      { key: "season", type: "one", labelEn: "Season", labelAr: "الموسم", options: [o("summer", "Summer", "صيفي"), o("all", "All-season", "لكل المواسم"), o("winter", "Winter", "شتوي")] },
+      F.stretchy(), F.perf(["wrinkle_resistant", "water_repellent"]),
+    ],
+  },
+];
+
+/** Section of each fabric type (each type is in one section today). */
+export const SECTION_OF_TYPE: Record<string, string> = Object.fromEntries(SECTIONS.flatMap((s) => s.types.map((t) => [t, s.key])));
+
+/* ---------- Search words ---------- */
+
+/**
+ * Market words the search understands besides list names: [type, value, words]. Fabric types and
+ * fibres bring their own synonyms (above); suppliers, colours and garments are also matched by name.
+ * Types: prod (garment), col (colour), stretch, weight, av (repeat supply), stype (supplier type),
+ * attr (a fabric quality).
+ */
+export const SEARCH_WORDS: [type: string, value: string, words: string[]][] = [
+  ["prod", "hoodies", ["hoodie", "hoodies", "هودي", "هوديز", "سويت شيرت", "sweatshirt"]],
+  ["prod", "t-shirts", ["t-shirt", "tshirt", "t shirt", "tee", "tees", "تيشيرت", "تي شيرت", "تيشرت"]],
+  ["prod", "trousers", ["trousers", "pants", "بنطلون", "بنطلونات", "بناطيل"]],
+  ["prod", "shirts", ["shirt", "shirts", "قميص", "قمصان"]],
+  ["prod", "jackets", ["jacket", "jackets", "جاكيت", "جاكت", "جواكت"]],
+  ["prod", "dresses", ["dress", "dresses", "فستان", "فساتين"]],
+  ["prod", "abayas", ["abaya", "abayas", "عبايه", "عبايات", "عباية"]],
+  ["prod", "sportswear", ["sportswear", "activewear", "لبس رياضي"]],
+  ["col", "black", ["black", "اسود", "سودا"]],
+  ["col", "white", ["white", "ابيض", "بيضا"]],
+  ["col", "navy", ["navy", "كحلي"]],
+  ["col", "grey", ["grey", "gray", "رمادي", "سنجابي"]],
+  ["col", "beige", ["beige", "بيج"]],
+  ["col", "olive", ["olive", "زيتي"]],
+  ["col", "burgundy", ["burgundy", "نبيتي", "عنابي"]],
+  ["col", "brown", ["brown", "بني"]],
+  ["col", "indigo", ["indigo", "نيلي"]],
+  ["col", "ecru", ["ecru", "off white", "اوف وايت", "اوف"]],
+  ["col", "dusty-pink", ["pink", "dusty pink", "بينك", "وردي"]],
+  ["col", "purple", ["purple", "موف", "بنفسجي"]],
+  ["col", "teal", ["teal", "بترولي"]],
+  ["col", "light-wash", ["light wash", "فاتح"]],
+  ["col", "print", ["printed", "print", "مطبوع", "مشجر"]],
+  ["stretch", "true", ["stretch", "stretchy", "مطاط", "استرتش", "سترتش"]],
+  ["weight", "heavy", ["heavy", "heavyweight", "تقيل", "تقيله"]],
+  ["weight", "light", ["light", "lightweight", "خفيف", "خفيفه"]],
+  ["av", "regular", ["always available", "regular", "متوفر دايما", "متوفر"]],
+  ["av", "leftover", ["leftover", "leftovers", "stock", "deadstock", "استوك", "بواقي", "ستوك"]],
+  ["av", "limited", ["limited", "محدود"]],
+  ["stype", "mill", ["mill", "mills", "مصنع", "مصانع"]],
+  ["stype", "trader", ["trader", "traders", "تاجر", "تجار"]],
+  ["attr", "rfd", ["pfd", "rfd", "prepared for dye", "ready for dyeing", "للصباغه", "جاهز للصباغه"]],
+  ["attr", "anti_pilling", ["anti pilling", "anti-pilling", "مايوبرش"]],
+  ["attr", "sanf", ["sanforized", "pre-shrunk", "preshrunk", "مش بينكمش"]],
+  ["attr", "recycled", ["recycled", "معاد تدويره"]],
+];

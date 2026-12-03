@@ -2,39 +2,27 @@ import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, lte, or, sql, type 
 import { db, schema } from "@/db";
 import type { FabricFilters } from "@/lib/filters";
 import { NotFoundError } from "../errors";
+import { catalogSections } from "./catalog-snapshot";
 import { parseQuery, type ParsedQuery, type Vocabulary } from "./search-query";
 
-const { fabrics, suppliers, colors, categories, categoryFilters, garments, fabricOffers, offerPriceTiers, fabricVariants } = schema;
+const { fabrics, suppliers, colors, garments, fabricOffers, offerPriceTiers, fabricVariants, fabricTypes, sections, sectionTypes } = schema;
 
 /* ---------- Reference data ---------- */
 
-export function listCategories() {
-  return db.select().from(categories).orderBy(asc(categories.sort));
+/** Home page sections with their fabric types and filters. */
+export async function listSections() {
+  const [secs, types] = await Promise.all([db.select().from(sections).orderBy(asc(sections.sort)), db.select().from(sectionTypes)]);
+  return catalogSections(secs, types);
 }
 
-export async function getCategory(id: string) {
-  const [category] = await db.select().from(categories).where(eq(categories.id, id));
-  if (!category) throw new NotFoundError("Category");
-  const filters = await db
-    .select()
-    .from(categoryFilters)
-    .where(eq(categoryFilters.categoryId, id))
-    .orderBy(asc(categoryFilters.sort));
-  return { ...category, filters };
-}
-
-/** All categories with their specific filters, for catalog forms. */
-export async function listCategoriesWithFilters() {
-  const [cats, filters] = await Promise.all([listCategories(), db.select().from(categoryFilters).orderBy(asc(categoryFilters.sort))]);
-  return cats.map((c) => ({ ...c, filters: filters.filter((f) => f.categoryId === c.id) }));
+export async function getSection(key: string) {
+  const section = (await listSections()).find((x) => x.id === key);
+  if (!section) throw new NotFoundError("Section");
+  return section;
 }
 
 export function listColors() {
   return db.select().from(colors).orderBy(asc(colors.id));
-}
-
-export function listCompositions() {
-  return db.select().from(schema.compositions).orderBy(asc(schema.compositions.nameEn));
 }
 
 export function listGarments() {
@@ -64,7 +52,9 @@ export type FabricCard = {
   id: number;
   nameEn: string;
   nameAr: string;
-  categoryId: string;
+  fabricType: { key: string; nameEn: string; nameAr: string } | null;
+  /** Home page section, from the fabric type. */
+  section: string | null;
   image: string | null;
   unit: "m" | "kg" | "roll";
   gsm: number | null;
@@ -98,6 +88,10 @@ export function priceAt(prices: PriceTier[], qty: number) {
  * active "ready" offer, the way retail brands buy today.
  */
 
+/** The section of the fabric's type, and that section's picture. */
+const SECTION_OF = sql`select st.section_key from section_types st join sections s on s.key = st.section_key
+  where st.fabric_type_key = "fabrics"."fabric_type_key" order by s.sort limit 1`;
+
 const READY_OFFER = sql`select o.id from fabric_offers o where o.fabric_id = "fabrics"."id" and o.kind = 'ready' and o.is_active order by o.id limit 1`;
 
 /** First-tier price, used to show, filter and sort by price. */
@@ -109,8 +103,9 @@ const cardColumns = {
   id: fabrics.id,
   nameEn: fabrics.nameEn,
   nameAr: fabrics.nameAr,
-  categoryId: fabrics.categoryId,
-  image: categories.image,
+  fabricType: { key: fabricTypes.key, nameEn: fabricTypes.nameEn, nameAr: fabricTypes.nameAr },
+  section: sql<string | null>`(${SECTION_OF})`,
+  image: sql<string | null>`(select s.image from sections s where s.key = (${SECTION_OF}))`,
   unit: fabricOffers.unit,
   gsm: fabrics.gsm,
   widthCm: fabrics.widthCm,
@@ -137,7 +132,7 @@ async function loadCards(where: SQL | undefined, orderBy: SQL[] = [desc(fabrics.
     .select(cardColumns)
     .from(fabrics)
     .innerJoin(suppliers, eq(suppliers.id, fabrics.supplierId))
-    .innerJoin(categories, eq(categories.id, fabrics.categoryId))
+    .leftJoin(fabricTypes, eq(fabricTypes.key, fabrics.fabricTypeKey))
     .innerJoin(fabricOffers, sql`${fabricOffers.id} = (${READY_OFFER})`)
     .where(and(eq(fabrics.isActive, true), eq(suppliers.isActive, true), where))
     .orderBy(...orderBy, asc(fabrics.id))
@@ -182,11 +177,16 @@ async function attachDetails<T extends { id: number; offerId: number | null }>(r
 
 function conditionsFor(f: FabricFilters, terms: string[] = []): SQL[] {
   const c: SQL[] = [];
-  if (f.category) c.push(eq(fabrics.categoryId, f.category));
+  if (f.section) c.push(sql`${fabrics.fabricTypeKey} in (select st.fabric_type_key from section_types st where st.section_key = ${f.section})`);
+  if (f.fabricTypes?.length) c.push(inArray(fabrics.fabricTypeKey, f.fabricTypes));
   if (f.suppliers?.length) c.push(inArray(suppliers.slug, f.suppliers));
   if (f.supplierType) c.push(eq(suppliers.type, f.supplierType));
-  if (f.garment) c.push(sql`${f.garment} = any(${fabrics.garments})`);
-  if (f.feels?.length) c.push(sql`${fabrics.feels} && ${sqlTextArray(f.feels)}`);
+  if (f.garment) c.push(sql`exists (select 1 from fabric_end_uses e where e.fabric_id = "fabrics"."id" and e.garment_key = ${f.garment})`);
+  if (f.finishStates?.length) c.push(inArray(fabrics.finishStateKey, f.finishStates));
+  for (const p of f.performance ?? []) {
+    c.push(sql`exists (select 1 from fabric_performance fp where fp.fabric_id = "fabrics"."id" and fp.property_key = ${p})`);
+  }
+  if (f.recycled) c.push(sql`exists (select 1 from fabric_fibers ff where ff.fabric_id = "fabrics"."id" and ff.recycled)`);
   if (f.supply?.length) c.push(inArray(fabricOffers.repeatSupply, f.supply));
   if (f.colors?.length) {
     c.push(sql`exists (select 1 from fabric_variants v join colors c on c.id = v.color_id
@@ -257,9 +257,9 @@ function orderFor(f: FabricFilters): SQL[] {
 
 /** Words for the query parser that come from the database, so new suppliers and colours are recognised. */
 async function vocabulary(): Promise<Vocabulary> {
-  const [cats, sups, cols, gars] = await Promise.all([listCategories(), listSuppliers(), listColors(), listGarments()]);
+  const [secs, sups, cols, gars] = await Promise.all([listSections(), listSuppliers(), listColors(), listGarments()]);
   return [
-    ...cats.map((c) => ({ words: [c.nameEn, c.nameAr], type: "cat", value: c.id })),
+    ...secs.map((x) => ({ words: [x.nameEn, x.nameAr], type: "section", value: x.id })),
     ...sups.map((s) => ({ words: [s.nameEn, s.nameAr], type: "sup", value: s.slug })),
     ...cols.map((c) => ({ words: [c.nameEn, c.nameAr], type: "col", value: c.key })),
     ...gars.map((g) => ({ words: [g.nameEn, g.nameAr], type: "prod", value: g.key })),
@@ -292,7 +292,6 @@ export async function searchFabrics(filters: FabricFilters): Promise<SearchResul
       ["text", () => {}],
       ["weight", (f) => { delete f.gsmMin; delete f.gsmMax; }],
       ["colour", (f) => { delete f.colors; }],
-      ["feel", (f) => { delete f.feels; }],
       ["width", (f) => { delete f.widthMin; delete f.widthMax; }],
       ["price", (f) => { delete f.priceMax; }],
       ["composition", (f) => { delete f.fiberShares; }],
@@ -318,7 +317,6 @@ function hasFromText(f: FabricFilters, name: string) {
   switch (name) {
     case "weight": return f.gsmMin !== undefined || f.gsmMax !== undefined;
     case "colour": return !!f.colors?.length;
-    case "feel": return !!f.feels?.length;
     case "width": return f.widthMin !== undefined;
     case "price": return f.priceMax !== undefined;
     case "composition": return !!f.fiberShares?.length;
@@ -339,10 +337,10 @@ export function latestFabrics(limit = 8) {
 
 export async function getFabric(id: number, opts: { includeInactive?: boolean } = {}) {
   const [row] = await db
-    .select({ fabric: fabrics, supplier: suppliers, category: categories })
+    .select({ fabric: fabrics, supplier: suppliers, fabricType: fabricTypes, section: sql<string | null>`(${SECTION_OF})` })
     .from(fabrics)
     .innerJoin(suppliers, eq(suppliers.id, fabrics.supplierId))
-    .innerJoin(categories, eq(categories.id, fabrics.categoryId))
+    .leftJoin(fabricTypes, eq(fabricTypes.key, fabrics.fabricTypeKey))
     .where(and(eq(fabrics.id, id), opts.includeInactive ? undefined : eq(fabrics.isActive, true)));
   if (!row) throw new NotFoundError("Fabric");
   const [offer] = await db
@@ -352,23 +350,31 @@ export async function getFabric(id: number, opts: { includeInactive?: boolean } 
     .orderBy(asc(fabricOffers.id))
     .limit(1);
   const [details] = await attachDetails([{ id, offerId: offer?.id ?? null }]);
-  const [filters, fiberRows, samples] = await Promise.all([
-    db.select().from(categoryFilters).where(eq(categoryFilters.categoryId, row.fabric.categoryId)).orderBy(asc(categoryFilters.sort)),
+  const [fiberRows, samples, endUses, perf, section] = await Promise.all([
     db.select().from(schema.fabricFibers).where(eq(schema.fabricFibers.fabricId, id)),
-    db.select({ id: schema.sampleOptions.id }).from(schema.sampleOptions).where(eq(schema.sampleOptions.fabricId, id)),
+    db.select({ kind: schema.sampleOptions.kind, price: schema.sampleOptions.price }).from(schema.sampleOptions).where(eq(schema.sampleOptions.fabricId, id)).orderBy(asc(schema.sampleOptions.sort)),
+    db.select({ key: schema.fabricEndUses.garmentKey }).from(schema.fabricEndUses).where(eq(schema.fabricEndUses.fabricId, id)),
+    db.select({ key: schema.fabricPerformance.propertyKey }).from(schema.fabricPerformance).where(eq(schema.fabricPerformance.fabricId, id)),
+    row.section ? getSection(row.section) : Promise.resolve(null),
   ]);
   return {
     ...row.fabric,
+    fabricType: row.fabricType,
+    section,
     // Selling terms come from the ready offer.
-    unit: offer?.unit ?? row.fabric.unit,
-    moq: offer?.moq ?? row.fabric.moq,
-    rollSize: offer?.rollSize ?? row.fabric.rollSize,
-    repeatSupply: offer?.repeatSupply ?? row.fabric.repeatSupply,
+    unit: offer?.unit ?? null,
+    moq: offer?.moq ?? 0,
+    rollSize: offer?.rollSize ?? null,
+    rollSizeUnit: offer?.rollSizeUnit ?? null,
+    repeatSupply: offer?.repeatSupply ?? null,
+    leadDays: offer ? [offer.leadDaysMin, offer.leadDaysMax] : [null, null],
+    samples,
     sampleAvailable: samples.length > 0,
     offerId: offer?.id ?? null,
     fibers: fiberRows.map((x) => ({ fiber: x.fiberKey, pct: x.pct, recycled: x.recycled })).sort((a, b) => b.pct - a.pct),
+    endUses: endUses.map((e) => e.key),
+    performance: perf.map((p) => p.key),
     supplier: row.supplier,
-    category: { ...row.category, filters },
     colors: details.colors,
     prices: details.prices,
   };
@@ -376,11 +382,12 @@ export async function getFabric(id: number, opts: { includeInactive?: boolean } 
 
 export type FabricDetail = Awaited<ReturnType<typeof getFabric>>;
 
-/** Same category, close in weight, from any supplier. */
+/** Same section, close in weight, from any supplier. */
 export async function similarFabrics(fabric: FabricDetail, limit = 8) {
   const gsm = fabric.gsm ?? 0;
+  if (!fabric.section) return [];
   return loadCards(
-    and(eq(fabrics.categoryId, fabric.categoryId), sql`${fabrics.id} <> ${fabric.id}`),
+    and(inArray(fabrics.fabricTypeKey, fabric.section.types), sql`${fabrics.id} <> ${fabric.id}`),
     [sql`abs(coalesce(${fabrics.gsm}, 0) - ${gsm}) asc`],
     limit,
   );
@@ -388,12 +395,12 @@ export async function similarFabrics(fabric: FabricDetail, limit = 8) {
 
 /** Rib from the same supplier sharing a colour, so cuffs and neckbands can match the body fabric. */
 export async function matchingRib(fabric: FabricDetail) {
-  if (!["jersey", "fleece", "sport"].includes(fabric.categoryId)) return [];
+  if (!["tees", "fleece", "sport"].includes(fabric.section?.id ?? "")) return [];
   const colorIds = fabric.colors.map((c) => c.id);
   if (!colorIds.length) return [];
   return loadCards(
     and(
-      eq(fabrics.categoryId, "rib"),
+      eq(fabrics.fabricTypeKey, "rib"),
       eq(fabrics.supplierId, fabric.supplierId),
       sql`exists (select 1 from fabric_variants v where v.fabric_id = "fabrics"."id" and v.is_active
         and v.color_id = any(array[${sql.join(colorIds.map((id) => sql`${id}`), sql`, `)}]::int[]))`,
@@ -407,3 +414,38 @@ export async function fabricCards(ids: number[]) {
   const cards = await loadCards(inArray(fabrics.id, ids));
   return ids.map((id) => cards.find((c) => c.id === id)).filter((c): c is FabricCard => !!c);
 }
+
+/** Everything the fabric form picks from: the platform lists and each section's type details. */
+export async function formLists() {
+  const S = schema;
+  const ref = <T extends { key: string; nameEn: string; nameAr: string }>(r: T) => ({ key: r.key, nameEn: r.nameEn, nameAr: r.nameAr });
+  const [cons, types, strs, fibs, fins, pats, meths, perf, ctry, cols, gars, secs] = await Promise.all([
+    db.select().from(S.constructions).orderBy(asc(S.constructions.sort)),
+    db.select().from(S.fabricTypes).orderBy(asc(S.fabricTypes.sort)),
+    db.select().from(S.structures).orderBy(asc(S.structures.sort)),
+    db.select().from(S.fibers).orderBy(asc(S.fibers.sort)),
+    db.select().from(S.finishStates).orderBy(asc(S.finishStates.sort)),
+    db.select().from(S.patternTypes).orderBy(asc(S.patternTypes.sort)),
+    db.select().from(S.patternMethods).orderBy(asc(S.patternMethods.sort)),
+    db.select().from(S.performanceProperties).orderBy(asc(S.performanceProperties.sort)),
+    db.select().from(S.countries).orderBy(asc(S.countries.sort)),
+    listColors(),
+    listGarments(),
+    listSections(),
+  ]);
+  return {
+    constructions: cons.map(ref),
+    fabricTypes: types.map((t) => ({ ...ref(t), construction: t.constructionKey, structure: t.structureKey })),
+    structures: strs.map((x) => ({ ...ref(x), construction: x.constructionKey })),
+    fibers: fibs.map(ref),
+    finishStates: fins.map(ref),
+    patternTypes: pats.map(ref),
+    patternMethods: meths.map(ref),
+    performance: perf.map(ref),
+    countries: ctry.map((c) => ({ key: c.code, nameEn: c.nameEn, nameAr: c.nameAr })),
+    colors: cols.map((c) => ({ key: c.key, nameEn: c.nameEn, nameAr: c.nameAr, swatch: c.swatch })),
+    garments: gars.map(ref),
+    sections: secs.map((x) => ({ types: x.types, filters: x.filters })),
+  };
+}
+export type FormLists = Awaited<ReturnType<typeof formLists>>;

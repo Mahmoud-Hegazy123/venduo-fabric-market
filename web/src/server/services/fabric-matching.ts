@@ -11,7 +11,8 @@ import { ValidationError } from "../errors";
  */
 
 export const matchInput = z.object({
-  category: z.string().optional(),
+  /** Fabric type key or keys (see /reference), e.g. "melton" or ["melton", "french_terry"]. A hard filter. */
+  fabricType: z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]).optional(),
   garment: z.string().optional(),
   /** e.g. "98% cotton, 2% elastane" or "قطن 100%". */
   composition: z.string().optional(),
@@ -68,15 +69,14 @@ const named = (list: Ref[], key: string | null) => {
 };
 
 export function fabricOut(idx: CatalogIndex, f: CatalogFabric, origin: string, quantity?: number) {
-  const cat = idx.category(f.cat);
   const sup = idx.supplier(f.sup);
-  const stretchType = f.attrs.stretch ?? f.attrs.sstretch ?? null;
+  const stretchType = f.attrs.stretch ?? null;
   const c = idx.c;
+  const section = f.section ? idx.section(f.section) : null;
   return {
     id: f.id,
     code: f.ref,
     name: { en: f.nameEn, ar: f.nameAr },
-    category: { key: cat.id, name: { en: cat.nameEn, ar: cat.nameAr } },
     fabricType: named(c.fabricTypes, f.fabricType),
     construction: named(c.constructions, f.construction),
     structure: named(c.structures, f.structure),
@@ -91,7 +91,7 @@ export function fabricOut(idx: CatalogIndex, f: CatalogFabric, origin: string, q
       recycledPct: f.composition.recycledPct,
     },
     weightGsm: f.gsm,
-    weightOz: f.cat === "denim" ? +(f.gsm / 33.906).toFixed(1) : null,
+    weightOz: f.fabricType === "denim" ? +(f.gsm / 33.906).toFixed(1) : null,
     widthCm: f.w,
     widthForm: f.widthForm,
     stretch: isStretch(f),
@@ -122,7 +122,7 @@ export function fabricOut(idx: CatalogIndex, f: CatalogFabric, origin: string, q
     minimumOrder: { quantity: f.moq, unit: f.unit },
     leadTimeDays: { min: f.leadDays[0], max: f.leadDays[1] },
     sampleAvailable: f.sample,
-    photo: { url: `${origin}/fabrics/${f.cat}.webp`, illustrative: true },
+    photo: { url: section?.image ? `${origin}${section.image}` : null, illustrative: true },
     supplier: { name: { en: sup.nameEn, ar: sup.nameAr }, type: sup.type, area: { en: sup.areaEn, ar: sup.areaAr } },
     url: `${origin}/brand/fabrics/${f.id}`,
   };
@@ -138,11 +138,11 @@ export function matchFabrics(catalog: Catalog, input: MatchInput, origin: string
   const q = input.quantity;
 
   let pool = catalog.fabrics;
-  if (input.category) {
-    if (!catalog.categories.some((c) => c.id === input.category)) {
-      throw new ValidationError(`Unknown category "${input.category}". See GET /api/v1/reference for the list.`);
-    }
-    pool = pool.filter((f) => f.cat === input.category);
+  if (input.fabricType) {
+    const types = Array.isArray(input.fabricType) ? input.fabricType : [input.fabricType];
+    const unknown = types.filter((t) => !catalog.fabricTypes.some((x) => x.key === t));
+    if (unknown.length) throw new ValidationError(`Unknown fabric type "${unknown.join(", ")}". See GET /api/v1/reference for the list.`);
+    pool = pool.filter((f) => f.fabricType !== null && types.includes(f.fabricType));
   }
   if (input.regularSupplyOnly) pool = pool.filter((f) => f.av === "regular");
 
@@ -195,7 +195,7 @@ export function matchFabrics(catalog: Catalog, input: MatchInput, origin: string
     criteria.push({ field: "minimumOrder", weight: 1, wanted: q, score: (f) => (f.moq <= q ? 1 : 0), actual: (f) => f.moq });
   }
   if (input.text?.trim()) {
-    const conds = parseQuery(idx, input.text).C.filter((c) => c.type === "text" || c.type === "cat" || c.type === "col" || c.type === "prod");
+    const conds = parseQuery(idx, input.text).C.filter((c) => c.type === "text" || c.type === "type" || c.type === "section" || c.type === "col" || c.type === "prod");
     if (conds.length) {
       criteria.push({ field: "text", weight: 1, wanted: input.text, score: (f) => conds.filter((c) => testC(idx, f, c, true, q ?? 0)).length / conds.length, actual: () => null });
     }
@@ -245,6 +245,7 @@ export function compareFabrics(catalog: Catalog, ids: number[], origin: string, 
     { field: "price", label: { en: quantity ? `Price at ${quantity}` : "Price from", ar: quantity ? `السعر لـ ${quantity}` : "السعر من" }, values: list.map(price), best: sameUnit ? lowest(list.map(price)) : null, bestMeans: "lowest" },
     { field: "availability", label: { en: "Can I buy it again?", ar: "أقدر أشتريه تاني؟" }, values: list.map((f) => f.av), best: lowest(list.map((f) => ({ regular: 0, limited: 1, leftover: 2 })[f.av])), bestMeans: "most reliable" },
     { field: "minimumOrder", label: { en: "Minimum order", ar: "أقل كمية للشراء" }, values: list.map((f) => f.moq), best: sameUnit ? lowest(list.map((f) => f.moq)) : null, bestMeans: "lowest" },
+    { field: "fabricType", label: { en: "Fabric type", ar: "نوع القماش" }, values: list.map((f) => f.fabricType), best: null },
     { field: "composition", label: { en: "Composition", ar: "الخامة" }, values: list.map((f) => f.compEn), best: null },
     { field: "weightGsm", label: { en: "Weight (GSM)", ar: "الوزن (جم/م²)" }, values: list.map((f) => f.gsm), best: null },
     { field: "widthCm", label: { en: "Width (cm)", ar: "العرض (سم)" }, values: list.map((f) => f.w), best: null },

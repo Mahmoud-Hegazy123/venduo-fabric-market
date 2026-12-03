@@ -11,12 +11,13 @@ export const FIBERS = ["cotton", "polyester", "elastane", "viscose", "linen", "w
 
 export type FabricFilters = {
   q?: string;
-  category?: string;
+  /** Home page section, e.g. "fleece". */
+  section?: string;
+  fabricTypes?: string[];
   suppliers?: string[];
   supplierType?: "mill" | "trader";
   garment?: string;
   colors?: string[];
-  feels?: string[];
   supply?: (typeof SUPPLY)[number][];
   fibers?: (typeof FIBERS)[number][];
   /** From search text only: "قطن 50%" → {fiber: "cotton", min: 50}; "قطن" → {fiber: "cotton", main: true}. */
@@ -32,7 +33,11 @@ export type FabricFilters = {
   sampleOnly?: boolean;
   stretch?: boolean;
   sanforized?: boolean;
-  /** Category-specific filters: key → picked values, or `true` for yes/no filters. */
+  /** From search text: finish states, performance properties, recycled fibre. */
+  finishStates?: string[];
+  performance?: string[];
+  recycled?: boolean;
+  /** Type-specific details (`attributes`): key → picked values, or `true` for yes/no ones. */
   attrs?: Record<string, string[] | true>;
   /** Quantity the brand needs, used to show the price at that quantity. */
   quantity?: number;
@@ -52,7 +57,7 @@ const NUM = {
   quantity: "qty",
 } as const;
 const BOOL = { sampleOnly: "sample", stretch: "stretch", sanforized: "sanf" } as const;
-const LIST = { suppliers: "supplier", colors: "color", feels: "feel", supply: "supply", fibers: "fiber" } as const;
+const LIST = { fabricTypes: "type", suppliers: "supplier", colors: "color", supply: "supply", fibers: "fiber" } as const;
 const ATTR_PREFIX = "a.";
 
 type ParamSource = URLSearchParams | Record<string, string | string[] | undefined>;
@@ -75,7 +80,7 @@ export function parseFilters(src: ParamSource): FabricFilters {
   const str = (k: string) => sp.get(k)?.trim() || undefined;
 
   f.q = str("q");
-  f.category = str("category");
+  f.section = str("section");
   f.garment = str("garment");
   const stype = str("stype");
   if (stype === "mill" || stype === "trader") f.supplierType = stype;
@@ -111,7 +116,7 @@ export function parseFilters(src: ParamSource): FabricFilters {
 export function filtersToParams(f: FabricFilters) {
   const sp = new URLSearchParams();
   if (f.q) sp.set("q", f.q);
-  if (f.category) sp.set("category", f.category);
+  if (f.section) sp.set("section", f.section);
   if (f.garment) sp.set("garment", f.garment);
   if (f.supplierType) sp.set("stype", f.supplierType);
   if (f.sort && f.sort !== "relevance") sp.set("sort", f.sort);
@@ -130,9 +135,9 @@ export function filtersToParams(f: FabricFilters) {
   return sp;
 }
 
-/** Number of filters picked, not counting the scope (search text, category) or sort. */
+/** Number of filters picked, not counting the scope (search text, section) or sort. */
 export function countActiveFilters(f: FabricFilters) {
-  const { q: _q, category: _c, sort: _s, quantity: _qty, attrs, ...rest } = f;
+  const { q: _q, section: _c, sort: _s, quantity: _qty, attrs, ...rest } = f;
   const scalar = Object.values(rest).filter((v) => v !== undefined && !(Array.isArray(v) && !v.length)).length;
   return scalar + Object.keys(attrs ?? {}).length;
 }

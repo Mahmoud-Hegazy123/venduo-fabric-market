@@ -5,7 +5,7 @@ import { SupplierForm } from "@/components/venduo/SupplierForm";
 import { formatDate, formatNumber, loc } from "@/lib/i18n";
 import { NotFoundError } from "@/server/errors";
 import { getT } from "@/server/i18n";
-import { getSupplier, listCategories } from "@/server/services/catalog";
+import { getSupplier } from "@/server/services/catalog";
 import { listSupplierFabrics } from "@/server/services/supplier-catalog";
 
 export default async function SupplierPage({ params }: PageProps<"/venduo/suppliers/[id]">) {
@@ -15,7 +15,7 @@ export default async function SupplierPage({ params }: PageProps<"/venduo/suppli
     if (e instanceof NotFoundError || !Number.isInteger(id)) notFound();
     throw e;
   });
-  const [fabrics, categories] = await Promise.all([listSupplierFabrics(id), listCategories()]);
+  const fabrics = await listSupplierFabrics(id);
   const { id: _id, createdAt: _c, updatedAt: _u, ...profile } = supplier;
 
   return (
@@ -48,8 +48,7 @@ export default async function SupplierPage({ params }: PageProps<"/venduo/suppli
             </thead>
             <tbody>
               {fabrics.map((f) => {
-                const unit = t(f.unit === "kg" ? "unit.kg" : "unit.m");
-                const cat = categories.find((c) => c.id === f.categoryId);
+                const unit = f.unit === "roll" ? t("fform.unitRoll") : t(f.unit === "kg" ? "unit.kg" : "unit.m");
                 return (
                   <tr key={f.id} className={f.isActive ? "" : "dim"}>
                     <td className="ltr">{f.supplierRef}</td>
@@ -57,11 +56,11 @@ export default async function SupplierPage({ params }: PageProps<"/venduo/suppli
                       <Link href={`/venduo/fabrics/${f.id}`}>{loc(lang, f, "name")}</Link>
                       {!f.isActive && <span className="pill" style={{ marginInlineStart: 8 }}>{t("fform.hidden")}</span>}
                     </td>
-                    <td>{cat ? loc(lang, cat, "name") : f.categoryId}</td>
+                    <td>{f.fabricType ? loc(lang, f.fabricType, "name") : "—"}</td>
                     <td className="num">{f.gsm ?? "—"}</td>
                     <td className="num">{f.fromPrice == null ? t("card.askPrice") : `${formatNumber(lang, f.fromPrice)} / ${unit}`}</td>
                     <td className="num">{f.moq ? `${formatNumber(lang, f.moq)} ${unit}` : "—"}</td>
-                    <td><span className={`pill ${f.repeatSupply}`}>{t(`supply.${f.repeatSupply}`)}</span></td>
+                    <td>{f.repeatSupply && <span className={`pill ${f.repeatSupply}`}>{t(`supply.${f.repeatSupply}`)}</span>}</td>
                     <td className="meta">{formatDate(lang, f.catalogUpdatedAt)}</td>
                     <td><div className="row" style={{ flexWrap: "nowrap" }}><Link className="btn small" href={`/venduo/fabrics/${f.id}`}>{t("common.edit")}</Link><FabricActiveToggle fabricId={f.id} isActive={f.isActive} /></div></td>
                   </tr>

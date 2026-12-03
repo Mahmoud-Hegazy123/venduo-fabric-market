@@ -1,10 +1,12 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
 import type { FabricInput, SupplierInput } from "@/lib/catalog-input";
 import type { CurrentUser } from "../current-user";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { fromPriceSql, getSupplier } from "./catalog";
-import { syncFabricV2 } from "./catalog-v2-sync";
+import { readFabricInput, writeFabric } from "./fabric-write";
+
+export { writeFabric };
 
 /*
  * Managing a supplier's profile and catalog. For now the Venduo team does this for every
@@ -12,7 +14,7 @@ import { syncFabricV2 } from "./catalog-v2-sync";
  * will use the same functions; `assertCanManage` is where that access check will grow.
  */
 
-const { suppliers, fabrics, fabricPrices, fabricColors, colors, garments, categoryFilters, categories, compositions } = schema;
+const { suppliers, fabrics, fabricOffers, colors, garments, fabricTypes, fibers, structures, finishStates, patternTypes, patternMethods, performanceProperties, countries } = schema;
 
 export function assertCanManage(user: CurrentUser, _supplier: typeof suppliers.$inferSelect) {
   if (user.role !== "venduo") throw new ForbiddenError("Not allowed to manage this supplier");
@@ -39,121 +41,57 @@ export async function updateSupplier(user: CurrentUser, id: number, input: Parti
 
 /** All fabrics of a supplier, including hidden ones, for the catalog management screen. */
 export async function listSupplierFabrics(supplierId: number) {
-  const rows = await db
+  return db
     .select({
       id: fabrics.id,
       supplierRef: fabrics.supplierRef,
       nameEn: fabrics.nameEn,
       nameAr: fabrics.nameAr,
-      categoryId: fabrics.categoryId,
-      unit: fabrics.unit,
+      fabricType: { key: fabricTypes.key, nameEn: fabricTypes.nameEn, nameAr: fabricTypes.nameAr },
+      unit: fabricOffers.unit,
       gsm: fabrics.gsm,
-      moq: fabrics.moq,
-      repeatSupply: fabrics.repeatSupply,
+      moq: fabricOffers.moq,
+      repeatSupply: fabricOffers.repeatSupply,
       isActive: fabrics.isActive,
       catalogUpdatedAt: fabrics.catalogUpdatedAt,
       fromPrice: fromPriceSql,
     })
     .from(fabrics)
+    .leftJoin(fabricTypes, eq(fabricTypes.key, fabrics.fabricTypeKey))
+    .leftJoin(fabricOffers, sql`${fabricOffers.id} = (select o.id from fabric_offers o where o.fabric_id = "fabrics"."id" and o.kind = 'ready' order by o.id limit 1)`)
     .where(eq(fabrics.supplierId, supplierId))
-    .orderBy(asc(fabrics.categoryId), asc(fabrics.nameEn));
-  return rows;
+    .orderBy(asc(fabricTypes.sort), asc(fabrics.nameEn));
 }
 
 /** A fabric in the shape the edit form uses. */
 export async function getFabricForEdit(id: number) {
-  const [fabric] = await db.select().from(fabrics).where(eq(fabrics.id, id));
-  if (!fabric) throw new NotFoundError("Fabric");
-  const [prices, colorRows] = await Promise.all([
-    db.select({ minQty: fabricPrices.minQty, price: fabricPrices.price }).from(fabricPrices).where(eq(fabricPrices.fabricId, id)).orderBy(asc(fabricPrices.minQty)),
-    db.select({ key: colors.key }).from(fabricColors).innerJoin(colors, eq(colors.id, fabricColors.colorId)).where(eq(fabricColors.fabricId, id)),
-  ]);
-  const input: FabricInput = {
-    categoryId: fabric.categoryId,
-    supplierRef: fabric.supplierRef,
-    nameEn: fabric.nameEn,
-    nameAr: fabric.nameAr,
-    unit: fabric.unit,
-    gsm: fabric.gsm,
-    widthCm: fabric.widthCm,
-    compositionEn: fabric.compositionEn,
-    compositionAr: fabric.compositionAr,
-    compositionKey: fabric.compositionKey,
-    shrinkagePct: fabric.shrinkagePct,
-    sanforized: fabric.sanforized,
-    moq: fabric.moq,
-    rollSize: fabric.rollSize,
-    sampleAvailable: fabric.sampleAvailable,
-    repeatSupply: fabric.repeatSupply,
-    garments: fabric.garments,
-    feels: fabric.feels,
-    attributes: fabric.attributes as FabricInput["attributes"],
-    colorKeys: colorRows.map((c) => c.key),
-    swatch: fabric.swatch,
-    prices,
-    isActive: fabric.isActive,
-  };
-  return { id: fabric.id, supplierId: fabric.supplierId, input };
+  const found = await readFabricInput(db, id);
+  if (!found) throw new NotFoundError("Fabric");
+  return { id, ...found };
 }
 
-/** Checks references and category-specific values. Returns a list of problems (empty when valid). */
+/** Checks every value against the platform lists. Returns a list of problems (empty when valid). */
 export async function checkFabricInput(input: FabricInput, tx: Tx | typeof db = db): Promise<string[]> {
   const problems: string[] = [];
-  const [category] = await tx.select({ id: categories.id }).from(categories).where(eq(categories.id, input.categoryId));
-  if (!category) return [`Unknown category "${input.categoryId}"`];
-
-  if (input.colorKeys.length) {
-    const found = await tx.select({ key: colors.key }).from(colors).where(inArray(colors.key, input.colorKeys));
-    const missing = input.colorKeys.filter((k) => !found.some((f) => f.key === k));
-    if (missing.length) problems.push(`Unknown colour: ${missing.join(", ")}`);
-  }
-  if (input.garments.length) {
-    const found = await tx.select({ key: garments.key }).from(garments).where(inArray(garments.key, input.garments));
-    const missing = input.garments.filter((k) => !found.some((f) => f.key === k));
-    if (missing.length) problems.push(`Unknown garment: ${missing.join(", ")}`);
-  }
-
-  if (input.compositionKey) {
-    const [comp] = await tx.select({ key: compositions.key }).from(compositions).where(eq(compositions.key, input.compositionKey));
-    if (!comp) problems.push(`Unknown composition "${input.compositionKey}"`);
-  }
-
-  const filters = await tx.select().from(categoryFilters).where(eq(categoryFilters.categoryId, input.categoryId));
-  for (const [key, value] of Object.entries(input.attributes)) {
-    const filter = filters.find((f) => f.key === key);
-    if (!filter) {
-      problems.push(`"${key}" is not a filter of this category`);
-      continue;
-    }
-    const allowed = filter.options.map((o) => o.value);
-    if ((filter.type === "bool" || filter.type === "yesno") && typeof value !== "boolean") problems.push(`"${key}" must be yes or no`);
-    if (filter.type === "one" && (typeof value !== "string" || !allowed.includes(value))) problems.push(`"${key}" must be one of: ${allowed.join(", ")}`);
-    if (filter.type === "many" && (!Array.isArray(value) || value.some((v) => !allowed.includes(v)))) problems.push(`"${key}" values must be from: ${allowed.join(", ")}`);
-  }
+  const check = async (label: string, values: (string | null | undefined)[], lookup: (wanted: string[]) => Promise<{ v: string }[]>) => {
+    const wanted = [...new Set(values.filter((v): v is string => !!v))];
+    if (!wanted.length) return;
+    const found = (await lookup(wanted)).map((r) => r.v);
+    const missing = wanted.filter((v) => !found.includes(v));
+    if (missing.length) problems.push(`Unknown ${label}: ${missing.join(", ")}`);
+  };
+  await check("fabric type", [input.fabricTypeKey], (w) => tx.select({ v: fabricTypes.key }).from(fabricTypes).where(inArray(fabricTypes.key, w)));
+  await check("structure", [input.structureKey], (w) => tx.select({ v: structures.key }).from(structures).where(inArray(structures.key, w)));
+  await check("fibre", input.fibers.map((f) => f.fiber), (w) => tx.select({ v: fibers.key }).from(fibers).where(inArray(fibers.key, w)));
+  await check("finish", [input.finishStateKey], (w) => tx.select({ v: finishStates.key }).from(finishStates).where(inArray(finishStates.key, w)));
+  await check("pattern", [input.patternTypeKey], (w) => tx.select({ v: patternTypes.key }).from(patternTypes).where(inArray(patternTypes.key, w)));
+  await check("pattern method", [input.patternMethodKey], (w) => tx.select({ v: patternMethods.key }).from(patternMethods).where(inArray(patternMethods.key, w)));
+  await check("country", [input.originCountry], (w) => tx.select({ v: countries.code }).from(countries).where(inArray(countries.code, w)));
+  await check("colour", input.colorKeys, (w) => tx.select({ v: colors.key }).from(colors).where(inArray(colors.key, w)));
+  await check("garment", input.endUses, (w) => tx.select({ v: garments.key }).from(garments).where(inArray(garments.key, w)));
+  await check("performance property", input.performance, (w) => tx.select({ v: performanceProperties.key }).from(performanceProperties).where(inArray(performanceProperties.key, w)));
+  if (new Set(input.fibers.map((f) => `${f.fiber}:${f.recycled}`)).size !== input.fibers.length) problems.push("Each fibre can appear once (or once recycled)");
   return problems;
-}
-
-/** Writes a fabric with its prices and colours. Creates it when `fabricId` is null. */
-export async function writeFabric(tx: Tx, supplierId: number, fabricId: number | null, input: FabricInput) {
-  const { colorKeys, prices, ...fields } = input;
-  const values = { ...fields, supplierId, catalogUpdatedAt: new Date() };
-  let id = fabricId;
-  if (id === null) {
-    const [row] = await tx.insert(fabrics).values(values).returning({ id: fabrics.id });
-    id = row.id;
-  } else {
-    await tx.update(fabrics).set(values).where(eq(fabrics.id, id));
-    await tx.delete(fabricPrices).where(eq(fabricPrices.fabricId, id));
-    await tx.delete(fabricColors).where(eq(fabricColors.fabricId, id));
-  }
-  await tx.insert(fabricPrices).values(prices.map((p) => ({ fabricId: id!, ...p })));
-  if (colorKeys.length) {
-    const colorRows = await tx.select({ id: colors.id }).from(colors).where(inArray(colors.key, colorKeys));
-    await tx.insert(fabricColors).values(colorRows.map((c) => ({ fabricId: id!, colorId: c.id })));
-  }
-  // Keep the catalog v2 tables in step until the form writes them directly.
-  await syncFabricV2(tx, id);
-  return id;
 }
 
 async function assertRefFree(supplierId: number, supplierRef: string, exceptId: number | null) {
@@ -188,6 +126,5 @@ export async function setFabricActive(user: CurrentUser, id: number, isActive: b
   const current = await getFabricForEdit(id);
   assertCanManage(user, await getSupplier(current.supplierId));
   await db.update(fabrics).set({ isActive }).where(eq(fabrics.id, id));
-  await syncFabricV2(db, id);
   return { id, isActive };
 }

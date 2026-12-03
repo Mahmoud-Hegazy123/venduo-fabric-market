@@ -7,6 +7,9 @@ the closest fabrics in Venduo's supplier catalogs, each with what matched and wh
 - Docs page: https://venduo-fabric-market.vercel.app/developers
 - OpenAPI file (Postman / Swagger): https://venduo-fabric-market.vercel.app/api/v1/openapi.json
 
+> **Change (December 2026):** `category` is gone. Filter with `fabricType` (a key or a list of keys from
+> `/reference`), and read `fabricType`, `construction` and `structure` on each fabric instead.
+
 ## Authentication
 
 Send your key with every request:
@@ -26,12 +29,12 @@ Keys are issued by the Venduo team. Keep them on your server, never in a browser
 
 `POST /fabrics/match`
 
-All fields are optional; send what the tech pack gives you. `category` limits results to that category.
+All fields are optional; send what the tech pack gives you. `fabricType` limits results to those fabric types.
 Every other field is scored, and results come best first with a `score` from 0 to 1.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `category` | string | Category key from `/reference`, e.g. `fleece`, `denim` |
+| `fabricType` | string or array | Fabric type key or keys from `/reference`, e.g. `"denim"` or `["melton", "french_terry"]` |
 | `garment` | string | Garment key, e.g. `hoodies`, `t-shirts` |
 | `composition` | string | e.g. `"98% cotton, 2% elastane"`. Arabic works too: `"قطن 95% ليكرا 5%"` |
 | `gsm` | number | Target weight |
@@ -52,7 +55,7 @@ curl -X POST https://venduo-fabric-market.vercel.app/api/v1/fabrics/match \
   -H "Authorization: Bearer vfk_test_..." \
   -H "Content-Type: application/json" \
   -d '{
-    "category": "fleece",
+    "fabricType": ["melton", "french_terry"],
     "garment": "hoodies",
     "composition": "80% cotton, 20% polyester",
     "gsm": 320,
@@ -139,12 +142,13 @@ Returns `{ "mode": "...", "fabric": { Fabric object } }`. `quantity` is optional
 
 `GET /reference`
 
-Returns the category, garment and colour keys you can send:
+Returns the fabric type, structure, garment and colour keys you can send:
 
 ```json
 {
   "mode": "test",
-  "categories": [{ "key": "fleece", "name": { "en": "Fleece & French terry", "ar": "ميلتون" } }],
+  "fabricTypes": [{ "key": "melton", "name": { "en": "Melton (brushed fleece)", "ar": "ميلتون موبر" }, "construction": "knit", "structure": "fleece_knit" }],
+  "structures": [{ "key": "twill", "name": { "en": "Twill", "ar": "تويل" }, "construction": "woven" }],
   "garments": [{ "key": "hoodies", "name": { "en": "Hoodies", "ar": "هوديز" } }],
   "colors": [{ "key": "black", "name": { "en": "Black", "ar": "أسود" }, "swatch": "#1d1f24" }]
 }
@@ -157,7 +161,6 @@ Returns the category, garment and colour keys you can send:
   "id": 9,
   "code": "SK-009",
   "name": { "en": "Brushed Fleece 320", "ar": "ميلتون موبر 320" },
-  "category": { "key": "fleece", "name": { "en": "Fleece & French terry", "ar": "ميلتون" } },
   "composition": {
     "text": { "en": "80% cotton, 20% polyester", "ar": "80% قطن, 20% بوليستر" },
     "fibers": { "cotton": 80, "polyester": 20 }
@@ -218,7 +221,7 @@ Returns the category, garment and colour keys you can send:
 | `availability` | Whether the supplier restocks it: `regular` (regularly restocked), `limited` (restock not confirmed) or `leftover` (one-off batch). This is **not** a live stock count; suppliers don't share remaining quantities, so Venduo confirms the quantity per order |
 | `minimumOrder` | Smallest quantity sold, same unit as the price; `0` means no minimum |
 | `sampleAvailable` | A sample can be requested |
-| `photo` | Image URL. `illustrative: true` means it's a category illustration, not a photo of this fabric |
+| `photo` | Image URL. `illustrative: true` means it's a section illustration, not a photo of this fabric |
 | `supplier` | Supplier name, type (`mill` or `trader`) and area |
 | `url` | The fabric's page on Venduo |
 
@@ -232,7 +235,7 @@ Errors return JSON with a status code:
 
 | Status | Code | When |
 |---|---|---|
-| 400 | `validation_error` | Invalid body, unknown category, unknown fabric id |
+| 400 | `validation_error` | Invalid body, unknown fabric type, unknown fabric id |
 | 401 | `unauthorized` | Missing, invalid or revoked key |
 | 404 | `not_found` | Fabric not found |
 | 500 | `internal_error` | Something went wrong on our side |

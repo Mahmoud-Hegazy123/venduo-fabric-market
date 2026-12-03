@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import type { WeightBand } from "./reference-data";
 import {
   boolean,
   date,
@@ -41,8 +41,6 @@ export const managedBy = pgEnum("managed_by", ["venduo", "supplier"]);
 export const fabricUnit = pgEnum("fabric_unit", ["m", "kg"]);
 /** Repeat supply, not a stock count: suppliers don't share remaining quantities. */
 export const repeatSupply = pgEnum("repeat_supply", ["regular", "limited", "leftover"]);
-/** one/many: pick values; bool: a yes checkbox; yesno: any / no / yes. */
-export const filterType = pgEnum("filter_type", ["one", "many", "bool", "yesno"]);
 export const requestType = pgEnum("request_type", ["sample", "quote", "buy", "reorder"]);
 /** Internal status the Venduo team works with. The brand sees a simpler status derived from it. */
 export const requestStatus = pgEnum("request_status", [
@@ -71,42 +69,6 @@ export const actorRole = pgEnum("actor_role", ["brand", "venduo", "supplier"]);
 
 /* ---------- Reference data ---------- */
 
-export const categories = pgTable("categories", {
-  id: text("id").primaryKey(), // slug, e.g. "denim"
-  nameEn: text("name_en").notNull(),
-  nameAr: text("name_ar").notNull(),
-  /** Market names shown under the title, e.g. "قطن، بوبلين، تويل". */
-  aliasesAr: text("aliases_ar").notNull().default(""),
-  image: text("image"),
-  /** CSS class of the illustrative swatch, used until real photos exist. */
-  swatch: text("swatch"),
-  /** Weight bands shown as quick filters: [{key, labelEn, labelAr, min, max, unit}] */
-  weightBands: jsonb("weight_bands").$type<WeightBand[]>().notNull().default([]),
-  sort: smallint("sort").notNull().default(0),
-});
-
-/** Filters specific to one category, e.g. weave for cotton. Fabric values live in `fabrics.attributes`. */
-export const categoryFilters = pgTable(
-  "category_filters",
-  {
-    id: serial("id").primaryKey(),
-    categoryId: text("category_id")
-      .notNull()
-      .references(() => categories.id, { onDelete: "cascade" }),
-    key: text("key").notNull(),
-    type: filterType("type").notNull(),
-    labelEn: text("label_en").notNull(),
-    labelAr: text("label_ar").notNull(),
-    /** For "one"/"many": the values. For "bool": a single option labelling the yes checkbox. */
-    options: jsonb("options").$type<FilterOption[]>().notNull().default([]),
-    /** Short note next to the filter title. */
-    noteEn: text("note_en"),
-    noteAr: text("note_ar"),
-    sort: smallint("sort").notNull().default(0),
-  },
-  (t) => [uniqueIndex("category_filters_cat_key").on(t.categoryId, t.key)],
-);
-
 export const colors = pgTable("colors", {
   id: serial("id").primaryKey(),
   key: text("key").notNull().unique(),
@@ -115,21 +77,6 @@ export const colors = pgTable("colors", {
   /** Any CSS background value: a hex colour or a gradient for prints. */
   swatch: text("swatch").notNull(),
   familyKey: text("family_key"),
-});
-
-/** Composition groups used for filtering, e.g. "CVC 80/20". */
-export const compositions = pgTable("compositions", {
-  key: text("key").primaryKey(),
-  nameEn: text("name_en").notNull(),
-  nameAr: text("name_ar").notNull(),
-});
-
-/** Look-and-feel tags, e.g. "Soft". */
-export const feels = pgTable("feels", {
-  key: text("key").primaryKey(),
-  nameEn: text("name_en").notNull(),
-  nameAr: text("name_ar").notNull(),
-  sort: smallint("sort").notNull().default(0),
 });
 
 /** Garments a fabric suits, e.g. hoodies. */
@@ -179,6 +126,32 @@ export const fabricTypes = pgTable("fabric_types", {
   /** Usual structure of this type (denim → twill). Null when it varies by supplier. */
   structureKey: text("structure_key").references(() => structures.key),
 });
+
+/** Home page sections. Which fabrics a section shows is a rule: the fabric types in section_types. */
+export const sections = pgTable("sections", {
+  key: text("key").primaryKey(), // e.g. "fleece"
+  ...named,
+  /** Market names shown under the title, e.g. "ميلتون، موبر، حلقات". */
+  aliasesAr: text("aliases_ar").notNull().default(""),
+  image: text("image"),
+  /** CSS class of the illustrative swatch, used until real photos exist. */
+  swatch: text("swatch"),
+  /** Weight bands shown as quick filters. */
+  weightBands: jsonb("weight_bands").$type<WeightBand[]>().notNull().default([]),
+});
+
+export const sectionTypes = pgTable(
+  "section_types",
+  {
+    sectionKey: text("section_key")
+      .notNull()
+      .references(() => sections.key, { onDelete: "cascade" }),
+    fabricTypeKey: text("fabric_type_key")
+      .notNull()
+      .references(() => fabricTypes.key),
+  },
+  (t) => [primaryKey({ columns: [t.sectionKey, t.fabricTypeKey] })],
+);
 
 export const finishStates = pgTable("finish_states", { key: text("key").primaryKey(), ...named });
 export const patternTypes = pgTable("pattern_types", { key: text("key").primaryKey(), ...named });
@@ -230,30 +203,18 @@ export const fabrics = pgTable(
     supplierId: integer("supplier_id")
       .notNull()
       .references(() => suppliers.id),
-    categoryId: text("category_id")
-      .notNull()
-      .references(() => categories.id),
     /** The supplier's own article code; used to match rows on catalog import. */
     supplierRef: text("supplier_ref").notNull(),
     nameEn: text("name_en").notNull(),
     nameAr: text("name_ar").notNull(),
-    unit: fabricUnit("unit").notNull().default("m"),
     gsm: smallint("gsm"),
     widthCm: smallint("width_cm"),
+    /** The composition as the supplier wrote it, for display; the shares are in fabric_fibers. */
     compositionEn: text("composition_en").notNull().default(""),
     compositionAr: text("composition_ar").notNull().default(""),
-    compositionKey: text("composition_key").references(() => compositions.key),
     shrinkagePct: num("shrinkage_pct", 4, 1),
     sanforized: boolean("sanforized").notNull().default(false),
-    /** Minimum order in `unit`; 0 means no minimum. */
-    moq: num("moq").notNull().default(0),
-    /** Approximate roll size in `unit`. */
-    rollSize: num("roll_size"),
-    sampleAvailable: boolean("sample_available").notNull().default(true),
-    repeatSupply: repeatSupply("repeat_supply").notNull().default("regular"),
-    garments: text("garments").array().notNull().default(sql`'{}'::text[]`),
-    feels: text("feels").array().notNull().default(sql`'{}'::text[]`),
-    /** Category-specific values keyed by `category_filters.key`. */
+    /** Rare type-specific details (yarn, wash, sheen…), keyed like the section filters in reference-data. */
     attributes: jsonb("attributes").$type<Record<string, unknown>>().notNull().default({}),
     /** CSS class of the illustrative swatch, used until real photos exist. */
     swatch: text("swatch"),
@@ -284,35 +245,8 @@ export const fabrics = pgTable(
   },
   (t) => [
     uniqueIndex("fabrics_supplier_ref").on(t.supplierId, t.supplierRef),
-    index("fabrics_category").on(t.categoryId),
+    index("fabrics_type").on(t.fabricTypeKey),
   ],
-);
-
-/** Price tiers: the price applies from `min_qty` up to the next tier. A null price means "ask for price". */
-export const fabricPrices = pgTable(
-  "fabric_prices",
-  {
-    id: serial("id").primaryKey(),
-    fabricId: integer("fabric_id")
-      .notNull()
-      .references(() => fabrics.id, { onDelete: "cascade" }),
-    minQty: num("min_qty").notNull(),
-    price: num("price"),
-  },
-  (t) => [uniqueIndex("fabric_prices_tier").on(t.fabricId, t.minQty)],
-);
-
-export const fabricColors = pgTable(
-  "fabric_colors",
-  {
-    fabricId: integer("fabric_id")
-      .notNull()
-      .references(() => fabrics.id, { onDelete: "cascade" }),
-    colorId: integer("color_id")
-      .notNull()
-      .references(() => colors.id),
-  },
-  (t) => [primaryKey({ columns: [t.fabricId, t.colorId] })],
 );
 
 export const fabricMedia = pgTable("fabric_media", {
@@ -572,15 +506,6 @@ export const apiKeys = pgTable("api_keys", {
 
 /* ---------- JSON shapes ---------- */
 
-export type WeightBand = {
-  key: string;
-  labelEn: string;
-  labelAr: string;
-  min: number | null;
-  max: number | null;
-  unit: "gsm" | "oz";
-};
-
-export type FilterOption = { value: string; labelEn: string; labelAr: string; hintEn?: string; hintAr?: string };
+export type { WeightBand } from "./reference-data";
 
 export type RequestEventDetails = { quotedPrice?: number | null; quoteValidUntil?: string | null; trackingNumber?: string | null };

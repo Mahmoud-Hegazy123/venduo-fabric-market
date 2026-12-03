@@ -1,8 +1,10 @@
 import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
-import catalogSeed from "@/db/seed/catalog.json";
-import type { Catalog, CatalogFabric } from "@/lib/catalog-types";
+import { SECTIONS } from "@/db/reference-data";
+import { facetsOf } from "@/lib/catalog-facets";
+import type { Catalog, CatalogFabric, CatalogSection } from "@/lib/catalog-types";
 import { summarize, type FiberShare } from "@/lib/composition";
+import { searchWords } from "@/lib/search-words";
 
 /*
  * The whole active catalog in one payload, for the brand screens. Searching, filter counts and the
@@ -11,7 +13,7 @@ import { summarize, type FiberShare } from "@/lib/composition";
  */
 
 const {
-  fabrics, suppliers, colors, categories, categoryFilters, garments, compositions, feels, requests, requestItems,
+  fabrics, suppliers, colors, garments, requests, requestItems, sections, sectionTypes,
   fabricTypes, fabricFibers, fabricVariants, fabricEndUses, fabricPerformance, fabricOffers, offerPriceTiers, sampleOptions,
   fibers, constructions, structures, finishStates, patternTypes, performanceProperties, countries, synonyms,
 } = schema;
@@ -29,7 +31,7 @@ export function classification(shares: FiberShare[], stated: { stretch: CatalogF
 }
 
 export async function getCatalogSnapshot(): Promise<Catalog> {
-  const [fabricRows, offerRows, tierRows, variantRows, fiberRows, endUseRows, perfRows, sampleRows, cats, filters, sups, cols, gars, comps, feelRows, popular, ref] = await Promise.all([
+  const [fabricRows, offerRows, tierRows, variantRows, fiberRows, endUseRows, perfRows, sampleRows, secs, secTypes, sups, cols, gars, popular, ref] = await Promise.all([
     db
       .select({ f: fabrics, sup: suppliers.slug, construction: fabricTypes.constructionKey, typeStructure: fabricTypes.structureKey })
       .from(fabrics)
@@ -50,13 +52,11 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
     db.select().from(fabricEndUses),
     db.select().from(fabricPerformance),
     db.select({ fabricId: sampleOptions.fabricId }).from(sampleOptions),
-    db.select().from(categories).orderBy(asc(categories.sort)),
-    db.select().from(categoryFilters).orderBy(asc(categoryFilters.sort)),
+    db.select().from(sections).orderBy(asc(sections.sort)),
+    db.select().from(sectionTypes),
     db.select().from(suppliers).where(eq(suppliers.isActive, true)).orderBy(asc(suppliers.id)),
     db.select().from(colors).orderBy(asc(colors.id)),
     db.select().from(garments).orderBy(asc(garments.sort)),
-    db.select().from(compositions),
-    db.select().from(feels).orderBy(asc(feels.sort)),
     popularFabricIds(8),
     referenceLists(),
   ]);
@@ -76,25 +76,27 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
   const endUsesOf = group(endUseRows);
   const perfOf = group(perfRows);
   const samplesOf = new Set(sampleRows.map((r) => r.fabricId));
+  const sectionList = catalogSections(secs, secTypes);
+  const sectionOf = (type: string | null) => sectionList.find((x) => type && x.types.includes(type)) ?? null;
 
   const list: CatalogFabric[] = fabricRows.flatMap(({ f, sup, construction, typeStructure }) => {
     const offer = offerOf.get(f.id);
     if (!offer) return []; // not for sale
     const shares = (fibersOf.get(f.id) ?? []).map((x) => ({ fiber: x.fiberKey, pct: x.pct, recycled: x.recycled })).sort((a, b) => b.pct - a.pct);
     const rollUnit = offer.rollSizeUnit ?? (offer.unit === "kg" ? "kg" : "m");
-    return [{
+    const section = sectionOf(f.fabricTypeKey);
+    const fabric: Omit<CatalogFabric, "facets"> = {
       id: f.id,
       ref: f.supplierRef,
       nameEn: f.nameEn,
       nameAr: f.nameAr,
-      cat: f.categoryId,
+      section: section?.id ?? null,
       sup,
       supplierId: f.supplierId,
       av: offer.repeatSupply,
       unit: offer.unit,
       gsm: f.gsm ?? 0,
       w: f.widthCm ?? 0,
-      comp: f.compositionKey,
       // The supplier's own wording when there is one; it can carry details like "combed".
       compEn: f.compositionEn,
       compAr: f.compositionAr,
@@ -107,8 +109,7 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
       col: (variantsOf.get(f.id) ?? []).map((v) => v.key),
       sample: samplesOf.has(f.id),
       prod: (endUsesOf.get(f.id) ?? []).map((e) => e.garmentKey),
-      feel: f.feels,
-      sw: f.swatch ?? cats.find((c) => c.id === f.categoryId)?.swatch ?? "",
+      sw: f.swatch ?? section?.swatch ?? "",
       upd: Math.max(1, Math.round((now - f.catalogUpdatedAt.getTime()) / 86_400_000)),
       attrs: f.attributes,
       fabricType: f.fabricTypeKey,
@@ -126,23 +127,13 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
       performance: (perfOf.get(f.id) ?? []).map((p) => p.propertyKey),
       offerId: offer.id,
       leadDays: [offer.leadDaysMin, offer.leadDaysMax] as [number | null, number | null],
-    }];
+    };
+    return [{ ...fabric, facets: facetsOf(fabric) }];
   });
 
   return {
     fabrics: list,
-    categories: cats.map((c) => ({
-      id: c.id,
-      nameEn: c.nameEn,
-      nameAr: c.nameAr,
-      aliasesAr: c.aliasesAr,
-      image: c.image,
-      swatch: c.swatch,
-      weightBands: c.weightBands,
-      filters: filters
-        .filter((f) => f.categoryId === c.id)
-        .map(({ key, type, labelEn, labelAr, options, noteEn, noteAr, sort }) => ({ key, type, labelEn, labelAr, options, noteEn, noteAr, sort })),
-    })),
+    sections: sectionList,
     suppliers: sups.map((s) => ({
       id: s.id,
       slug: s.slug,
@@ -157,12 +148,28 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
     })),
     colors: cols.map(({ id, key, nameEn, nameAr, swatch }) => ({ id, key, nameEn, nameAr, swatch })),
     garments: gars.map(({ key, nameEn, nameAr }) => ({ key, nameEn, nameAr })),
-    compositions: comps,
-    feels: feelRows.map(({ key, nameEn, nameAr }) => ({ key, nameEn, nameAr })),
-    synonyms: catalogSeed.synonyms.map((s) => ({ words: s.words, type: s.type, value: String(s.value) })),
+    synonyms: searchWords(),
     popular: popular.filter((id) => list.some((f) => f.id === id)),
     ...ref,
   };
+}
+
+/** Sections as the screens use them: names and fabric types from the database, filters from reference-data. */
+export function catalogSections(
+  secs: { key: string; nameEn: string; nameAr: string; aliasesAr: string; image: string | null; swatch: string | null; weightBands: CatalogSection["weightBands"] }[],
+  secTypes: { sectionKey: string; fabricTypeKey: string }[],
+): CatalogSection[] {
+  return secs.map((x) => ({
+    id: x.key,
+    nameEn: x.nameEn,
+    nameAr: x.nameAr,
+    aliasesAr: x.aliasesAr,
+    image: x.image,
+    swatch: x.swatch,
+    types: secTypes.filter((t) => t.sectionKey === x.key).map((t) => t.fabricTypeKey),
+    weightBands: x.weightBands,
+    filters: (SECTIONS.find((d) => d.key === x.key)?.filters ?? []).map((f) => ({ ...f, noteEn: f.noteEn ?? null, noteAr: f.noteAr ?? null })),
+  }));
 }
 
 /** The catalog v2 reference lists, in the shape the screens use. */

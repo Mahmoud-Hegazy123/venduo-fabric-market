@@ -6,7 +6,6 @@ const fabric = {
     id: { type: "integer" },
     code: { type: "string", description: "Supplier's article code" },
     name: { $ref: "#/components/schemas/Text" },
-    category: { $ref: "#/components/schemas/Named" },
     fabricType: { $ref: "#/components/schemas/Named", nullable: true, description: "e.g. single_jersey, melton, poplin, denim" },
     construction: { $ref: "#/components/schemas/Named", nullable: true, description: "woven, knit, nonwoven or coated" },
     structure: { $ref: "#/components/schemas/Named", nullable: true, description: "Weave or knit structure, e.g. twill, plain, single_knit, fleece_knit. The fabric's own when stated, else its type's usual one" },
@@ -62,7 +61,7 @@ const fabric = {
     minimumOrder: { type: "object", properties: { quantity: { type: "number", description: "0 = no minimum" }, unit: { type: "string", enum: ["m", "kg", "roll"] } } },
     leadTimeDays: { type: "object", properties: { min: { type: "integer", nullable: true }, max: { type: "integer", nullable: true } } },
     sampleAvailable: { type: "boolean" },
-    photo: { type: "object", properties: { url: { type: "string" }, illustrative: { type: "boolean", description: "true while only a category illustration exists" } } },
+    photo: { type: "object", properties: { url: { type: "string" }, illustrative: { type: "boolean", description: "true while only a section illustration exists" } } },
     supplier: { type: "object", properties: { name: { $ref: "#/components/schemas/Text" }, type: { type: "string", enum: ["mill", "trader"] }, area: { $ref: "#/components/schemas/Text" } } },
     url: { type: "string", description: "Fabric page on Venduo" },
   },
@@ -93,7 +92,7 @@ export const openapi = {
     "/fabrics/match": {
       post: {
         summary: "Suggest fabrics for a specification",
-        description: "All fields are optional. `category` is a hard filter; everything else is scored. Results are ordered by score (0–1).",
+        description: "All fields are optional. `fabricType` is a hard filter; everything else is scored. Results are ordered by score (0–1).",
         requestBody: {
           required: true,
           content: {
@@ -101,7 +100,7 @@ export const openapi = {
               schema: {
                 type: "object",
                 properties: {
-                  category: { type: "string", description: "Category key, see /reference", example: "fleece" },
+                  fabricType: { oneOf: [{ type: "string" }, { type: "array", items: { type: "string" } }], description: "Fabric type key or keys, see /reference", example: ["melton", "french_terry"] },
                   garment: { type: "string", description: "Garment key, see /reference", example: "hoodies" },
                   composition: { type: "string", example: "80% cotton, 20% polyester" },
                   gsm: { type: "number", example: 320 },
@@ -190,7 +189,7 @@ export const openapi = {
       },
     },
     "/reference": {
-      get: { summary: "Allowed category, garment and colour keys", responses: { "200": { description: "Lists" } } },
+      get: { summary: "Allowed fabric type, structure, garment and colour keys", responses: { "200": { description: "Lists" } } },
     },
   },
 } as const;

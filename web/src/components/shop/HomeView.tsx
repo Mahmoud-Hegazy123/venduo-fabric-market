@@ -26,9 +26,9 @@ export function HomeView() {
       <section className="block" aria-labelledby="h-cat">
         <div className="head"><h2 id="h-cat">{t("Category")}</h2></div>
         <div className="cats" id="cats">
-          {idx.c.categories.map((c) => (
-            <button key={c.id} type="button" className="cat" onClick={() => router.push(`/brand/fabrics?category=${c.id}`)}>
-              <img className="category-photo" src={c.image ?? `/fabrics/${c.id}.webp`} width={104} height={104} alt="" loading="lazy" decoding="async" />
+          {idx.c.sections.map((c) => (
+            <button key={c.id} type="button" className="cat" onClick={() => router.push(`/brand/fabrics?section=${c.id}`)}>
+              <img className="category-photo" src={c.image ?? ""} width={104} height={104} alt="" loading="lazy" decoding="async" />
               <b>{pick(lang, c)}</b>
             </button>
           ))}
