@@ -1,7 +1,7 @@
 import type { Lang } from "../i18n";
 import { tr } from "../proto-i18n";
 import {
-  autoCat, CatalogIndex, freshState, inScope, oz, PARTS, parseQuery, passes, pick, runSearch,
+  autoCat, CatalogIndex, testC, freshState, inScope, oz, PARTS, parseQuery, passes, pick, runSearch,
   type Ctx, type FilterState, type Scope,
 } from "./engine";
 import { Q, WIZ, type FinderState } from "./finder";
@@ -76,7 +76,12 @@ export function buildScope(idx: CatalogIndex, lang: Lang, p: ResultsParams, qty:
       prodFixed: prods.length === 1 ? prods[0] : null,
       prodSel: prods.length === 1 ? prods[0] : null,
       search: { P, relaxed: found.relaxed, active: found.active },
-      score: (f) => found.active.length + (gsmC ? 1 - Math.min(1, Math.abs(f.gsm - +gsmC.val) / +gsmC.val) : 0) + (f.av === "regular" ? 0.2 : 0),
+      score: (f) => {
+        const words = P.C.filter((c) => c.type === "text").filter((c) => testC(idx, f, c, false, qty)).length;
+        // For a product, rib and trims come after the body fabric unless rib was asked for.
+        const trims = prods.length && f.section === "rib" && !cats.includes("rib") ? 1 : 0;
+        return found.active.length + words + (gsmC ? 1 - Math.min(1, Math.abs(f.gsm - +gsmC.val) / +gsmC.val) : 0) + (f.av === "regular" ? 0.2 : 0) - trims;
+      },
       reason: (f) => {
         const r: string[] = [];
         if (gsmC) {
@@ -97,6 +102,7 @@ export function buildScope(idx: CatalogIndex, lang: Lang, p: ResultsParams, qty:
       },
     });
     if (found.qtyCond) newQty = +found.qtyCond.val;
+    if (P.C.some((c) => c.type === "cheap")) S.sort = "price";
     return { scope: withAutoCat(idx, scope, S, newQty ?? qty), S, qty: newQty };
   } else {
     scope = base({ title: tr(lang, "Results") });

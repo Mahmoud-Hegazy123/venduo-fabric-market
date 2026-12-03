@@ -28,10 +28,10 @@ export const CONSTRUCTIONS: [key: string, en: string, ar: string, defaultUnit: "
 export const FABRIC_TYPES: [key: string, en: string, ar: string, construction: string, synonyms: string[]][] = [
   ["single_jersey", "Single jersey", "سنجل جيرسيه", "knit", ["jersey", "single jersey", "جيرسيه", "جيرسي", "سنجل"]],
   ["interlock", "Interlock", "إنترلوك", "knit", ["interlock", "انترلوك", "إنترلوك"]],
-  ["pique", "Piqué", "بيكيه", "knit", ["pique", "piqué", "بيكيه", "لاكوست"]],
+  ["pique", "Piqué", "بيكيه", "knit", ["pique", "piqué", "بيكيه", "لاكوست", "polo", "بولو"]],
   ["rib", "Rib", "ريب", "knit", ["rib", "ريب", "1x1", "2x2", "waffle", "وافل"]],
-  ["melton", "Melton (brushed fleece)", "ميلتون موبر", "knit", ["melton", "fleece", "brushed fleece", "ميلتون", "ملتون", "موبر"]],
-  ["french_terry", "French terry", "فرنش تيري", "knit", ["french terry", "loopback", "terry", "فرنش", "فرنش تيري", "حلقات"]],
+  ["melton", "Melton (brushed fleece)", "ميلتون موبر", "knit", ["brushed fleece", "brushed", "ميلتون موبر", "ملتون موبر", "موبر", "fluffy"]],
+  ["french_terry", "French terry", "فرنش تيري", "knit", ["french terry", "loopback", "terry", "فرنش", "فرنش تيري", "حلقات", "ميلتون حلقات", "ملتون حلقات", "وش وضهر"]],
   ["scuba", "Scuba", "سكوبا", "knit", ["scuba", "سكوبا"]],
   ["mesh", "Mesh", "ميش", "knit", ["mesh", "ميش", "شبك"]],
   ["performance_knit", "Performance knit", "ليكرا رياضي", "knit", ["dri-fit", "dri fit", "performance", "دراي فيت", "ليكرا رياضي", "بيرد آي"]],
@@ -425,6 +425,19 @@ export const SECTION_OF_TYPE: Record<string, string> = Object.fromEntries(SECTIO
  * attr (a fabric quality).
  */
 export const SEARCH_WORDS: [type: string, value: string, words: string[]][] = [
+  // "ميلتون" on its own is the whole family, brushed and loop back.
+  ["section", "fleece", ["ميلتون", "ملتون", "melton", "fleece", "sweatshirt fabric", "ترينج", "ترنج", "تريننج", "tracksuit", "joggers"]],
+  ["section", "tees", ["بيجامه", "بيجامات", "بيجاما", "pajamas", "pyjamas", "loungewear"]],
+  ["section", "twill", ["شينو", "chino", "chinos", "كارجو", "cargo"]],
+  ["season", "summer", ["صيفي", "صيف", "summer"]],
+  ["season", "winter", ["شتوي", "شتا", "شتاء", "winter"]],
+  ["sheen", "high", ["لامع", "لامعه", "لمعه", "shiny", "glossy"]],
+  ["sheen", "matte", ["مطفي", "مط", "matte"]],
+  ["soft", "true", ["ناعم", "ناعمه", "سوفت", "soft"]],
+  ["cheap", "true", ["رخيص", "رخيصه", "ارخص", "اقل سعر", "سعر قليل", "cheap", "cheapest", "budget"]],
+  ["attr", "wrinkle_resistant", ["مش بيتكرمش", "مبيتكرمش", "مايتكرمش", "ضد الكرمشه", "ضد التجعد", "wrinkle free", "wrinkle-free", "non iron", "non-iron"]],
+  ["attr", "water_repellent", ["ضد المياه", "ضد الميه", "طارد للمياه", "water repellent", "waterproof"]],
+  ["attr", "moisture_wicking", ["بيسحب العرق", "سحب العرق", "moisture wicking"]],
   ["prod", "hoodies", ["hoodie", "hoodies", "هودي", "هوديز", "سويت شيرت", "sweatshirt"]],
   ["prod", "t-shirts", ["t-shirt", "tshirt", "t shirt", "tee", "tees", "تيشيرت", "تي شيرت", "تيشرت"]],
   ["prod", "trousers", ["trousers", "pants", "بنطلون", "بنطلونات", "بناطيل"]],

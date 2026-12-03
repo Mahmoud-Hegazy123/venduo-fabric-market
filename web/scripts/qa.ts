@@ -80,8 +80,26 @@ async function main() {
   check("search قطن 50% = fabrics with 50% cotton or more", cotton50.length === expected.length && cotton50.length > 0, `${cotton50.length} vs ${expected.length}`);
   check("search جينز = denim", results({ q: "جينز" }).list.every((f) => f.fabricType === "denim"));
   check("search بوبلين finds poplin", results({ q: "بوبلين" }).list.some((f) => f.fabricType === "poplin"));
-  check("search ميلتون اسود = black melton", (() => { const l = results({ q: "ميلتون اسود" }).list; return l.length > 0 && l.every((f) => f.fabricType === "melton" && f.col.includes("black")); })());
+  check("search ميلتون اسود = black fleece (brushed or loop back)", (() => { const l = results({ q: "ميلتون اسود" }).list; return l.length > 0 && l.every((f) => f.section === "fleece" && f.col.includes("black")); })());
   check("search هوديز = fabrics for hoodies", results({ q: "هوديز" }).list.every((f) => f.prod.includes("hoodies")));
+  // Market words and Arabic prefixes.
+  const types = (q: string) => new Set(results({ q }).list.map((f) => f.fabricType));
+  check("ميلتون = brushed and loop back", types("ميلتون").has("melton") && types("ميلتون").has("french_terry"));
+  check("ميلتون موبر = brushed only", [...types("ميلتون موبر")].join() === "melton");
+  check("ميلتون حلقات = loop back only", [...types("ميلتون حلقات")].join() === "french_terry");
+  check("للفساتين is understood (prefix)", results({ q: "قماش للفساتين" }).list.length > 0 && results({ q: "قماش للفساتين" }).list.every((f) => f.prod.includes("dresses")));
+  check("ترينج = fleece family", results({ q: "قماش ترينج" }).list.every((f) => f.section === "fleece") && results({ q: "قماش ترينج" }).list.length > 0);
+  check("بولو = piqué", [...types("بولو")].join() === "pique");
+  check("شينو = twill section", results({ q: "شينو" }).list.every((f) => f.section === "twill"));
+  check("مش بيتكرمش = wrinkle-resistant", results({ q: "مش بيتكرمش" }).list.length > 0 && results({ q: "مش بيتكرمش" }).list.every((f) => f.performance.includes("wrinkle_resistant")));
+  check("ستان لامع = shiny satin", results({ q: "ستان لامع" }).list.length > 0);
+  check("قطن 100 = 100% cotton, not 100 gsm", results({ q: "ميلتون قطن 100" }).list.every((f) => f.composition.pure && f.composition.mainFiber === "cotton"));
+  const cheap = results({ q: "قماش رخيص للتيشيرتات" });
+  check("رخيص sorts by price", cheap.ctx.S.sort === "price");
+  const tees = results({ q: "تيشيرت قطن" }).list;
+  check("تيشيرت: rib comes after body fabric", tees.findIndex((f) => f.section === "rib") > tees.findIndex((f) => f.section === "tees"));
+  check("an unknown word ranks, it doesn't empty the list", results({ q: "ريب للياقه الجديده" }).list.length > 0);
+
   // A section filter: fleece back of fabric = French terry.
   const fleece = results({ section: "fleece" });
   fleece.ctx.S.x.type = ["french_terry"];
@@ -143,7 +161,7 @@ async function main() {
   const headers = (sheet.getRow(1).values as string[]).slice(1);
   const row = (values: Record<string, string | number>) => sheet.addRow(headers.map((h) => values[h] ?? ""));
   const ref = `QX-${Date.now()}`;
-  row({ article_code: ref, name_en: "QA Excel Fleece", name_ar: "ميلتون إكسل", fabric_type: "ميلتون", composition: "80% قطن، 20% بوليستر", gsm: 330, unit: "kg", roll_size: 25, moq: 25, repeat_supply: "regular", colors: "black, رمادي", garments: "hoodies", price_1_min: 25, price_1: 240, details: "yarn=combed; print=screen|dtf" });
+  row({ article_code: ref, name_en: "QA Excel Fleece", name_ar: "ميلتون إكسل", fabric_type: "ميلتون موبر", composition: "80% قطن، 20% بوليستر", gsm: 330, unit: "kg", roll_size: 25, moq: 25, repeat_supply: "regular", colors: "black, رمادي", garments: "hoodies", price_1_min: 25, price_1: 240, details: "yarn=combed; print=screen|dtf" });
   row({ article_code: `${ref}-bad`, name_en: "Bad", name_ar: "غلط", fabric_type: "velvet", composition: "100% cotton", unit: "m", repeat_supply: "regular", price_1_min: 1 });
   const file = Buffer.from(await wb.xlsx.writeBuffer());
   const form = () => { const f = new FormData(); f.append("file", new Blob([file]), "c.xlsx"); return f; };

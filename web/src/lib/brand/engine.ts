@@ -1,6 +1,7 @@
 import type { Catalog, CatalogFabric, CatalogFilter, CatalogSection } from "../catalog-types";
 import { FIBERS } from "@/db/reference-data";
 import { blendIfSeveral, extractFiberConditions, fiberCondition } from "../composition";
+import { stripPrefixes } from "../search-words";
 import type { Lang } from "../i18n";
 
 /*
@@ -66,6 +67,15 @@ export class CatalogIndex {
 /** Illustrative photo for a fabric until real photos exist: its section's picture. */
 export function photoOf(idx: CatalogIndex, f: CatalogFabric) {
   return (f.section && idx.section(f.section)?.image) || "/fabrics/cotton.webp";
+}
+
+const SOFT_FINISHES = ["silicone", "peached", "peach", "bio", "enzyme"];
+const SOFT_FIBERS = ["viscose", "modal", "lyocell", "silk"];
+/** Soft to the touch: a softening finish, a soft fibre, or a type known for it. */
+export function isSoft(f: CatalogFabric) {
+  return SOFT_FINISHES.includes(f.attrs.finish as string) || f.attrs.hand === "washed"
+    || f.fibers.some((x) => SOFT_FIBERS.includes(x.fiber) && x.pct >= 50)
+    || ["melton", "interlock", "satin", "chiffon"].includes(f.fabricType ?? "");
 }
 
 /** Stretch as the supplier states it, or worked out from elastane when not stated. */
@@ -267,7 +277,9 @@ function synMap(idx: CatalogIndex) {
 }
 
 export function parseQuery(idx: CatalogIndex, raw: string): ParsedQuery {
-  let q = " " + norm(raw) + " ";
+  const syn = synMap(idx);
+  const known = new Set(syn.flatMap(([w]) => w.split(" ")));
+  let q = " " + stripPrefixes(norm(raw), known) + " ";
   const C: QueryCond[] = [];
   const fixes: [string, string][] = [];
   const take = (re: RegExp, fn: (a: string[]) => void) => {
@@ -287,7 +299,6 @@ export function parseQuery(idx: CatalogIndex, raw: string): ParsedQuery {
   take(/(\d+)\s*(?:kg|kilo|كيلو|ك)(?=\s|$)/g, (a) => C.push({ type: "qty", val: +a[1], unit: "kg" }));
   take(/(\d+)\s*(?:m|meter|meters|metre|متر|م)(?=\s|$)/g, (a) => C.push({ type: "qty", val: +a[1], unit: "m" }));
   takeFibers();
-  const syn = synMap(idx);
   syn.forEach(([w, type, val]) => {
     const re = new RegExp("(^|\\s)" + w.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&") + "(?=\\s|$)", "g");
     if (re.test(q)) {
@@ -337,6 +348,10 @@ export function testC(idx: CatalogIndex, f: CatalogFabric, c: QueryCond, loose: 
     case "prod": return f.prod.includes(c.val as string);
     case "col": return f.col.includes(c.val as string);
     case "stretch": return isStretch(f);
+    case "season": return testC(idx, f, { type: "weight", val: c.val === "summer" ? "light" : "heavy" }, loose, qty);
+    case "sheen": return c.val === "high" ? f.attrs.sheen === "high" || f.fabricType === "satin" : f.attrs.sheen === "matte" || f.fabricType === "nida";
+    case "soft": return isSoft(f);
+    case "cheap": return true;
     case "weight": {
       const b = (f.section ? idx.section(f.section)?.weightBands : null) ?? [];
       const unitOz = b[0]?.unit === "oz";
@@ -371,14 +386,17 @@ export function testC(idx: CatalogIndex, f: CatalogFabric, c: QueryCond, loose: 
 }
 
 export const RELAX: [string, string][] = [
-  ["loose", "close sizes"], ["weight", "weight"], ["col", "colour"], ["text", "other words"], ["attr", "extras"],
+  ["loose", "close sizes"], ["soft", "soft"], ["season", "season"], ["sheen", "sheen"], ["weight", "weight"], ["col", "colour"], ["text", "other words"], ["attr", "extras"],
   ["stretch", "stretch"], ["av", "availability"], ["gsm", "the weight number"], ["width", "width"], ["pmax", "price"],
   ["fiber", "composition"],
 ];
 
 /** Runs a site-wide search, loosening the query step by step until something matches. */
 export function runSearch(idx: CatalogIndex, P: ParsedQuery, qty: number) {
-  const C = P.C.filter((c) => c.type !== "qty");
+  // Words the search doesn't know only rank results when the query also has words it understood,
+  // so "ريب للياقة" still lists every rib, with the ones named "ياقة" first.
+  const understood = P.C.some((c) => !["qty", "text", "cheap"].includes(c.type));
+  const C = P.C.filter((c) => c.type !== "qty" && !(understood && c.type === "text"));
   let active = C.slice();
   let loose = false;
   const relaxed: string[] = [];
@@ -407,6 +425,10 @@ export function condLabel(idx: CatalogIndex, lang: Lang, c: QueryCond) {
     case "pmax": return `Under EGP ${c.val}`;
     case "qty": return `Need ${c.val} ${c.unit}`;
     case "text": return `“${c.val}”`;
+    case "season": return c.val === "summer" ? "Summer weight" : "Winter weight";
+    case "sheen": return c.val === "high" ? "Shiny" : "Matte";
+    case "soft": return "Soft";
+    case "cheap": return "Lowest price first";
     case "section": return pick(lang, idx.section(c.val as string));
     case "type": { const x = idx.fabricType(c.val as string); return x ? pick(lang, x) : String(c.val); }
     case "prod": { const g = idx.garment(c.val as string); return g ? pick(lang, g) : String(c.val); }
@@ -424,7 +446,11 @@ export function condLabel(idx: CatalogIndex, lang: Lang, c: QueryCond) {
     case "weight": return c.val === "heavy" ? "Heavyweight" : "Lightweight";
     case "av": return AVL[c.val as keyof typeof AVL];
     case "stype": return c.val === "mill" ? "Mills" : "Large traders";
-    case "attr": return ({ rfd: "Prepared for dye", anti_pilling: "Anti-pilling", sanf: "Pre-shrunk", recycled: "Recycled" } as Record<string, string>)[c.val as string] ?? String(c.val);
+    case "attr": {
+      const perf = idx.c.performanceProperties.find((x) => x.key === c.val);
+      if (perf) return pick(lang, perf);
+      return ({ rfd: "Prepared for dye", sanf: "Pre-shrunk", recycled: "Recycled" } as Record<string, string>)[c.val as string] ?? String(c.val);
+    }
     default: return String(c.val);
   }
 }

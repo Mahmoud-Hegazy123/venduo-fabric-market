@@ -53,6 +53,9 @@ export const fiberCondition = (fiber: string): FiberCondition => (fiber === "ela
 /** Takes fibre conditions out of normalised text; returns them and the text left over. */
 export function extractFiberConditions(text: string, normalize: (s: string) => string): { rest: string; conds: FiberCondition[] } {
   const conds: FiberCondition[] = [];
+  // A number right after a fibre is its share even without "%": "قطن 100" = 100% cotton.
+  text = text.replace(/(^|\s)([^\s\d%]+)\s+(\d{1,3}(?:\.\d+)?)(?=\s|$)/g, (m, sp: string, word: string, n: string) =>
+    fiberWord(word, normalize) && +n > 0 && +n <= 100 ? `${sp}${word} ${n}%` : m);
   const parts = text.split(/(\d+(?:\.\d+)?\s*%)/);
   if (parts.length > 1) {
     // "قطن 98%" names the fibre before each number; "98% cotton" after it.

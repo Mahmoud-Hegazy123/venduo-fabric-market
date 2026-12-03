@@ -1,6 +1,7 @@
 import { extractFiberConditions } from "@/lib/composition";
 import type { FabricFilters } from "@/lib/filters";
-import { searchWords } from "@/lib/search-words";
+import { FIBERS } from "@/db/reference-data";
+import { searchWords, stripPrefixes } from "@/lib/search-words";
 
 /*
  * Turns free text such as "جينز اسود استرتش 12 أونصة" into filters.
@@ -92,10 +93,14 @@ function applyWord(type: string, value: string, f: FabricFilters) {
     case "av": push("supply", value); break;
     case "stype": f.supplierType = value as "mill" | "trader"; break;
     case "stretch": f.stretch = true; break;
+    case "season":
     case "weight":
-      if (value === "heavy") f.gsmMin = Math.max(f.gsmMin ?? 0, 280);
+      if (value === "heavy" || value === "winter") f.gsmMin = Math.max(f.gsmMin ?? 0, 280);
       else f.gsmMax = Math.min(f.gsmMax ?? 9999, 180);
       break;
+    case "sheen": f.attrs = { ...f.attrs, sheen: [value] }; break;
+    case "cheap": f.sort = "price_asc"; break;
+    case "soft": break; // a feel, used by the brand screens' ranking only
     case "attr":
       if (value === "sanf") f.sanforized = true;
       else if (value === "rfd") push("finishStates", "rfd");
@@ -110,7 +115,9 @@ function applyWord(type: string, value: string, f: FabricFilters) {
 export function parseQuery(raw: string, extra: Vocabulary = []): ParsedQuery {
   const filters: FabricFilters = {};
   const chips: QueryChip[] = [];
-  let text = ` ${normalize(raw)} `;
+  const vocabulary = [...baseVocabulary(), ...extra];
+  const known = new Set([...vocabulary.flatMap((e) => e.words), ...FIBERS.flatMap(([, en, ar, , syn]) => [en, ar, ...syn])].flatMap((w) => normalize(w).split(" ")));
+  let text = ` ${stripPrefixes(normalize(raw), known)} `;
 
   // Fibres first (same reading as the brand screens): "قطن 50%", "قطن 100%", "قطن" on its own.
   const fibers = extractFiberConditions(text, normalize);
@@ -128,7 +135,7 @@ export function parseQuery(raw: string, extra: Vocabulary = []): ParsedQuery {
   }
 
   // Longest phrases first, so "french terry" wins over "terry".
-  const entries = [...baseVocabulary(), ...extra]
+  const entries = vocabulary
     .flatMap((e) => e.words.map((w) => ({ word: normalize(w), original: w, type: e.type, value: e.value })))
     .filter((e) => e.word.length > 1)
     .sort((a, b) => b.word.length - a.word.length);

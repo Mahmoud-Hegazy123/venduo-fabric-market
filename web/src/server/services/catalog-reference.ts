@@ -60,6 +60,8 @@ export async function syncReferenceData(tx: Exec) {
     ...REF.FIBERS.flatMap(([key, , , , terms]) => terms.map((term) => ({ entity: "fiber" as const, entityKey: key, term }))),
     ...REF.FABRIC_TYPES.flatMap(([key, , , , terms]) => terms.map((term) => ({ entity: "fabric_type" as const, entityKey: key, term }))),
   ];
+  // Rewritten each time: nothing points at synonyms, and a word removed from the code must stop matching.
+  await tx.delete(S.synonyms);
   await tx.insert(S.synonyms).values(syn).onConflictDoNothing();
 
   // Home page sections and the fabric types each one shows. Sections removed from the list go too.
