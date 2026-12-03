@@ -203,6 +203,7 @@ Returns the category, garment and colour keys you can send:
 |---|---|
 | `code`, `name` | Supplier's article code; name in English and Arabic |
 | `fabricType`, `construction` | e.g. single jersey / knit, poplin / woven |
+| `structure` | Weave or knit structure, e.g. twill, plain, single_knit. The fabric's own when stated, else its type's usual one; null when unknown |
 | `composition` | Text as the supplier writes it; fibre percentages (`fibers`, `shares` with recycled flags); `mainFiber`, `pure` (single fibre), `fiberClass` (natural, regenerated, synthetic or blend), `elastanePct`, `recycledPct` |
 | `finish`, `pattern` | e.g. dyed, printed, ready for dyeing; solid or a print |
 | `widthForm`, `opacity`, `drape` | Open or tubular; sheer to opaque; drape level. `null` when not known |

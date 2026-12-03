@@ -161,12 +161,23 @@ export const constructions = pgTable("constructions", {
   defaultUnit: saleUnit("default_unit").notNull(),
 });
 
+/** Weave or knit structure, one level below the construction: twill, plain, circular single knit… */
+export const structures = pgTable("structures", {
+  key: text("key").primaryKey(), // e.g. "twill"
+  ...named,
+  constructionKey: text("construction_key")
+    .notNull()
+    .references(() => constructions.key),
+});
+
 export const fabricTypes = pgTable("fabric_types", {
   key: text("key").primaryKey(), // e.g. "single_jersey"
   ...named,
   constructionKey: text("construction_key")
     .notNull()
     .references(() => constructions.key),
+  /** Usual structure of this type (denim → twill). Null when it varies by supplier. */
+  structureKey: text("structure_key").references(() => structures.key),
 });
 
 export const finishStates = pgTable("finish_states", { key: text("key").primaryKey(), ...named });
@@ -250,6 +261,8 @@ export const fabrics = pgTable(
     /* Catalog v2 specification. Optional fields stay null until known. */
     segment: text("segment").notNull().default("apparel"),
     fabricTypeKey: text("fabric_type_key").references(() => fabricTypes.key),
+    /** Only when this fabric's structure differs from its type's usual one; else read from the type. */
+    structureKey: text("structure_key").references(() => structures.key),
     /** Grams per linear metre, used for costing woven fabrics. */
     glm: smallint("glm"),
     widthForm: widthForm("width_form"),

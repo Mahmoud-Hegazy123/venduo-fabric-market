@@ -9,6 +9,7 @@ const fabric = {
     category: { $ref: "#/components/schemas/Named" },
     fabricType: { $ref: "#/components/schemas/Named", nullable: true, description: "e.g. single_jersey, melton, poplin, denim" },
     construction: { $ref: "#/components/schemas/Named", nullable: true, description: "woven, knit, nonwoven or coated" },
+    structure: { $ref: "#/components/schemas/Named", nullable: true, description: "Weave or knit structure, e.g. twill, plain, single_knit, fleece_knit. The fabric's own when stated, else its type's usual one" },
     composition: {
       type: "object",
       properties: {

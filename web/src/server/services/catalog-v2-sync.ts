@@ -29,9 +29,14 @@ export async function syncReferenceData(tx: Exec) {
   await tx.insert(S.constructions)
     .values(sorted(REF.CONSTRUCTIONS).map(({ row: [key, nameEn, nameAr, defaultUnit], sort }) => ({ key, nameEn, nameAr, sort, defaultUnit })))
     .onConflictDoUpdate({ target: S.constructions.key, set: { ...names, ...fromInsert("defaultUnit") } });
+  await tx.insert(S.structures)
+    .values(sorted(REF.STRUCTURES).map(({ row: [key, nameEn, nameAr, constructionKey], sort }) => ({ key, nameEn, nameAr, sort, constructionKey })))
+    .onConflictDoUpdate({ target: S.structures.key, set: { ...names, ...fromInsert("constructionKey") } });
   await tx.insert(S.fabricTypes)
-    .values(sorted(REF.FABRIC_TYPES).map(({ row: [key, nameEn, nameAr, constructionKey], sort }) => ({ key, nameEn, nameAr, sort, constructionKey })))
-    .onConflictDoUpdate({ target: S.fabricTypes.key, set: { ...names, ...fromInsert("constructionKey") } });
+    .values(sorted(REF.FABRIC_TYPES).map(({ row: [key, nameEn, nameAr, constructionKey], sort }) => ({
+      key, nameEn, nameAr, sort, constructionKey, structureKey: REF.TYPE_STRUCTURE[key] ?? null,
+    })))
+    .onConflictDoUpdate({ target: S.fabricTypes.key, set: { ...names, ...fromInsert("constructionKey", "structureKey") } });
   const simpleLists = [
     [S.finishStates, REF.FINISH_STATES],
     [S.patternTypes, REF.PATTERN_TYPES],
@@ -110,6 +115,8 @@ function specFor(f: V1Source, colorKeys: string[]) {
     : null; // not stated: read as derived from elastane
   return {
     fabricTypeKey: fabricTypeFor(f, a),
+    // Suitings state their weave; other v1 details don't change the type's usual structure.
+    structureKey: ({ herringbone: "herringbone", plain: "plain" } as const)[a.sweave as "plain"] ?? null,
     widthForm: a.form === "open" || a.form === "tubular" ? (a.form as "open" | "tubular") : null,
     stretch: stretch as "none" | "two_way" | "four_way" | null,
     finishStateKey: finish,

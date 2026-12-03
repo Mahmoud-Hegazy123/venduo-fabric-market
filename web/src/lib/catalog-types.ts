@@ -38,6 +38,8 @@ export type CatalogFabric = {
   /* Catalog v2 classification. */
   fabricType: string | null;
   construction: string | null;
+  /** Weave or knit structure: the fabric's own when stated, else its type's usual one. */
+  structure: string | null;
   fibers: FiberShare[];
   composition: CompositionSummary;
   /** As stated by the supplier, or worked out from elastane when not stated. */
@@ -110,7 +112,8 @@ export type Catalog = {
   /* Catalog v2 reference lists. */
   fibers: (RefValue & { class: "natural" | "regenerated" | "synthetic" })[];
   constructions: RefValue[];
-  fabricTypes: (RefValue & { construction: string })[];
+  structures: (RefValue & { construction: string })[];
+  fabricTypes: (RefValue & { construction: string; structure: string | null })[];
   finishStates: RefValue[];
   patternTypes: RefValue[];
   performanceProperties: RefValue[];

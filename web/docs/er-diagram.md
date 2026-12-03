@@ -16,7 +16,10 @@ Platform reference lists (managed by Venduo, picked by suppliers) and what a fab
 ```mermaid
 erDiagram
     suppliers ||--o{ fabrics : sells
+    constructions ||--o{ structures : groups
     constructions ||--o{ fabric_types : groups
+    structures |o--o{ fabric_types : "usual structure"
+    structures |o--o{ fabrics : "own structure"
     fabric_types |o--o{ fabrics : "is a"
     finish_states |o--o{ fabrics : finish
     pattern_types |o--o{ fabrics : pattern
@@ -45,6 +48,7 @@ erDiagram
         text name_ar
         text segment "apparel"
         text fabric_type_key FK "required in v2"
+        text structure_key FK "only when it differs from the type"
         smallint gsm
         smallint glm "optional"
         smallint width_cm
@@ -114,9 +118,14 @@ erDiagram
         text key PK "woven | knit | nonwoven | coated"
         sale_unit default_unit "m | kg"
     }
+    structures {
+        text key PK "plain, twill, satin, single_knit, fleece_knit..."
+        text construction_key FK
+    }
     fabric_types {
         text key PK "single_jersey, melton, poplin, denim..."
         text construction_key FK
+        text structure_key FK "usual structure, null when it varies"
     }
     colors {
         serial id PK
@@ -137,13 +146,14 @@ erDiagram
     }
 ```
 
-Every reference list (`fibers`, `constructions`, `fabric_types`, `finish_states`, `pattern_types`,
+Every reference list (`fibers`, `constructions`, `structures`, `fabric_types`, `finish_states`, `pattern_types`,
 `pattern_methods`, `color_families`, `performance_properties`, `certifications`, `countries`) has
 `key`, `name_en`, `name_ar` and `sort`. `synonyms (entity, entity_key, term)` holds other words for those
 values, for search ("ميلتون", "fleece" → `melton`).
 
 Derived, not stored: main fibre, pure or blend, natural / synthetic / blend, elastane share, recycled
-share (all from `fabric_fibers`), construction (from `fabric_types`), oz (from gsm).
+share (all from `fabric_fibers`), construction (from `fabric_types`), structure (the fabric's own
+`structure_key`, else its type's), oz (from gsm).
 
 ## 2. Selling, library and requests
 

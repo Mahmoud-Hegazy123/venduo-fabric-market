@@ -51,6 +51,37 @@ export const FABRIC_TYPES: [key: string, en: string, ar: string, construction: s
   ["nida", "Nida", "نيدا", "woven", ["nida", "نيدا"]],
 ];
 
+/**
+ * How the yarns are put together, one level below the construction: twill, plain, circular single
+ * knit… Most fabric types always have the same structure (denim is a twill), so it is kept on the
+ * type; a fabric states its own only when it differs (a herringbone suiting).
+ */
+export const STRUCTURES: [key: string, en: string, ar: string, construction: string][] = [
+  ["plain", "Plain weave", "سادة", "woven"],
+  ["basket", "Basket (panama)", "بنما / باسكت", "woven"],
+  ["twill", "Twill", "تويل", "woven"],
+  ["herringbone", "Herringbone", "هيرينج بون", "woven"],
+  ["satin", "Satin weave", "ساتان", "woven"],
+  ["dobby", "Dobby", "دوبي", "woven"],
+  ["jacquard", "Jacquard", "جاكارد", "woven"],
+  ["single_knit", "Circular single knit", "تريكو دائري مفرد", "knit"],
+  ["fleece_knit", "Circular fleece / loop knit", "تريكو دائري بوبر أو حلقات", "knit"],
+  ["double_knit", "Circular double knit", "تريكو دائري مزدوج", "knit"],
+  ["flat_knit", "Flat knit", "تريكو مسطح", "knit"],
+  ["warp_knit", "Warp knit", "تريكو سدا (وارب)", "knit"],
+];
+
+/** Usual structure of each fabric type. Types left out (nida, mesh, performance knit) vary by supplier. */
+export const TYPE_STRUCTURE: Record<string, string> = {
+  single_jersey: "single_knit", pique: "single_knit",
+  melton: "fleece_knit", french_terry: "fleece_knit",
+  rib: "double_knit", interlock: "double_knit", scuba: "double_knit",
+  poplin: "plain", canvas: "plain", chiffon: "plain", viscose_challis: "plain", linen_weave: "plain", crepe: "plain",
+  oxford: "basket",
+  denim: "twill", gabardine: "twill", drill: "twill", twill: "twill", suiting: "twill",
+  satin: "satin",
+};
+
 export const FINISH_STATES: [key: string, en: string, ar: string][] = [
   ["greige", "Greige (raw)", "خام"],
   ["rfd", "Ready for dyeing (RFD / PFD)", "جاهز للصباغة"],
@@ -80,7 +111,6 @@ export const PATTERN_METHODS: [key: string, en: string, ar: string][] = [
   ["digital_print", "Digital print", "طباعة رقمية"],
   ["rotary_print", "Rotary print", "طباعة روتاري"],
   ["jacquard", "Jacquard (woven)", "جاكارد"],
-  ["yarn_dyed", "Yarn dyed", "مصبوغ خيط"],
   ["embroidered", "Embroidered", "مطرّز"],
 ];
 

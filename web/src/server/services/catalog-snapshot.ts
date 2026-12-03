@@ -13,7 +13,7 @@ import { summarize, type FiberShare } from "@/lib/composition";
 const {
   fabrics, suppliers, colors, categories, categoryFilters, garments, compositions, feels, requests, requestItems,
   fabricTypes, fabricFibers, fabricVariants, fabricEndUses, fabricPerformance, fabricOffers, offerPriceTiers, sampleOptions,
-  fibers, constructions, finishStates, patternTypes, performanceProperties, countries, synonyms,
+  fibers, constructions, structures, finishStates, patternTypes, performanceProperties, countries, synonyms,
 } = schema;
 
 /** The v2 classification fields every catalog fabric carries, from its fibres and stated values. */
@@ -31,7 +31,7 @@ export function classification(shares: FiberShare[], stated: { stretch: CatalogF
 export async function getCatalogSnapshot(): Promise<Catalog> {
   const [fabricRows, offerRows, tierRows, variantRows, fiberRows, endUseRows, perfRows, sampleRows, cats, filters, sups, cols, gars, comps, feelRows, popular, ref] = await Promise.all([
     db
-      .select({ f: fabrics, sup: suppliers.slug, construction: fabricTypes.constructionKey })
+      .select({ f: fabrics, sup: suppliers.slug, construction: fabricTypes.constructionKey, typeStructure: fabricTypes.structureKey })
       .from(fabrics)
       .innerJoin(suppliers, eq(suppliers.id, fabrics.supplierId))
       .leftJoin(fabricTypes, eq(fabricTypes.key, fabrics.fabricTypeKey))
@@ -77,7 +77,7 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
   const perfOf = group(perfRows);
   const samplesOf = new Set(sampleRows.map((r) => r.fabricId));
 
-  const list: CatalogFabric[] = fabricRows.flatMap(({ f, sup, construction }) => {
+  const list: CatalogFabric[] = fabricRows.flatMap(({ f, sup, construction, typeStructure }) => {
     const offer = offerOf.get(f.id);
     if (!offer) return []; // not for sale
     const shares = (fibersOf.get(f.id) ?? []).map((x) => ({ fiber: x.fiberKey, pct: x.pct, recycled: x.recycled })).sort((a, b) => b.pct - a.pct);
@@ -113,6 +113,8 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
       attrs: f.attributes,
       fabricType: f.fabricTypeKey,
       construction,
+      // Stated on the fabric only when it differs from its type.
+      structure: f.structureKey ?? typeStructure,
       ...classification(shares, { stretch: f.stretch }),
       finish: f.finishStateKey,
       patternType: f.patternTypeKey,
@@ -165,9 +167,10 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
 
 /** The catalog v2 reference lists, in the shape the screens use. */
 export async function referenceLists() {
-  const [fib, cons, types, fin, pat, perf, ctry, syn] = await Promise.all([
+  const [fib, cons, strs, types, fin, pat, perf, ctry, syn] = await Promise.all([
     db.select().from(fibers).orderBy(asc(fibers.sort)),
     db.select().from(constructions).orderBy(asc(constructions.sort)),
+    db.select().from(structures).orderBy(asc(structures.sort)),
     db.select().from(fabricTypes).orderBy(asc(fabricTypes.sort)),
     db.select().from(finishStates).orderBy(asc(finishStates.sort)),
     db.select().from(patternTypes).orderBy(asc(patternTypes.sort)),
@@ -179,7 +182,8 @@ export async function referenceLists() {
   return {
     fibers: fib.map((f) => ({ ...ref(f), class: f.class })),
     constructions: cons.map(ref),
-    fabricTypes: types.map((t) => ({ ...ref(t), construction: t.constructionKey })),
+    structures: strs.map((s) => ({ ...ref(s), construction: s.constructionKey })),
+    fabricTypes: types.map((t) => ({ ...ref(t), construction: t.constructionKey, structure: t.structureKey })),
     finishStates: fin.map(ref),
     patternTypes: pat.map(ref),
     performanceProperties: perf.map(ref),

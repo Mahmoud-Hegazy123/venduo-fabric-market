@@ -79,6 +79,7 @@ export function fabricOut(idx: CatalogIndex, f: CatalogFabric, origin: string, q
     category: { key: cat.id, name: { en: cat.nameEn, ar: cat.nameAr } },
     fabricType: named(c.fabricTypes, f.fabricType),
     construction: named(c.constructions, f.construction),
+    structure: named(c.structures, f.structure),
     composition: {
       text: { en: f.compEn, ar: f.compAr },
       fibers: fiberMap(f),

@@ -36,6 +36,20 @@
       "when": 1795807425934,
       "tag": "0004_catalog_v2",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796272172984,
+      "tag": "0005_structures",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796274497079,
+      "tag": "0006_drop_yarn_dyed_pattern_method",
+      "breakpoints": true
     }
   ]
 }
