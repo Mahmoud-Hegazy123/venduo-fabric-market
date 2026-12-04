@@ -1,19 +1,11 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import { LOCAL_DIR } from "@/server/storage";
+import { readFile } from "@/server/storage";
 
-const TYPES: Record<string, string> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
-
-/** Files saved on this machine when there is no Blob store (local runs only). */
+/** Stored files (fabric photos) from a private Blob store, or from .uploads/ when running locally. */
 export async function GET(_req: Request, ctx: RouteContext<"/api/files/[...path]">) {
-  const parts = (await ctx.params).path;
-  const file = path.resolve(LOCAL_DIR, ...parts);
-  if (!file.startsWith(LOCAL_DIR + path.sep)) return new Response("Not found", { status: 404 });
-  try {
-    return new Response(new Uint8Array(await readFile(file)), {
-      headers: { "content-type": TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream", "cache-control": "public, max-age=31536000, immutable" },
-    });
-  } catch {
-    return new Response("Not found", { status: 404 });
-  }
+  const name = (await ctx.params).path.join("/");
+  if (name.includes("..")) return new Response("Not found", { status: 404 });
+  const file = await readFile(name);
+  if (!file) return new Response("Not found", { status: 404 });
+  // File names carry a random part, so a stored file never changes.
+  return new Response(file.body as BodyInit, { headers: { "content-type": file.type, "cache-control": "public, max-age=31536000, immutable" } });
 }

@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { put } from "@vercel/blob";
+import { get, put } from "@vercel/blob";
 import { ValidationError } from "./errors";
 
 /*
@@ -20,12 +20,32 @@ export const LOCAL_DIR = path.join(process.cwd(), ".uploads");
 /** Saves a file and returns its public URL. */
 export async function saveFile(name: string, data: Buffer, contentType: string): Promise<string> {
   if (blobConnected()) {
-    const blob = await put(name, data, { access: "public", contentType, addRandomSuffix: true });
-    return blob.url;
+    // Public stores give a direct URL; private stores (Vercel's default now) are served by /api/files.
+    try {
+      return (await put(name, data, { access: "public", contentType, addRandomSuffix: true })).url;
+    } catch (err) {
+      if (!/private/i.test(String(err))) throw err;
+      const blob = await put(name, data, { access: "private", contentType, addRandomSuffix: true });
+      return `/api/files/${blob.pathname}`;
+    }
   }
   if (process.env.VERCEL) throw new ValidationError("Photo storage is not set up yet: connect a Blob store to the project in Vercel.");
   const file = path.join(LOCAL_DIR, name);
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, data);
   return `/api/files/${name}`;
+}
+
+/** A stored file's bytes for /api/files: from the private Blob store, or from .uploads/ off Vercel. */
+export async function readFile(name: string): Promise<{ body: ReadableStream<Uint8Array> | Uint8Array; type: string } | null> {
+  if (blobConnected()) {
+    const res = await get(name, { access: "private" }).catch(() => null);
+    return res && res.statusCode === 200 ? { body: res.stream, type: res.blob.contentType } : null;
+  }
+  const file = path.resolve(LOCAL_DIR, name);
+  if (!file.startsWith(LOCAL_DIR + path.sep)) return null;
+  const { readFile: read } = await import("node:fs/promises");
+  const data = await read(file).catch(() => null);
+  const types: Record<string, string> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
+  return data ? { body: new Uint8Array(data), type: types[path.extname(file).toLowerCase()] ?? "application/octet-stream" } : null;
 }
