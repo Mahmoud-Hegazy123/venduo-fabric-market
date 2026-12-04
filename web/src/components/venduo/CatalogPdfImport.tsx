@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api-client";
 import type { Draft } from "@/lib/fabric-inference";
 import { loc } from "@/lib/i18n";
@@ -40,12 +40,80 @@ async function renderPdf(file: File): Promise<Page[]> {
   return pages;
 }
 
+type Crop = { url: string; data: string; kind: "swatch" | "model" | "detail" };
+
+/** Cuts a photo out of a rendered page: box is [top, left, bottom, right] in thousandths of the page. */
+async function crop(pageUrl: string, box: number[]): Promise<Crop["url"]> {
+  const img = new Image();
+  img.src = pageUrl;
+  await img.decode();
+  const [top, left, bottom, right] = box.map((v) => Math.min(1000, Math.max(0, v)) / 1000);
+  const sx = left * img.width, sy = top * img.height;
+  const sw = (right - left) * img.width, sh = (bottom - top) * img.height;
+  if (sw < 40 || sh < 40) throw new Error("too small");
+  const scale = Math.min(1, 1200 / Math.max(sw, sh));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(sw * scale);
+  canvas.height = Math.round(sh * scale);
+  canvas.getContext("2d")!.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.85);
+}
+
+/** The catalog photos of one draft, cut out and picked (all picked to start with). */
+function DraftPhotos({ pages, photos, picked, setPicked, onReady }: {
+  pages: Page[];
+  photos: Draft["photos"];
+  picked: boolean[];
+  setPicked: (p: boolean[]) => void;
+  onReady: (crops: Crop[]) => void;
+}) {
+  const { t } = useI18n();
+  const [crops, setCrops] = useState<Crop[]>([]);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const out: Crop[] = [];
+      for (const p of photos) {
+        const page = pages[p.page - 1];
+        if (!page) continue;
+        try {
+          const url = await crop(page.thumb, p.box);
+          out.push({ url, data: url.slice(url.indexOf(",") + 1), kind: p.kind });
+        } catch { /* a box that doesn't make sense is skipped */ }
+      }
+      if (live) { setCrops(out); onReady(out); setPicked(out.map(() => true)); }
+    })();
+    return () => { live = false; };
+    // Run once per draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (!crops.length) return null;
+  return (
+    <section className="panel section">
+      <h2>{t("pdf.photos")}</h2>
+      <p className="muted small">{t("pdf.photosHint")}</p>
+      <div className="pdf-crops">
+        {crops.map((c, i) => (
+          <label key={i} className={`pdf-crop${picked[i] ? " on" : ""}`}>
+            <input type="checkbox" checked={!!picked[i]} onChange={() => setPicked(picked.map((v, j) => (j === i ? !v : v)))} />
+            <img src={c.url} alt="" />
+            <span className="muted small">{t(`pdf.kind.${c.kind}`)}</span>
+          </label>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /** Upload supplier PDF catalogs: each is read, missing details are worked out, and every fabric is reviewed before saving. */
 export function CatalogPdfImport({ supplierId, lists, enabled }: { supplierId: number; lists: FormLists; enabled: boolean }) {
   const { t, lang } = useI18n();
   const [files, setFiles] = useState<FileState[]>([]);
   const [open, setOpen] = useState<{ file: number; draft: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [crops, setCrops] = useState<Crop[]>([]);
+  const [picked, setPicked] = useState<boolean[]>([]);
+  const [photoError, setPhotoError] = useState<string | null>(null);
 
   const update = (i: number, change: Partial<FileState>) => setFiles((all) => all.map((f, j) => (j === i ? { ...f, ...change } : f)));
 
@@ -80,13 +148,26 @@ export function CatalogPdfImport({ supplierId, lists, enabled }: { supplierId: n
           <button type="button" className="btn" onClick={() => setOpen(null)}>{t("pdf.close")}</button>
         </div>
         <div className="pdf-pages">{files[open.file].pages.map((p, i) => <img key={i} src={p.thumb} alt="" />)}</div>
+        <DraftPhotos key={`${open.file}-${open.draft}`} pages={files[open.file].pages} photos={draft.photos} picked={picked} setPicked={setPicked} onReady={setCrops} />
+        {photoError && <div className="error-text" role="alert">{photoError}</div>}
         <FabricForm
           supplierId={supplierId}
           initial={draft.input}
           lists={lists}
           notes={{ missing: draft.missing, warnings: draft.warnings, typeCandidates: draft.typeCandidates, uses: draft.uses }}
-          onSaved={(id) => {
+          onSaved={async (id) => {
+            // The picked photos become the fabric's photos; the swatch first.
+            const chosen = crops.filter((_, i) => picked[i]).sort((a, b) => (a.kind === "swatch" ? -1 : 0) - (b.kind === "swatch" ? -1 : 0));
+            if (chosen.length) {
+              try {
+                await api(`/api/venduo/fabrics/${id}/media`, { body: { images: chosen.map((c) => ({ data: c.data, mime: "image/jpeg", kind: c.kind })) } });
+              } catch (err) {
+                setPhotoError(`${t("pdf.photosFailed")}: ${err instanceof ApiError ? err.message : String(err)}`);
+              }
+            }
             setFiles((all) => all.map((f, j) => (j !== open.file ? f : { ...f, drafts: f.drafts.map((d, k) => (k === open.draft ? { ...d, savedId: id } : d)) })));
+            setCrops([]);
+            setPicked([]);
             setOpen(null);
           }}
         />

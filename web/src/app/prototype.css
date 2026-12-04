@@ -863,3 +863,8 @@ input[type="number"],input[type="date"]{direction:ltr;text-align:start}
 .s-sport{background:repeating-linear-gradient(60deg,#16404d 0 2px,#1d5262 2px 4px)}
 .s-gabardine{background:repeating-linear-gradient(60deg,#4e4639 0 2px,#5c5344 2px 4px)}
 .s-print{background:radial-gradient(circle at 25% 25%,#e2a33a 0 6px,transparent 7px) 0 0/22px 22px,radial-gradient(circle at 75% 75%,#2f6b5a 0 5px,transparent 6px) 0 0/22px 22px,#f3ead8}
+/* Real fabric photos on the fabric page. */
+.gmain.gphoto{background:var(--surface);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.gmain.gphoto img{width:100%;height:100%;object-fit:cover}
+.thumbs .gthumb{padding:0;overflow:hidden;background:var(--surface)}
+.thumbs .gthumb img{width:100%;height:100%;object-fit:cover;display:block}

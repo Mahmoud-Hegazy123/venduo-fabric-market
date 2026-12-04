@@ -13,7 +13,7 @@ import { searchWords } from "@/lib/search-words";
  */
 
 const {
-  fabrics, suppliers, colors, garments, requests, requestItems, sections, sectionTypes,
+  fabrics, suppliers, colors, garments, requests, requestItems, sections, sectionTypes, fabricMedia,
   fabricTypes, fabricFibers, fabricVariants, fabricEndUses, fabricPerformance, fabricOffers, offerPriceTiers, sampleOptions,
   fibers, constructions, structures, finishStates, patternTypes, performanceProperties, countries, synonyms,
 } = schema;
@@ -31,7 +31,7 @@ export function classification(shares: FiberShare[], stated: { stretch: CatalogF
 }
 
 export async function getCatalogSnapshot(): Promise<Catalog> {
-  const [fabricRows, offerRows, tierRows, variantRows, fiberRows, endUseRows, perfRows, sampleRows, secs, secTypes, sups, cols, gars, popular, ref] = await Promise.all([
+  const [fabricRows, offerRows, tierRows, variantRows, fiberRows, endUseRows, perfRows, sampleRows, secs, secTypes, sups, cols, gars, popular, ref, mediaRows] = await Promise.all([
     db
       .select({ f: fabrics, sup: suppliers.slug, construction: fabricTypes.constructionKey, typeStructure: fabricTypes.structureKey })
       .from(fabrics)
@@ -59,6 +59,7 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
     db.select().from(garments).orderBy(asc(garments.sort)),
     popularFabricIds(8),
     referenceLists(),
+    db.select({ fabricId: fabricMedia.fabricId, url: fabricMedia.url }).from(fabricMedia).orderBy(asc(fabricMedia.sort), asc(fabricMedia.id)),
   ]);
 
   const now = Date.now();
@@ -76,6 +77,7 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
   const endUsesOf = group(endUseRows);
   const perfOf = group(perfRows);
   const samplesOf = new Set(sampleRows.map((r) => r.fabricId));
+  const mediaOf = group(mediaRows);
   const sectionList = catalogSections(secs, secTypes);
   const sectionOf = (type: string | null) => sectionList.find((x) => type && x.types.includes(type)) ?? null;
 
@@ -110,6 +112,7 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
       sample: samplesOf.has(f.id),
       prod: (endUsesOf.get(f.id) ?? []).map((e) => e.garmentKey),
       sw: f.swatch ?? section?.swatch ?? "",
+      photos: (mediaOf.get(f.id) ?? []).map((m) => m.url),
       upd: Math.max(1, Math.round((now - f.catalogUpdatedAt.getTime()) / 86_400_000)),
       attrs: f.attributes,
       fabricType: f.fabricTypeKey,

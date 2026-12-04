@@ -38,7 +38,7 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
   /** From a catalog read: what to ask the supplier, what to check, likely types. */
   notes?: { missing: string[]; warnings: Warning[]; typeCandidates: string[]; uses?: { seen: string[]; suggested: string[] } };
   /** Called after saving instead of going back to the supplier page. */
-  onSaved?: (id: number) => void;
+  onSaved?: (id: number) => void | Promise<void>;
 }) {
   const { t, lang } = useI18n();
   const router = useRouter();
@@ -88,7 +88,7 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
       let savedId = fabricId;
       if (fabricId) await api(`/api/venduo/fabrics/${fabricId}`, { method: "PUT", body });
       else savedId = (await api<{ id: number }>(`/api/venduo/suppliers/${supplierId}/fabrics`, { body })).id;
-      if (onSaved) { onSaved(savedId!); setBusy(false); return; }
+      if (onSaved) { await onSaved(savedId!); setBusy(false); return; }
       router.push(`/venduo/suppliers/${supplierId}`);
       router.refresh();
     } catch (err) {

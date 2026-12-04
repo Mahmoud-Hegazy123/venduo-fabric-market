@@ -88,6 +88,7 @@ export function FabricView({ id }: { id: number }) {
   const { t, lang, idx, qty, setQty, saved, cmp, toggleCmp, openSave, openReq, collectionName, toast } = useShop();
   const router = useRouter();
   const [gview, setGview] = useState<"flat" | "drape" | "close">("flat");
+  const [photoAt, setPhotoAt] = useState(0);
   useBodyView("fabric");
   const f = idx.fabric(id);
   if (!f) return <div className="empty">{t("This fabric is no longer listed.")}</div>;
@@ -118,17 +119,35 @@ export function FabricView({ id }: { id: number }) {
         <span>{pick(lang, f)}</span>
       </nav>
       <div className="fab">
-        <div className="gallery">
-          <div className={`gmain ${f.sw} v-${gview}`} role="img" aria-label={`${pick(lang, f)}, ${t(gview)}`}>
-            <span className="gnote">{t(VIEW_NOTE[gview])}</span>
+        {f.photos.length ? (
+          // Real photos from the supplier's catalog.
+          <div className="gallery">
+            <div className="gmain gphoto">
+              <img src={f.photos[Math.min(photoAt, f.photos.length - 1)]} alt={pick(lang, f)} />
+            </div>
+            {f.photos.length > 1 && (
+              <div className="thumbs" role="group" aria-label={t("Views")}>
+                {f.photos.map((url, i) => (
+                  <button key={url} type="button" className="gthumb" aria-pressed={photoAt === i} aria-label={`${t("Photo")} ${i + 1}`} onClick={() => setPhotoAt(i)}>
+                    <img src={url} alt="" />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-          <div className="thumbs" role="group" aria-label={t("Views")}>
-            {(["flat", "drape", "close"] as const).map((v) => (
-              <button key={v} type="button" className={`${f.sw} v-${v}`} aria-pressed={gview === v} aria-label={t(`${v} view`)} onClick={() => setGview(v)} />
-            ))}
-            <button type="button" className="vid" onClick={() => toast(t("Drape video plays here in the real product"))}>▶ {t("Video")}</button>
+        ) : (
+          <div className="gallery">
+            <div className={`gmain ${f.sw} v-${gview}`} role="img" aria-label={`${pick(lang, f)}, ${t(gview)}`}>
+              <span className="gnote">{t(VIEW_NOTE[gview])}</span>
+            </div>
+            <div className="thumbs" role="group" aria-label={t("Views")}>
+              {(["flat", "drape", "close"] as const).map((v) => (
+                <button key={v} type="button" className={`${f.sw} v-${v}`} aria-pressed={gview === v} aria-label={t(`${v} view`)} onClick={() => setGview(v)} />
+              ))}
+              <button type="button" className="vid" onClick={() => toast(t("Drape video plays here in the real product"))}>▶ {t("Video")}</button>
+            </div>
           </div>
-        </div>
+        )}
         <div className="panel">
           <div>
             <h1>{pick(lang, f)}</h1>

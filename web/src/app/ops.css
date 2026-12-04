@@ -213,3 +213,11 @@
 .ops .pdf-pages{display:flex;gap:6px;flex-wrap:wrap}
 .ops .pdf-pages img{height:90px;border:1px solid var(--line, #ddd);border-radius:6px}
 .ops .draft-card{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.ops .pdf-crops{display:flex;gap:10px;flex-wrap:wrap}
+.ops .pdf-crop{display:flex;flex-direction:column;gap:4px;align-items:center;padding:6px;border:2px solid var(--line, #ddd);border-radius:8px;cursor:pointer;width:130px}
+.ops .pdf-crop.on{border-color:#2c4fa3}
+.ops .pdf-crop img{width:116px;height:116px;object-fit:cover;border-radius:4px}
+.ops .pdf-crop input{align-self:flex-start}
+.ops .photo-grid{display:flex;gap:10px;flex-wrap:wrap}
+.ops .photo-grid figure{margin:0;display:flex;flex-direction:column;gap:4px;align-items:center}
+.ops .photo-grid img{width:120px;height:120px;object-fit:cover;border-radius:6px;border:1px solid var(--line, #ddd)}

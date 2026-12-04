@@ -31,6 +31,8 @@ export type Extracted = {
   fabricTypeGuesses?: string[] | null;
   /** Garment keys seen in the catalog photos. */
   garments?: string[] | null;
+  /** Photos on the pages: page number (1-based), box as [top, left, bottom, right] in thousandths of the page. */
+  photos?: { page: number; box: number[]; kind: "swatch" | "model" | "detail" }[] | null;
 };
 
 type Ref = { key: string; nameEn: string; nameAr: string };
@@ -53,6 +55,8 @@ export type Draft = {
   typeCandidates: string[];
   /** Garments seen in the catalog photos, and the ones added from the type and weight. */
   uses: { seen: string[]; suggested: string[] };
+  /** Where the catalog's photos of this fabric are, to cut them out of the pages. */
+  photos: NonNullable<Extracted["photos"]>;
 };
 
 /**
@@ -245,5 +249,6 @@ export function inferFabric(x: Extracted, lists: InferenceLists): Draft {
     warnings,
     typeCandidates,
     uses: { seen, suggested },
+    photos: (x.photos ?? []).filter((p) => p.box?.length === 4 && p.page >= 1),
   };
 }

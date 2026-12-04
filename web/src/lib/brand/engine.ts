@@ -64,9 +64,9 @@ export class CatalogIndex {
     this.c.fabrics.some((b) => (b.section === "tees" || b.section === "fleece") && b.sup === f.sup && b.col.some((c) => f.col.includes(c)));
 }
 
-/** Illustrative photo for a fabric until real photos exist: its section's picture. */
+/** A fabric's first real photo, or its section's illustration until it has one. */
 export function photoOf(idx: CatalogIndex, f: CatalogFabric) {
-  return (f.section && idx.section(f.section)?.image) || "/fabrics/cotton.webp";
+  return f.photos[0] || (f.section && idx.section(f.section)?.image) || "/fabrics/cotton.webp";
 }
 
 const SOFT_FINISHES = ["silicone", "peached", "peach", "bio", "enzyme"];

@@ -49,6 +49,7 @@ export function getTestCatalog(): Catalog {
       sample: input.samples.length > 0,
       prod: input.endUses,
       sw: input.swatch ?? "",
+      photos: [],
       upd: f.daysSinceUpdate,
       attrs: input.attributes,
       fabricType: input.fabricTypeKey,

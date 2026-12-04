@@ -74,66 +74,108 @@ const SCHEMA = (lists: InferenceLists) => ({
   required: ["fabrics"],
 });
 
-/** The fabrics a catalog's pages describe. Throws a readable error when the reader fails. */
-export async function readCatalogPages(pages: CatalogPage[], lists: InferenceLists): Promise<Extracted[]> {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new ValidationError("Reading PDF catalogs is not set up yet: GEMINI_API_KEY is missing on the server.");
-  if (!pages.length) throw new ValidationError("The catalog has no pages");
-  // Busy or rate-limited answers are usually brief: retry, then try a second model. An answer that
-  // read almost nothing (it happens) is retried with more thinking.
+const PHOTOS_PROMPT = `These images are the pages of a fabric supplier catalog. List every photograph on the pages: a fabric swatch or close-up ("swatch"), a person or product made of the fabric ("model"), or a texture detail ("detail"). Skip logos, QR codes, flat colour chips, text and decorations.
+For each: page (the page number, starting at 1), box ([ymin, xmin, ymax, xmax] of the photo on that page, each 0–1000), kind, and fabric (the name of the fabric it belongs to, if the page names one).`;
+
+const PHOTOS_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    photos: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          page: { type: "INTEGER" },
+          box: { type: "ARRAY", items: { type: "INTEGER" } },
+          kind: { type: "STRING", enum: ["swatch", "model", "detail"] },
+          fabric: { type: "STRING", nullable: true },
+        },
+        required: ["page", "box", "kind"],
+      },
+    },
+  },
+  required: ["photos"],
+};
+
+type Reply = { candidates?: { content?: { parts?: { text?: string }[] } }[]; error?: { message?: string } } | null;
+
+/**
+ * One Gemini request with the catalog pages, retried when Google is busy (then on a second model)
+ * and, when `thin` says the answer read almost nothing, once more with more thinking.
+ */
+async function askGemini<T>(key: string, prompt: string, schema: object, pages: CatalogPage[], parse: (json: unknown) => T, thin: (v: T) => boolean): Promise<T> {
   const models = [...new Set([process.env.GEMINI_MODEL || "gemini-3.5-flash", "gemini-flash-latest"])];
-  const ask = (model: string, thinkingLevel: string) =>
-    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: PROMPT(lists) }, ...pages.map((p) => ({ inline_data: { mime_type: p.mime, data: p.data } }))] }],
-        generationConfig: { temperature: 0, response_mime_type: "application/json", response_schema: SCHEMA(lists), thinkingConfig: { thinkingLevel } },
-      }),
-      signal: AbortSignal.timeout(50_000),
-    });
-  type Reply = { candidates?: { content?: { parts?: { text?: string }[] } }[]; error?: { message?: string } } | null;
-  // Sometimes an answer spreads one fabric over several entries, one field each: entries without a
-  // name are folded into the named fabric before them (or the first one).
-  const merge = (list: Extracted[]) => {
-    const out: Extracted[] = [];
-    for (const f of list) {
-      const named = !!(f.nameEn || f.nameAr);
-      const target = named || !out.length ? null : out[out.length - 1];
-      if (!target) { out.push({ ...f }); continue; }
-      for (const [k, v] of Object.entries(f) as [keyof Extracted, unknown][]) {
-        const has = (x: unknown) => x !== null && x !== undefined && !(Array.isArray(x) && !x.length) && x !== "";
-        if (has(v) && !has(target[k])) (target as Record<string, unknown>)[k] = v;
-      }
-    }
-    // A first entry without a name took the others in; give it a name if a later one had one.
-    return out.filter((f, i) => i === 0 || f.nameEn || f.nameAr);
-  };
-  const thin = (list: Extracted[]) => !list.length || list.every((f) => !f.fibers?.length && !f.gsm && !f.colors?.length);
-  let best: Extracted[] | null = null;
+  let best: T | null = null;
   let lastError = "";
   for (const model of models) {
     for (let attempt = 0; attempt < 3; attempt++) {
       if (attempt) await new Promise((r) => setTimeout(r, 1500 * attempt));
-      const res = await ask(model, best ? "high" : process.env.GEMINI_THINKING || "medium").catch((e: Error) => ({ ok: false, status: 504, json: async () => ({ error: { message: e.message } }) }) as unknown as Response);
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: prompt }, ...pages.map((p) => ({ inline_data: { mime_type: p.mime, data: p.data } }))] }],
+          generationConfig: { temperature: 0, response_mime_type: "application/json", response_schema: schema, thinkingConfig: { thinkingLevel: best ? "high" : process.env.GEMINI_THINKING || "medium" } },
+        }),
+        signal: AbortSignal.timeout(55_000),
+      }).catch((e: Error) => ({ ok: false, status: 504, statusText: e.message, json: async () => null }) as unknown as Response);
       const body = (await res.json().catch(() => null)) as Reply;
       if (!res.ok) {
         lastError = body?.error?.message ?? res.statusText;
+        // Out of quota: retrying only uses more of it.
+        if (/quota|billing/i.test(lastError)) {
+          throw new ValidationError("The catalog reader's daily limit is used up (Gemini free plan). Try again tomorrow, or turn on billing in Google AI Studio for more.");
+        }
         if (![429, 500, 503, 504].includes(res.status)) throw new ValidationError(`The catalog reader failed: ${lastError}`);
         continue;
       }
-      const text = body?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
-      let fabrics: Extracted[];
       try {
-        fabrics = merge((JSON.parse(text) as { fabrics?: Extracted[] }).fabrics ?? []);
+        const value = parse(JSON.parse(body?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? ""));
+        if (!thin(value)) return value;
+        best = value;
       } catch {
         lastError = "unreadable answer";
-        continue;
       }
-      if (!thin(fabrics)) return fabrics;
-      best = fabrics;
     }
   }
   if (best) return best;
   throw new ValidationError(`The catalog reader is busy, try again in a minute (${lastError})`);
+}
+
+/**
+ * The fabrics a catalog's pages describe, with where their photos are. The data and the photos are
+ * two requests run side by side: if the photos fail, the data still comes back.
+ */
+export async function readCatalogPages(pages: CatalogPage[], lists: InferenceLists): Promise<Extracted[]> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new ValidationError("Reading PDF catalogs is not set up yet: GEMINI_API_KEY is missing on the server.");
+  if (!pages.length) throw new ValidationError("The catalog has no pages");
+  type Photo = { page: number; box: number[]; kind: "swatch" | "model" | "detail"; fabric?: string | null };
+  const [data, photos] = await Promise.allSettled([
+    askGemini(key, PROMPT(lists), SCHEMA(lists), pages, (j) => merge((j as { fabrics?: Extracted[] }).fabrics ?? []),
+      (list) => !list.length || list.every((f) => !f.fibers?.length && !f.gsm && !f.colors?.length)),
+    askGemini(key, PHOTOS_PROMPT, PHOTOS_SCHEMA, pages, (j) => ((j as { photos?: Photo[] }).photos ?? []).filter((p) => p.box?.length === 4), () => false),
+  ]);
+  if (data.status === "rejected") throw data.reason;
+  const fabrics = data.value;
+  const found = photos.status === "fulfilled" ? photos.value : [];
+  // A photo goes to the fabric it names; unnamed photos go to the only fabric, or the first one.
+  const norm = (t?: string | null) => (t ?? "").toLowerCase().trim();
+  for (const p of found) {
+    const target = fabrics.find((f) => p.fabric && [norm(f.nameEn), norm(f.nameAr)].includes(norm(p.fabric))) ?? fabrics[0];
+    if (target) target.photos = [...(target.photos ?? []), { page: p.page, box: p.box, kind: p.kind }];
+  }
+  return fabrics;
+}
+
+/** Sometimes an answer spreads one fabric over several entries, one field each: entries without a name are folded into the named fabric before them. */
+function merge(list: Extracted[]) {
+  const out: Extracted[] = [];
+  const has = (x: unknown) => x !== null && x !== undefined && !(Array.isArray(x) && !x.length) && x !== "";
+  for (const f of list) {
+    const target = f.nameEn || f.nameAr || !out.length ? null : out[out.length - 1];
+    if (!target) { out.push({ ...f }); continue; }
+    for (const [k, v] of Object.entries(f) as [keyof Extracted, unknown][]) if (has(v) && !has(target[k])) (target as Record<string, unknown>)[k] = v;
+  }
+  return out;
 }

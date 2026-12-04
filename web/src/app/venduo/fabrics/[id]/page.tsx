@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FabricForm } from "@/components/venduo/FabricForm";
+import { FabricPhotos } from "@/components/venduo/FabricPhotos";
 import { loc } from "@/lib/i18n";
 import { NotFoundError } from "@/server/errors";
 import { getT } from "@/server/i18n";
 import { formLists, getSupplier } from "@/server/services/catalog";
+import { listFabricMedia } from "@/server/services/fabric-media";
 import { getFabricForEdit } from "@/server/services/supplier-catalog";
 
 export default async function EditFabricPage({ params }: PageProps<"/venduo/fabrics/[id]">) {
@@ -14,7 +16,7 @@ export default async function EditFabricPage({ params }: PageProps<"/venduo/fabr
     if (e instanceof NotFoundError || !Number.isInteger(id)) notFound();
     throw e;
   });
-  const [supplier, lists] = await Promise.all([getSupplier(fabric.supplierId), formLists()]);
+  const [supplier, lists, media] = await Promise.all([getSupplier(fabric.supplierId), formLists(), listFabricMedia(id)]);
   return (
     <div className="page">
       <nav className="crumbs">
@@ -26,6 +28,7 @@ export default async function EditFabricPage({ params }: PageProps<"/venduo/fabr
         <h1>{t("fform.title.edit")}</h1>
         {fabric.input.isActive && <Link className="btn ghost" href={`/brand/fabrics/${id}`}>{t("suppliers.viewAsBrand")}</Link>}
       </div>
+      <FabricPhotos fabricId={id} initial={media.map(({ id: mediaId, url, kind }) => ({ id: mediaId, url, kind }))} />
       <FabricForm supplierId={supplier.id} fabricId={id} initial={fabric.input} lists={lists} />
     </div>
   );
