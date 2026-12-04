@@ -27,7 +27,7 @@ export const CONSTRUCTIONS: [key: string, en: string, ar: string, defaultUnit: "
 
 export const FABRIC_TYPES: [key: string, en: string, ar: string, construction: string, synonyms: string[]][] = [
   ["single_jersey", "Single jersey", "سنجل جيرسيه", "knit", ["jersey", "single jersey", "جيرسيه", "جيرسي", "سنجل"]],
-  ["interlock", "Interlock", "إنترلوك", "knit", ["interlock", "انترلوك", "إنترلوك"]],
+  ["interlock", "Interlock", "إنترلوك", "knit", ["interlock", "انترلوك", "إنترلوك", "double jersey", "double knit", "دابل جيرسي", "دبل جيرسي", "دابل جيرسيه", "دبل جيرسيه", "دابل"]],
   ["pique", "Piqué", "بيكيه", "knit", ["pique", "piqué", "بيكيه", "لاكوست", "polo", "بولو"]],
   ["rib", "Rib", "ريب", "knit", ["rib", "ريب", "1x1", "2x2", "waffle", "وافل"]],
   ["melton", "Melton (brushed fleece)", "ميلتون موبر", "knit", ["brushed fleece", "brushed", "ميلتون موبر", "ملتون موبر", "موبر", "fluffy"]],
@@ -137,6 +137,25 @@ export const COLOR_FAMILY_OF: Record<string, string> = {
   grey: "grey", olive: "green", burgundy: "red", "dusty-pink": "pink",
   purple: "purple", brown: "brown", print: "multi",
 };
+
+/**
+ * Colours added on top of the original list, so supplier colours map to something close.
+ * [key, English, Arabic, swatch, family]. Written to `colors` on every deploy.
+ */
+export const EXTRA_COLORS: [key: string, en: string, ar: string, swatch: string, family: string][] = [
+  ["charcoal", "Charcoal", "فحمي", "#45474a", "grey"],
+  ["light-grey", "Light grey", "رمادي فاتح", "#c8c8c8", "grey"],
+  ["camel", "Camel", "جملي", "#9a6a3a", "brown"],
+  ["taupe", "Taupe", "تُوب", "#8a7461", "brown"],
+  ["cream", "Cream", "كريمي", "#efe8d8", "beige"],
+  ["light-pink", "Light pink", "بمبي فاتح", "#f8d9e3", "pink"],
+  ["steel-blue", "Steel blue", "أزرق رصاصي", "#4a6880", "blue"],
+  ["sky-blue", "Sky blue", "سماوي", "#9cc3e0", "blue"],
+  ["bottle-green", "Bottle green", "أخضر غامق", "#22393a", "green"],
+  ["sage", "Sage", "أخضر زيتي فاتح", "#8a9b8b", "green"],
+  ["mustard", "Mustard", "مستردة", "#c9a227", "yellow"],
+  ["orange", "Orange", "برتقالي", "#d9783a", "orange"],
+];
 
 export const PERFORMANCE: [key: string, en: string, ar: string][] = [
   ["moisture_wicking", "Moisture-wicking", "سحب العرق"],

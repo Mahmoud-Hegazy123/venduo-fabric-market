@@ -237,6 +237,10 @@ export const fabrics = pgTable(
     drape: drapeLevel("drape"),
     originCountry: text("origin_country").references(() => countries.code),
     careInstructions: text("care_instructions"),
+    /** Season or collection as the supplier names it, e.g. "Winter 2027". */
+    season: text("season"),
+    /** Where each field's value came from: supplier, calculated, inferred or confirmed (see lib/fabric-inference). */
+    fieldSources: jsonb("field_sources").$type<Record<string, "supplier" | "calculated" | "inferred" | "confirmed">>().notNull().default({}),
 
     isActive: boolean("is_active").notNull().default(true),
     /** When the supplier last confirmed price and availability. */
@@ -293,6 +297,8 @@ export const fabricVariants = pgTable(
       .references(() => colors.id),
     supplierColorCode: text("supplier_color_code"),
     pantone: text("pantone"),
+    /** Set when this colour's supply differs from the offer's, e.g. a limited-edition colour. */
+    repeatSupply: repeatSupply("repeat_supply"),
     isActive: boolean("is_active").notNull().default(true),
   },
   (t) => [uniqueIndex("fabric_variants_color").on(t.fabricId, t.colorId)],

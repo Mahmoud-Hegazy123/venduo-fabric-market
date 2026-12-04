@@ -88,6 +88,14 @@ export const fabricInput = z.object({
   shrinkagePct: z.number().min(0).max(50).nullable().optional(),
   sanforized: z.boolean().default(false),
   colorKeys: z.array(z.string()).default([]),
+  /** The supplier's own code for each colour, by colour key, e.g. {black: "7093"}. */
+  colorCodes: z.record(z.string(), z.string()).default({}),
+  /** Colours the supplier offers as a limited edition, while the fabric itself is restocked. */
+  limitedColors: z.array(z.string()).default([]),
+  /** Season or collection, e.g. "Winter 2027". */
+  season: z.string().trim().nullable().optional(),
+  /** Where each field came from (supplier, calculated, inferred, confirmed). */
+  fieldSources: z.record(z.string(), z.enum(["supplier", "calculated", "inferred", "confirmed"])).default({}),
   /** Garment keys the fabric suits. */
   endUses: z.array(z.string()).default([]),
   performance: z.array(z.string()).default([]),

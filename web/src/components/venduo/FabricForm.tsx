@@ -5,6 +5,7 @@ import { useState } from "react";
 import { api, ApiError } from "@/lib/api-client";
 import type { FabricInput } from "@/lib/catalog-input";
 import { loc } from "@/lib/i18n";
+import type { Source, Warning } from "@/lib/fabric-inference";
 import type { FormLists } from "@/server/services/catalog";
 import { useI18n } from "../I18nProvider";
 
@@ -16,13 +17,29 @@ const EMPTY = (fabricTypeKey: string): FabricInput => ({
   supplierRef: "", nameEn: "", nameAr: "", fabricTypeKey, structureKey: null, gsm: null, glm: null, widthCm: null, widthForm: null,
   fibers: [{ fiber: "cotton", pct: 100, recycled: false }], compositionEn: "", compositionAr: "", stretch: null, stretchPct: null,
   finishStateKey: "dyed", patternTypeKey: "solid", patternMethodKey: null, opacity: null, drape: null, originCountry: null, careInstructions: null,
-  shrinkagePct: null, sanforized: false, colorKeys: [], endUses: [], performance: [], attributes: {}, swatch: null,
+  shrinkagePct: null, sanforized: false, colorKeys: [], colorCodes: {}, limitedColors: [], season: null, fieldSources: {}, endUses: [], performance: [], attributes: {}, swatch: null,
   offer: { unit: "m", rollSize: null, rollSizeUnit: null, moq: 0, leadDaysMin: null, leadDaysMax: null, repeatSupply: "regular", customColor: false, customColorMoq: null, prices: [{ minQty: 1, price: null }] },
   samples: ["swatch", "metre", "hanger"], isActive: true,
 });
 
+/** Field each form control edits, for its source badge. */
+const FIELD_OF: Record<string, string> = {
+  "f-name-en": "nameEn", "f-name-ar": "nameAr", "f-ref": "supplierRef", "f-type": "fabricTypeKey", "f-gsm": "gsm", "f-width": "widthCm",
+  "f-form": "widthForm", "f-glm": "glm", "f-finish": "finishStateKey", "f-pattern": "patternTypeKey", "f-opacity": "opacity", "f-drape": "drape",
+  "f-unit": "unit", "f-season": "season",
+};
+
 /** Add or edit a fabric: what it is (type, fibres, look) and how it is sold (unit, minimum, prices, samples). */
-export function FabricForm({ supplierId, fabricId, initial, lists }: { supplierId: number; fabricId?: number; initial?: FabricInput; lists: FormLists }) {
+export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSaved }: {
+  supplierId: number;
+  fabricId?: number;
+  initial?: FabricInput;
+  lists: FormLists;
+  /** From a catalog read: what to ask the supplier, what to check, likely types. */
+  notes?: { missing: string[]; warnings: Warning[]; typeCandidates: string[]; uses?: { seen: string[]; suggested: string[] } };
+  /** Called after saving instead of going back to the supplier page. */
+  onSaved?: (id: number) => void;
+}) {
   const { t, lang } = useI18n();
   const router = useRouter();
   const [v, setV] = useState<FabricInput>(initial ?? EMPTY(lists.fabricTypes[0]?.key ?? ""));
@@ -32,8 +49,15 @@ export function FabricForm({ supplierId, fabricId, initial, lists }: { supplierI
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const set = <K extends keyof FabricInput>(k: K, value: FabricInput[K]) => setV((s) => ({ ...s, [k]: value }));
-  const setOffer = <K extends keyof FabricInput["offer"]>(k: K, value: FabricInput["offer"][K]) => setV((s) => ({ ...s, offer: { ...s.offer, [k]: value } }));
+  // Editing a field that came from a catalog marks it as confirmed by the team.
+  const confirm = (sources: FabricInput["fieldSources"], k: string) => (sources[k] ? { ...sources, [k]: "confirmed" as const } : sources);
+  const set = <K extends keyof FabricInput>(k: K, value: FabricInput[K]) => setV((s) => ({ ...s, [k]: value, fieldSources: confirm(s.fieldSources, k as string) }));
+  const setOffer = <K extends keyof FabricInput["offer"]>(k: K, value: FabricInput["offer"][K]) =>
+    setV((s) => ({ ...s, offer: { ...s.offer, [k]: value }, fieldSources: confirm(s.fieldSources, k as string) }));
+  const badge = (field: string | undefined) => {
+    const src = field ? (v.fieldSources[field] as Source | undefined) : undefined;
+    return src ? <span className={`src-badge src-${src}`}>{t(`src.${src}`)}</span> : null;
+  };
   const numOrNull = (s: string) => (s.trim() === "" ? null : Number(s));
   const toggle = (k: "colorKeys" | "endUses" | "performance", key: string) => set(k, v[k].includes(key) ? v[k].filter((x) => x !== key) : [...v[k], key]);
   const setAttr = (key: string, value: string | boolean | string[] | undefined) => {
@@ -61,8 +85,10 @@ export function FabricForm({ supplierId, fabricId, initial, lists }: { supplierI
       offer: { ...v.offer, prices: tiers.filter((tier) => tier.minQty !== "").map((tier) => ({ minQty: Number(tier.minQty), price: numOrNull(tier.price) })) },
     };
     try {
+      let savedId = fabricId;
       if (fabricId) await api(`/api/venduo/fabrics/${fabricId}`, { method: "PUT", body });
-      else await api(`/api/venduo/suppliers/${supplierId}/fabrics`, { body });
+      else savedId = (await api<{ id: number }>(`/api/venduo/suppliers/${supplierId}/fabrics`, { body })).id;
+      if (onSaved) { onSaved(savedId!); setBusy(false); return; }
       router.push(`/venduo/suppliers/${supplierId}`);
       router.refresh();
     } catch (err) {
@@ -73,14 +99,14 @@ export function FabricForm({ supplierId, fabricId, initial, lists }: { supplierI
 
   const input = (id: string, label: string, value: string | number | null | undefined, onChange: (s: string) => void, opts: { required?: boolean; dir?: "ltr" | "rtl"; numeric?: boolean; hint?: string } = {}) => (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id}>{label} {badge(FIELD_OF[id])}</label>
       <input id={id} className="input" required={opts.required} dir={opts.dir} inputMode={opts.numeric ? "decimal" : undefined} value={value ?? ""} onChange={(e) => onChange(e.target.value)} />
       {opts.hint && <span className="muted small">{opts.hint}</span>}
     </div>
   );
   const select = (id: string, label: string, value: string | null | undefined, onChange: (s: string | null) => void, options: { value: string; label: string }[], empty: string | null = "—") => (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id}>{label} {badge(FIELD_OF[id])}</label>
       <select id={id} className="select" value={value ?? ""} onChange={(e) => onChange(e.target.value || null)}>
         {empty !== null && <option value="">{empty}</option>}
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -91,6 +117,24 @@ export function FabricForm({ supplierId, fabricId, initial, lists }: { supplierI
 
   return (
     <form className="stack-lg" onSubmit={submit}>
+      {notes && (notes.missing.length > 0 || notes.warnings.length > 0 || notes.typeCandidates.length > 1 || !!notes.uses?.suggested.length) && (
+        <section className="panel section draft-notes">
+          {notes.typeCandidates.length > 1 && (
+            <p><b>{t("pdf.types")}:</b> {notes.typeCandidates.map((k) => { const x = lists.fabricTypes.find((ft) => ft.key === k); return x ? name(x) : k; }).join(" / ")}</p>
+          )}
+          {notes.uses && notes.uses.suggested.length > 0 && (
+            <p>
+              <b>{t("fform.garments")}:</b>{" "}
+              {notes.uses.seen.length > 0 && <>{t("pdf.usesSeen")}: {notes.uses.seen.map((k) => { const g = lists.garments.find((x) => x.key === k); return g ? name(g) : k; }).join("، ")} · </>}
+              {t("pdf.usesSuggested")}: {notes.uses.suggested.map((k) => { const g = lists.garments.find((x) => x.key === k); return g ? name(g) : k; }).join("، ")}
+            </p>
+          )}
+          {notes.missing.length > 0 && <p><b>{t("pdf.missing")}:</b> {notes.missing.map((m) => t(`missing.${m}` as never)).join("، ")}</p>}
+          {notes.warnings.length > 0 && (
+            <div><b>{t("pdf.warnings")}:</b><ul>{notes.warnings.map((w, i) => <li key={i}>{t(`warn.${w.key}` as never, w.values)}</li>)}</ul></div>
+          )}
+        </section>
+      )}
       <section className="panel section">
         <h2>{t("fform.basics")}</h2>
         <div className="form-grid">
@@ -98,7 +142,7 @@ export function FabricForm({ supplierId, fabricId, initial, lists }: { supplierI
           {input("f-name-ar", t("fform.nameAr"), v.nameAr, (s) => set("nameAr", s), { required: true, dir: "rtl" })}
           {input("f-ref", t("fform.ref"), v.supplierRef, (s) => set("supplierRef", s), { required: true, dir: "ltr" })}
           <div className="field">
-            <label htmlFor="f-type">{t("fform.type")}</label>
+            <label htmlFor="f-type">{t("fform.type")} {badge("fabricTypeKey")}</label>
             <select id="f-type" className="select" required value={v.fabricTypeKey} onChange={(e) => setV((s) => ({ ...s, fabricTypeKey: e.target.value, structureKey: null, attributes: {} }))}>
               {lists.constructions.map((c) => {
                 const group = lists.fabricTypes.filter((x) => x.construction === c.key);
@@ -116,6 +160,7 @@ export function FabricForm({ supplierId, fabricId, initial, lists }: { supplierI
             usualStructure ? t("fform.structureUsual", { name: name(usualStructure) }) : t("fform.structureNone"))}
           {input("f-gsm", t("fform.gsm"), v.gsm, (s) => set("gsm", numOrNull(s)), { numeric: true })}
           {input("f-width", t("fform.width"), v.widthCm, (s) => set("widthCm", numOrNull(s)), { numeric: true })}
+          {input("f-season", t("fform.season"), v.season, (s) => set("season", s || null))}
           {knit
             ? select("f-form", t("fform.widthForm"), v.widthForm, (s) => set("widthForm", s as FabricInput["widthForm"]), [{ value: "open", label: t("fform.open") }, { value: "tubular", label: t("fform.tubular") }])
             : input("f-glm", t("fform.glm"), v.glm, (s) => set("glm", numOrNull(s)), { numeric: true })}
@@ -126,7 +171,7 @@ export function FabricForm({ supplierId, fabricId, initial, lists }: { supplierI
       </section>
 
       <section className="panel section">
-        <h2>{t("fform.composition")}</h2>
+        <h2>{t("fform.composition")} {badge("fibers")}</h2>
         {fibers.map((f, i) => (
           <div key={i} className="row">
             <select className="select" style={{ maxWidth: 200 }} aria-label={t("fform.fiber")} value={f.fiber} onChange={(e) => setFibers(fibers.map((x, j) => (j === i ? { ...x, fiber: e.target.value } : x)))}>
@@ -211,16 +256,18 @@ export function FabricForm({ supplierId, fabricId, initial, lists }: { supplierI
       </section>
 
       <section className="panel section">
-        <h2>{t("fform.colours")}</h2>
+        <h2>{t("fform.colours")} {badge("colorKeys")}</h2>
         <div className="row">
           {lists.colors.map((c) => (
             <button type="button" key={c.key} className={`chip${v.colorKeys.includes(c.key) ? " on" : ""}`} onClick={() => toggle("colorKeys", c.key)} aria-pressed={v.colorKeys.includes(c.key)}>
               <span className="swatch" style={{ background: c.swatch }} />
               {name(c)}
+              {v.colorKeys.includes(c.key) && v.colorCodes[c.key] && <span className="muted small ltr"> · {v.colorCodes[c.key]}</span>}
+              {v.limitedColors.includes(c.key) && <span className="muted small"> · Limited</span>}
             </button>
           ))}
         </div>
-        <h2>{t("fform.garments")}</h2>
+        <h2>{t("fform.garments")} {badge("endUses")}</h2>
         <div className="row">
           {lists.garments.map((g) => (
             <button type="button" key={g.key} className={`chip${v.endUses.includes(g.key) ? " on" : ""}`} onClick={() => toggle("endUses", g.key)} aria-pressed={v.endUses.includes(g.key)}>

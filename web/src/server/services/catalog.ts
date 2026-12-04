@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, lte, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
+import * as REF from "@/db/reference-data";
 import type { FabricFilters } from "@/lib/filters";
 import { NotFoundError } from "../errors";
 import { catalogSections } from "./catalog-snapshot";
@@ -435,7 +436,7 @@ export async function formLists() {
   ]);
   return {
     constructions: cons.map(ref),
-    fabricTypes: types.map((t) => ({ ...ref(t), construction: t.constructionKey, structure: t.structureKey })),
+    fabricTypes: types.map((t) => ({ ...ref(t), construction: t.constructionKey, structure: t.structureKey, terms: REF.FABRIC_TYPES.find((x) => x[0] === t.key)?.[4] ?? [] })),
     structures: strs.map((x) => ({ ...ref(x), construction: x.constructionKey })),
     fibers: fibs.map(ref),
     finishStates: fins.map(ref),
@@ -443,7 +444,7 @@ export async function formLists() {
     patternMethods: meths.map(ref),
     performance: perf.map(ref),
     countries: ctry.map((c) => ({ key: c.code, nameEn: c.nameEn, nameAr: c.nameAr })),
-    colors: cols.map((c) => ({ key: c.key, nameEn: c.nameEn, nameAr: c.nameAr, swatch: c.swatch })),
+    colors: cols.map((c) => ({ key: c.key, nameEn: c.nameEn, nameAr: c.nameAr, swatch: c.swatch, family: c.familyKey })),
     garments: gars.map(ref),
     sections: secs.map((x) => ({ types: x.types, filters: x.filters })),
   };

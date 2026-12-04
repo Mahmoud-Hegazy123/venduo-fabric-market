@@ -52,6 +52,9 @@ export async function syncReferenceData(tx: Exec) {
     .values(sorted(REF.COUNTRIES).map(({ row: [code, nameEn, nameAr], sort }) => ({ code, nameEn, nameAr, sort })))
     .onConflictDoUpdate({ target: S.countries.code, set: names });
 
+  await tx.insert(S.colors)
+    .values(REF.EXTRA_COLORS.map(([key, nameEn, nameAr, swatch, familyKey]) => ({ key, nameEn, nameAr, swatch, familyKey })))
+    .onConflictDoUpdate({ target: S.colors.key, set: fromInsert("nameEn", "nameAr", "swatch", "familyKey") });
   for (const [colorKey, family] of Object.entries(REF.COLOR_FAMILY_OF)) {
     await tx.update(S.colors).set({ familyKey: family }).where(eq(S.colors.key, colorKey));
   }

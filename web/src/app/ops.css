@@ -201,3 +201,15 @@
   .ops .req-item > :last-child { grid-column: 1 / -1; }
   .ops .btn { min-height: 44px; }
 }
+
+/* Where a field's value came from (catalog reads). */
+.ops .src-badge{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;margin-inline-start:6px;vertical-align:middle}
+.ops .src-supplier{background:#e7f1ec;color:#1b6b48}
+.ops .src-calculated{background:#e8eefb;color:#2c4fa3}
+.ops .src-inferred{background:#fdf1d8;color:#8a5a00}
+.ops .src-confirmed{background:#eceef1;color:#4a5260}
+.ops .draft-notes{background:#fffaf0;border-color:#f0dfb6}
+.ops .draft-notes ul{margin:4px 0 0;padding-inline-start:20px}
+.ops .pdf-pages{display:flex;gap:6px;flex-wrap:wrap}
+.ops .pdf-pages img{height:90px;border:1px solid var(--line, #ddd);border-radius:6px}
+.ops .draft-card{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}

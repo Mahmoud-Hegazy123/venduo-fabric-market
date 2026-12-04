@@ -14,7 +14,7 @@ type Exec = Tx | typeof db;
 
 /** Creates the fabric when `fabricId` is null, else replaces its description. Returns its id. */
 export async function writeFabric(tx: Tx, supplierId: number, fabricId: number | null, input: FabricInput, opts: { updatedAt?: Date } = {}) {
-  const { fibers, colorKeys, endUses, performance, offer, samples, ...fields } = input;
+  const { fibers, colorKeys, colorCodes, limitedColors, endUses, performance, offer, samples, ...fields } = input;
   const values = {
     ...fields,
     compositionEn: fields.compositionEn || compositionText(fibers, "en"),
@@ -31,12 +31,17 @@ export async function writeFabric(tx: Tx, supplierId: number, fabricId: number |
   await tx.insert(S.fabricFibers).values(fibers.map((f) => ({ fabricId: fabricRow, fiberKey: f.fiber, pct: f.pct, recycled: f.recycled })));
 
   // Colours: keep variant ids stable and hide colours no longer offered, so past requests stay intact.
-  const colorRows = colorKeys.length ? await tx.select({ id: S.colors.id }).from(S.colors).where(inArray(S.colors.key, colorKeys)) : [];
-  if (colorRows.length) {
+  const colorRows = colorKeys.length ? await tx.select({ id: S.colors.id, key: S.colors.key }).from(S.colors).where(inArray(S.colors.key, colorKeys)) : [];
+  for (const c of colorRows) {
+    const variant = {
+      supplierColorCode: colorCodes[c.key] ?? null,
+      repeatSupply: limitedColors.includes(c.key) ? ("limited" as const) : null,
+      isActive: true,
+    };
     await tx
       .insert(S.fabricVariants)
-      .values(colorRows.map((c) => ({ fabricId: fabricRow, colorId: c.id })))
-      .onConflictDoUpdate({ target: [S.fabricVariants.fabricId, S.fabricVariants.colorId], set: { isActive: true } });
+      .values({ fabricId: fabricRow, colorId: c.id, ...variant })
+      .onConflictDoUpdate({ target: [S.fabricVariants.fabricId, S.fabricVariants.colorId], set: variant });
   }
   await tx
     .update(S.fabricVariants)
@@ -81,7 +86,7 @@ export async function readFabricInput(exec: Exec, id: number): Promise<{ supplie
   const [fiberRows, colorRows, endUseRows, perfRows, [offer], sampleRows] = await Promise.all([
     exec.select().from(S.fabricFibers).where(eq(S.fabricFibers.fabricId, id)),
     exec
-      .select({ key: S.colors.key })
+      .select({ key: S.colors.key, code: S.fabricVariants.supplierColorCode, repeatSupply: S.fabricVariants.repeatSupply })
       .from(S.fabricVariants)
       .innerJoin(S.colors, eq(S.colors.id, S.fabricVariants.colorId))
       .where(and(eq(S.fabricVariants.fabricId, id), eq(S.fabricVariants.isActive, true)))
@@ -121,6 +126,10 @@ export async function readFabricInput(exec: Exec, id: number): Promise<{ supplie
       shrinkagePct: f.shrinkagePct,
       sanforized: f.sanforized,
       colorKeys: colorRows.map((c) => c.key),
+      colorCodes: Object.fromEntries(colorRows.filter((c) => c.code).map((c) => [c.key, c.code!])),
+      limitedColors: colorRows.filter((c) => c.repeatSupply === "limited").map((c) => c.key),
+      season: f.season,
+      fieldSources: f.fieldSources,
       endUses: endUseRows.map((e) => e.garmentKey),
       performance: perfRows.map((p) => p.propertyKey),
       attributes: f.attributes as FabricInput["attributes"],

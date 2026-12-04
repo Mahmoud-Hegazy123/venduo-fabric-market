@@ -8,6 +8,7 @@ import { sql } from "drizzle-orm";
 import { db, schema } from "../index";
 import { DEMO_USERS } from "../../server/demo-users";
 import { COLOR_FAMILY_OF } from "../reference-data";
+import { syncReferenceData } from "../../server/services/catalog-reference";
 import { writeFabric } from "../../server/services/fabric-write";
 import catalog from "./catalog.json";
 import { prototypeFabricInput } from "./prototype";
@@ -35,6 +36,8 @@ async function main() {
     .returning();
   const colorId = new Map(colorRows.map((c) => [c.key, c.id]));
   await db.insert(schema.garments).values(catalog.garments);
+  // The colours list was just reset: put the reference colours (and families) back.
+  await syncReferenceData(db);
 
   const supplierRows = await db
     .insert(schema.suppliers)
