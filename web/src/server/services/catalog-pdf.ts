@@ -26,6 +26,7 @@ For each fabric:
 - gsm: weight in grams per square metre ("G.S.M", "وزن", "جم").
 - widthCm: width in cm ("Width", "عرض").
 - metersPerKg: metres per kilo ("Meterage", "المد"), e.g. 1.7.
+- shrinkagePct: shrinkage after washing in %, if printed ("Shrinkage", "انكماش", "شرينك").
 - colors: every colour swatch shown, in order. code: the number printed under it. name: a printed colour name if any (e.g. "Off White"). group: the heading it sits under (e.g. "Light and Dark Blue colors"). hex: the swatch's colour sampled from the image as #rrggbb. limited: true when it sits under a "Limited Edition" heading.
 - garments: garment keys matching the product photos in the catalog. Garment keys: ${lists.garments.map((g) => `${g.key} (${g.nameEn})`).join(", ")}. Sweatshirts count as hoodies.
 - fabricTypeGuesses: up to 3 fabric type keys this fabric most likely is, best first, judged from the construction, weight, composition, texture close-ups and the garments. Fabric type keys: ${lists.fabricTypes.map((t) => `${t.key} (${t.nameEn}, ${t.construction}${t.terms?.length ? `; also called ${t.terms.slice(0, 6).join(", ")}` : ""})`).join(", ")}. A catalog giving "metres per kilo" is a knit. A smooth, double-faced knit ("double jersey") is interlock; brushed inside is melton; small loops inside is french_terry.`;
@@ -50,6 +51,7 @@ const SCHEMA = (lists: InferenceLists) => ({
           gsm: { type: "NUMBER", nullable: true },
           widthCm: { type: "NUMBER", nullable: true },
           metersPerKg: { type: "NUMBER", nullable: true },
+          shrinkagePct: { type: "NUMBER", nullable: true },
           colors: {
             type: "ARRAY",
             items: {

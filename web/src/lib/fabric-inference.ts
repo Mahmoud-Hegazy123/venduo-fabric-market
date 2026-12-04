@@ -22,6 +22,8 @@ export type Extracted = {
   fibers?: { fiber: string; pct: number }[] | null;
   gsm?: number | null;
   widthCm?: number | null;
+  /** Shrinkage after washing, %, when the catalog gives it. */
+  shrinkagePct?: number | null;
   /** Metres one kilo gives ("المد"). */
   metersPerKg?: number | null;
   colors?: { code?: string | null; name?: string | null; group?: string | null; hex?: string | null; limited?: boolean | null }[] | null;
@@ -122,6 +124,16 @@ export function matchColor(c: NonNullable<Extracted["colors"]>[number], colors: 
   return pool.map((x) => ({ key: x.key, d: dist(rgb, hexRgb(x.swatch)!) + (family && x.family !== family ? 30 : 0) })).sort((a, b) => a.d - b.d)[0]?.key ?? null;
 }
 
+/**
+ * Usual shrinkage when the supplier doesn't give it: 5% for 100% cotton, 2% when there is polyester.
+ * Other compositions are left to ask the supplier.
+ */
+export function usualShrinkage(fibers: { fiber: string; pct: number }[]): number | null {
+  if (fibers.some((f) => f.fiber === "polyester" && f.pct > 0)) return 2;
+  if (fibers.length && fibers.every((f) => f.fiber === "cotton")) return 5;
+  return null;
+}
+
 /** A draft fabric from what a catalog says, with every field's source. */
 export function inferFabric(x: Extracted, lists: InferenceLists): Draft {
   const sources: Record<string, Source> = {};
@@ -214,13 +226,15 @@ export function inferFabric(x: Extracted, lists: InferenceLists): Draft {
   // Selling terms are rarely in a catalog: sensible defaults, listed as missing.
   const unit = knit || mpk ? "kg" : "m";
   sources.unit = "inferred";
-  missing.push("price", "minimumOrder", "rollSize", "shrinkage");
+  missing.push("price", "minimumOrder", "rollSize");
+  const shrinkagePct = set("shrinkagePct", x.shrinkagePct, "supplier") ?? set("shrinkagePct", usualShrinkage(fibers), "inferred");
+  if (shrinkagePct === null) missing.push("shrinkage");
 
   return {
     input: {
       supplierRef, nameEn, nameAr, fabricTypeKey, structureKey: null, gsm, glm, widthCm, widthForm, fibers,
       compositionEn: "", compositionAr: "", stretch: null, stretchPct: null, finishStateKey, patternTypeKey, patternMethodKey: null,
-      opacity, drape, originCountry: null, careInstructions: null, shrinkagePct: null, sanforized: false,
+      opacity, drape, originCountry: null, careInstructions: null, shrinkagePct, sanforized: false,
       colorKeys, colorCodes, limitedColors, season, fieldSources: sources, endUses, performance: [], attributes: {}, swatch: null,
       offer: { unit, rollSize: null, rollSizeUnit: null, moq: 0, leadDaysMin: null, leadDaysMax: null, repeatSupply: "regular", customColor: false, customColorMoq: null, prices: [{ minQty: 1, price: null }] },
       samples: ["swatch", "metre", "hanger"],

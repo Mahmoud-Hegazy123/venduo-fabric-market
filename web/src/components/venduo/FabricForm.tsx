@@ -26,7 +26,7 @@ const EMPTY = (fabricTypeKey: string): FabricInput => ({
 const FIELD_OF: Record<string, string> = {
   "f-name-en": "nameEn", "f-name-ar": "nameAr", "f-ref": "supplierRef", "f-type": "fabricTypeKey", "f-gsm": "gsm", "f-width": "widthCm",
   "f-form": "widthForm", "f-glm": "glm", "f-finish": "finishStateKey", "f-pattern": "patternTypeKey", "f-opacity": "opacity", "f-drape": "drape",
-  "f-unit": "unit", "f-season": "season",
+  "f-unit": "unit", "f-season": "season", "f-shrinkage": "shrinkagePct",
 };
 
 /** Add or edit a fabric: what it is (type, fibres, look) and how it is sold (unit, minimum, prices, samples). */

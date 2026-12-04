@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import { SECTIONS } from "@/db/reference-data";
 import { fabricInput, type FabricInput } from "@/lib/catalog-input";
 import { parseFibers } from "@/lib/composition";
+import { usualShrinkage } from "@/lib/fabric-inference";
 import type { CurrentUser } from "../current-user";
 import { ValidationError } from "../errors";
 import { getSupplier } from "./catalog";
@@ -38,7 +39,7 @@ export const IMPORT_COLUMNS: Column[] = [
   { key: "drape", header: "drape", help: "high / medium / low", width: 8 },
   { key: "origin", header: "origin", help: "Country code or name, e.g. EG", width: 8 },
   { key: "care", header: "care", help: "Care instructions", width: 18 },
-  { key: "shrinkage_pct", header: "shrinkage_pct", help: "Shrinkage after wash, %", width: 12 },
+  { key: "shrinkage_pct", header: "shrinkage_pct", help: "Shrinkage after wash, %. Empty: 5% for 100% cotton, 2% with polyester", width: 12 },
   { key: "sanforized", header: "sanforized", help: "yes / no", width: 10 },
   { key: "colors", header: "colors", help: "Comma separated colour codes or names (see Lists sheet)", width: 24 },
   { key: "garments", header: "garments", help: "What it is good for: comma separated garment codes or names (see Lists sheet)", width: 20 },
@@ -254,7 +255,9 @@ function rowToInput(get: (key: string) => string, lk: Lookups, problems: string[
     drape: lower("drape"),
     originCountry: code(lk.country, get("origin"), "country"),
     careInstructions: get("care") || null,
-    shrinkagePct: num(get("shrinkage_pct"), "shrinkage_pct", problems),
+    // Not given: the usual shrinkage for the composition (5% pure cotton, 2% with polyester).
+    shrinkagePct: num(get("shrinkage_pct"), "shrinkage_pct", problems) ?? usualShrinkage(fibers),
+    fieldSources: get("shrinkage_pct") || usualShrinkage(fibers) === null ? {} : { shrinkagePct: "inferred" },
     sanforized: yes(get("sanforized"), false),
     colorKeys: codes(lk.color, get("colors"), "colour"),
     endUses: codes(lk.garment, get("garments"), "garment"),

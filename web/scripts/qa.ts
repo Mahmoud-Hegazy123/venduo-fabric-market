@@ -169,6 +169,7 @@ async function main() {
   check("import preview: 1 to add, 1 with problems, nothing saved", preview.created === 1 && preview.failed === 1 && !preview.committed, preview);
   const commit = (await ops.call("POST", "/api/venduo/suppliers/3/import?commit=1", form())).data as { committed: boolean };
   const imported = ((await brand.call("GET", "/api/catalog")).data as Catalog).fabrics.find((f) => f.ref === ref);
+  check("import: missing shrinkage = 2% when there is polyester", imported?.shr === 2, imported?.shr);
   check("import saved the valid row as melton with its details", commit.committed && imported?.fabricType === "melton" && imported.col.length === 2 && imported.attrs.yarn === "combed", imported);
 
   /* ---------- requests ---------- */
