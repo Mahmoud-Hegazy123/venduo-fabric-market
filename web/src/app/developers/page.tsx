@@ -51,6 +51,9 @@ const MATCH_RESPONSE = `{
   "ignored": []
 }`;
 
+const BROWSE_REQUEST = `curl "https://venduo-fabric-market.vercel.app/api/v1/fabrics?garment=hoodies&fabricType=melton,french_terry&colors=black&quantity=300&sort=price&limit=24&page=1" \\
+  -H "Authorization: Bearer vfk_live_..."`;
+
 const COMPARE_REQUEST = `curl -X POST https://venduo-fabric-market.vercel.app/api/v1/fabrics/compare \\
   -H "Authorization: Bearer vfk_test_…" \\
   -H "Content-Type: application/json" \\
@@ -126,13 +129,26 @@ export default function DevelopersPage() {
         <p>
           Send 2 to 4 fabric ids and, optionally, the quantity. You get the fabrics plus comparison <code>rows</code>; each row has the values
           in the same order, <code>differs</code>, and <code>best</code> (the index of the best fabric for that row, or null).
-          Prices aren&apos;t ranked when the fabrics are sold in different units.
+          Prices aren&apos;t ranked when the fabrics are sold in different units. Rows start with price, repeat supply, minimum order and lead time.
         </p>
         <pre style={{ overflowX: "auto", background: "var(--paper)", padding: 14, borderRadius: 8, direction: "ltr" }}>{COMPARE_REQUEST}</pre>
       </section>
 
       <section className="panel section">
-        <h2>3. More</h2>
+        <h2>3. Browse: <code>GET /api/v1/fabrics</code></h2>
+        <p>
+          Every fabric that fits the filters, a page at a time. Filters are optional and strict: <code>garment</code>, <code>fabricType</code> (one or more),
+          {" "}<code>gsmMin</code>, <code>gsmMax</code>, <code>stretch</code>, <code>colors</code> (one or more), <code>maxPrice</code>, <code>quantity</code> (price at
+          this quantity; fabrics with a higher minimum order are left out), <code>regularSupplyOnly</code>, <code>text</code>. Sort with <code>sort</code>
+          {" "}(<code>suited</code>, <code>price</code>, <code>weight</code>, <code>weight_desc</code>, <code>newest</code>); page with <code>limit</code> (24, up to 50) and
+          {" "}<code>page</code>. The response has <code>total</code>, <code>nextPage</code>, the fabrics (same object as below) and <code>facets</code>: counts per
+          fabric type, colour and weight band, each ignoring its own filter.
+        </p>
+        <pre style={{ overflowX: "auto", background: "var(--paper)", padding: 14, borderRadius: 8, direction: "ltr" }}>{BROWSE_REQUEST}</pre>
+      </section>
+
+      <section className="panel section">
+        <h2>4. More</h2>
         <ul>
           <li><code>GET /api/v1/fabrics/&#123;id&#125;?quantity=300</code>: one fabric</li>
           <li><code>GET /api/v1/reference</code>: allowed fabric type, structure, garment and colour keys</li>

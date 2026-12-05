@@ -193,7 +193,7 @@ export const openapi = {
         },
         responses: {
           "200": {
-            description: "Fabrics and comparison rows. `best` is the index of the best fabric for that row, or null.",
+            description: "Fabrics and comparison rows: price (at `quantity` when sent), availability (repeat supply), minimumOrder, leadTimeDays, then the specification. `best` is the index of the best fabric for that row, or null.",
             content: {
               "application/json": {
                 schema: {
@@ -207,6 +207,58 @@ export const openapi = {
               },
             },
           },
+        },
+      },
+    },
+    "/fabrics": {
+      get: {
+        summary: "Browse fabrics: every fabric that fits the filters, sorted, a page at a time",
+        description: "All filters are optional, combinable and strict (a fabric must pass every one given). List parameters accept repeated values (?colors=black&colors=navy) or commas (?colors=black,navy). Each facet count ignores its own filter.",
+        parameters: [
+          { name: "garment", in: "query", schema: { type: "string" }, description: "Garment key from /reference, e.g. hoodies. \"sweatshirts\" is read as hoodies and \"jeans\" as trousers (said in `notes`)." },
+          { name: "fabricType", in: "query", schema: { type: "array", items: { type: "string" } }, style: "form", explode: true, description: "One or more fabric type keys" },
+          { name: "gsmMin", in: "query", schema: { type: "number" } },
+          { name: "gsmMax", in: "query", schema: { type: "number" } },
+          { name: "stretch", in: "query", schema: { type: "boolean" } },
+          { name: "colors", in: "query", schema: { type: "array", items: { type: "string" } }, style: "form", explode: true, description: "Colour keys or names (English or Arabic); a fabric in any of them passes" },
+          { name: "maxPrice", in: "query", schema: { type: "number" }, description: "Highest price per unit (EGP) at `quantity`. Fabrics without a price are left out." },
+          { name: "quantity", in: "query", schema: { type: "number" }, description: "In the fabric's unit. Sets price.atQuantity and leaves out fabrics whose minimum order is above it." },
+          { name: "regularSupplyOnly", in: "query", schema: { type: "boolean" } },
+          { name: "text", in: "query", schema: { type: "string" }, description: "Name, article code or description, English or Arabic" },
+          { name: "sort", in: "query", schema: { type: "string", enum: ["suited", "price", "weight", "weight_desc", "newest"], default: "suited" }, description: "suited = best for the garment; price = low to high (no price last); weight = light to heavy" },
+          { name: "limit", in: "query", schema: { type: "integer", default: 24, minimum: 1, maximum: 50 } },
+          { name: "page", in: "query", schema: { type: "integer", default: 1, minimum: 1 } },
+        ],
+        responses: {
+          "200": {
+            description: "A page of fabrics, the total, and counts per filter value",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    mode: { type: "string", enum: ["live", "test"] },
+                    total: { type: "integer" },
+                    page: { type: "integer" },
+                    limit: { type: "integer" },
+                    nextPage: { type: "integer", nullable: true },
+                    sort: { type: "string" },
+                    notes: { type: "array", items: { type: "string" } },
+                    fabrics: { type: "array", items: { $ref: "#/components/schemas/Fabric" } },
+                    facets: {
+                      type: "object",
+                      properties: {
+                        fabricType: { type: "array", items: { type: "object", properties: { key: { type: "string" }, name: { $ref: "#/components/schemas/Text" }, count: { type: "integer" } } } },
+                        colors: { type: "array", items: { type: "object", properties: { key: { type: "string" }, name: { $ref: "#/components/schemas/Text" }, swatch: { type: "string" }, count: { type: "integer" } } } },
+                        weightBands: { type: "array", items: { type: "object", properties: { key: { type: "string", enum: ["light", "medium", "heavy", "very_heavy"] }, name: { $ref: "#/components/schemas/Text" }, min: { type: "integer" }, max: { type: "integer", nullable: true }, count: { type: "integer" } } } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "400": { description: "Unknown garment, fabric type or colour, or a bad value" },
         },
       },
     },

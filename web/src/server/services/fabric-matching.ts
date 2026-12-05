@@ -268,6 +268,7 @@ export function compareFabrics(catalog: Catalog, ids: number[], origin: string, 
     { field: "price", label: { en: quantity ? `Price at ${quantity}` : "Price from", ar: quantity ? `السعر لـ ${quantity}` : "السعر من" }, values: list.map(price), best: sameUnit ? lowest(list.map(price)) : null, bestMeans: "lowest" },
     { field: "availability", label: { en: "Can I buy it again?", ar: "أقدر أشتريه تاني؟" }, values: list.map((f) => f.av), best: lowest(list.map((f) => ({ regular: 0, limited: 1, leftover: 2 })[f.av])), bestMeans: "most reliable" },
     { field: "minimumOrder", label: { en: "Minimum order", ar: "أقل كمية للشراء" }, values: list.map((f) => f.moq), best: sameUnit ? lowest(list.map((f) => f.moq)) : null, bestMeans: "lowest" },
+    { field: "leadTimeDays", label: { en: "Lead time (days)", ar: "مدة التوريد (أيام)" }, values: list.map((f) => ({ min: f.leadDays[0], max: f.leadDays[1] })), best: lowest(list.map((f) => f.leadDays[1] ?? f.leadDays[0])), bestMeans: "fastest" },
     { field: "fabricType", label: { en: "Fabric type", ar: "نوع القماش" }, values: list.map((f) => f.fabricType), best: null },
     { field: "composition", label: { en: "Composition", ar: "الخامة" }, values: list.map((f) => f.compEn), best: null },
     { field: "weightGsm", label: { en: "Weight (GSM)", ar: "الوزن (جم/م²)" }, values: list.map((f) => f.gsm), best: null },
@@ -279,4 +280,128 @@ export function compareFabrics(catalog: Catalog, ids: number[], origin: string, 
   ].map((r) => ({ ...r, differs: new Set(r.values.map((v) => JSON.stringify(v))).size > 1 }));
 
   return { fabrics: out, rows, pricesComparable: sameUnit };
+}
+
+/* ---------- browsing ---------- */
+
+/** A list from the query string: repeated (?colors=a&colors=b) or comma-separated (?colors=a,b). */
+const list = z.preprocess(
+  (v) => (v === undefined ? undefined : (Array.isArray(v) ? v : [v]).flatMap((x) => String(x).split(",")).map((x) => x.trim()).filter(Boolean)),
+  z.array(z.string()).optional(),
+);
+const yes = z.preprocess((v) => (v === undefined ? undefined : v === "true" || v === "1" || v === true), z.boolean().optional());
+const num = z.coerce.number().positive().optional();
+
+export const browseInput = z.object({
+  garment: z.string().optional(),
+  fabricType: list,
+  gsmMin: num,
+  gsmMax: num,
+  stretch: yes,
+  colors: list,
+  /** Highest price per unit (EGP), at `quantity` when given. Fabrics without a price are left out. */
+  maxPrice: num,
+  /** Quantity needed: the price shown is at this quantity, and fabrics whose minimum is above it are left out. */
+  quantity: num,
+  regularSupplyOnly: yes,
+  text: z.string().optional(),
+  sort: z.enum(["suited", "price", "weight", "weight_desc", "newest"]).default("suited"),
+  limit: z.coerce.number().int().min(1).max(50).default(24),
+  page: z.coerce.number().int().min(1).default(1),
+});
+export type BrowseInput = z.infer<typeof browseInput>;
+
+/** Garment names other systems use that are not keys here, read as the closest key. */
+const GARMENT_ALIASES: Record<string, string> = { sweatshirts: "hoodies", sweatshirt: "hoodies", jeans: "trousers" };
+
+/** Weight bands for the counts, in GSM. */
+const WEIGHT_BANDS = [
+  { key: "light", min: 0, max: 179, name: { en: "Light (under 180 GSM)", ar: "خفيف (أقل من 180 جم)" } },
+  { key: "medium", min: 180, max: 279, name: { en: "Medium (180–279 GSM)", ar: "متوسط (180–279 جم)" } },
+  { key: "heavy", min: 280, max: 379, name: { en: "Heavy (280–379 GSM)", ar: "تقيل (280–379 جم)" } },
+  { key: "very_heavy", min: 380, max: Infinity, name: { en: "Very heavy (380+ GSM)", ar: "تقيل جداً (380 جم وأكتر)" } },
+];
+
+/**
+ * Every fabric that fits the filters (all hard filters, all optional), sorted and a page at a time, with
+ * counts per fabric type, colour and weight band. Each count ignores its own filter, so a brand sees
+ * how many results picking another value would give.
+ */
+export function browseFabrics(catalog: Catalog, input: BrowseInput, origin: string) {
+  const idx = new CatalogIndex(catalog);
+  const notes: string[] = [];
+  const q = input.quantity;
+
+  let garment = input.garment?.trim().toLowerCase() || undefined;
+  if (garment && !catalog.garments.some((g) => g.key === garment)) {
+    const alias = GARMENT_ALIASES[garment];
+    if (!alias) throw new ValidationError(`Unknown garment "${input.garment}". See GET /api/v1/reference for the list.`);
+    notes.push(`garment "${input.garment}" is read as "${alias}"`);
+    garment = alias;
+  }
+  const types = input.fabricType ?? [];
+  const unknownTypes = types.filter((t) => !catalog.fabricTypes.some((x) => x.key === t));
+  if (unknownTypes.length) throw new ValidationError(`Unknown fabric type "${unknownTypes.join(", ")}". See GET /api/v1/reference for the list.`);
+  const colorKeys = (input.colors ?? []).map((c) => {
+    const n = norm(c);
+    const hit = catalog.colors.find((x) => [x.key, x.nameEn, x.nameAr].some((v) => norm(v) === n));
+    if (!hit) throw new ValidationError(`Unknown colour "${c}". See GET /api/v1/reference for the list.`);
+    return hit.key;
+  });
+  const textConds = input.text?.trim() ? parseQuery(idx, input.text).C.filter((c) => c.type === "text" || c.type === "type" || c.type === "section" || c.type === "col" || c.type === "prod") : [];
+
+  // Each filter on its own, so the counts can leave out their own one.
+  const filters: Record<string, (f: CatalogFabric) => boolean> = {
+    garment: (f) => !garment || f.prod.includes(garment),
+    fabricType: (f) => !types.length || (f.fabricType !== null && types.includes(f.fabricType)),
+    weight: (f) => (!input.gsmMin || f.gsm >= input.gsmMin) && (!input.gsmMax || f.gsm <= input.gsmMax),
+    stretch: (f) => input.stretch === undefined || isStretch(f) === input.stretch,
+    colors: (f) => !colorKeys.length || colorKeys.some((k) => f.col.includes(k)),
+    price: (f) => { if (!input.maxPrice) return true; const p = unitPrice(f, q ?? 0); return p != null && p <= input.maxPrice; },
+    minimum: (f) => !q || f.moq <= q,
+    supply: (f) => !input.regularSupplyOnly || f.av === "regular",
+    text: (f) => textConds.every((c) => testC(idx, f, c, true, q ?? 0)),
+  };
+  const passes = (f: CatalogFabric, skip?: string) => Object.entries(filters).every(([k, fn]) => k === skip || fn(f));
+  const found = catalog.fabrics.filter((f) => passes(f));
+
+  // Best suited: the garment among the fabric's first uses, regularly restocked, with a real photo and a
+  // price, then the most recently updated.
+  const order = { regular: 0, limited: 1, leftover: 2 };
+  const suited = (f: CatalogFabric) =>
+    (garment ? Math.max(0, 3 - f.prod.indexOf(garment)) : 0) * 4 + (2 - order[f.av]) * 2 + (f.photos.length || f.media.length ? 1 : 0) + (f.p.some((t) => t.price != null) ? 1 : 0);
+  const price = (f: CatalogFabric) => unitPrice(f, q ?? 0) ?? Infinity;
+  const sorters: Record<BrowseInput["sort"], (a: CatalogFabric, b: CatalogFabric) => number> = {
+    suited: (a, b) => suited(b) - suited(a) || a.upd - b.upd || b.id - a.id,
+    price: (a, b) => price(a) - price(b) || a.upd - b.upd,
+    weight: (a, b) => a.gsm - b.gsm || a.id - b.id,
+    weight_desc: (a, b) => b.gsm - a.gsm || a.id - b.id,
+    newest: (a, b) => a.upd - b.upd || b.id - a.id,
+  };
+  found.sort(sorters[input.sort]);
+
+  const count = <T,>(skip: string, keysOf: (f: CatalogFabric) => T[]) => {
+    const m = new Map<T, number>();
+    for (const f of catalog.fabrics) if (passes(f, skip)) for (const k of new Set(keysOf(f))) m.set(k, (m.get(k) ?? 0) + 1);
+    return m;
+  };
+  const typeCounts = count("fabricType", (f) => (f.fabricType ? [f.fabricType] : []));
+  const colourCounts = count("colors", (f) => f.col);
+  const bandCounts = count("weight", (f) => WEIGHT_BANDS.filter((b) => f.gsm >= b.min && f.gsm <= b.max).map((b) => b.key));
+
+  const start = (input.page - 1) * input.limit;
+  return {
+    total: found.length,
+    page: input.page,
+    limit: input.limit,
+    nextPage: start + input.limit < found.length ? input.page + 1 : null,
+    sort: input.sort,
+    notes,
+    fabrics: found.slice(start, start + input.limit).map((f) => fabricOut(idx, f, origin, q)),
+    facets: {
+      fabricType: catalog.fabricTypes.filter((t) => typeCounts.get(t.key)).map((t) => ({ key: t.key, name: { en: t.nameEn, ar: t.nameAr }, count: typeCounts.get(t.key)! })),
+      colors: catalog.colors.filter((c) => colourCounts.get(c.key)).map((c) => ({ key: c.key, name: { en: c.nameEn, ar: c.nameAr }, swatch: c.swatch, count: colourCounts.get(c.key)! })),
+      weightBands: WEIGHT_BANDS.map((b) => ({ key: b.key, name: b.name, min: b.min, max: Number.isFinite(b.max) ? b.max : null, count: bandCounts.get(b.key) ?? 0 })),
+    },
+  };
 }

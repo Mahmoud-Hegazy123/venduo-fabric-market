@@ -198,6 +198,15 @@ async function main() {
   const ids = m1.matches.slice(0, 2).map((m) => m.fabric.id as number);
   const cmp = (await pub("/api/v1/fabrics/compare", live, { ids })).data as { rows: { field: string }[] };
   check("compare has a fabric type row", cmp.rows.some((r) => r.field === "fabricType"));
+  check("compare has a lead time row", cmp.rows.some((r) => r.field === "leadTimeDays"));
+  type Browse = { total: number; nextPage: number | null; notes: string[]; fabrics: { id: number; weightGsm: number; fabricType: { key: string } }[]; facets: { fabricType: { key: string; count: number }[]; colors: { key: string; count: number }[]; weightBands: { count: number }[] } };
+  const b1 = (await pub("/api/v1/fabrics?garment=hoodies&limit=2", live)).data as Browse;
+  check("browse: hoodies, a page of 2, total and facets", b1.fabrics.length <= 2 && b1.total >= b1.fabrics.length && (b1.total > 2 ? b1.nextPage === 2 : b1.nextPage === null) && b1.facets.weightBands.length === 4, b1);
+  const b2 = (await pub("/api/v1/fabrics?fabricType=melton,french_terry&sort=weight&limit=50", live)).data as Browse;
+  check("browse: fabric types and weight order", b2.fabrics.every((f) => ["melton", "french_terry"].includes(f.fabricType.key)) && b2.fabrics.every((f, i, a) => !i || a[i - 1].weightGsm <= f.weightGsm));
+  const b3 = (await pub("/api/v1/fabrics?garment=sweatshirts&colors=black", live)).data as Browse;
+  check("browse: sweatshirts read as hoodies, colour counts ignore their own filter", b3.notes.some((n) => n.includes("hoodies")) && b3.facets.colors.length > 1);
+  check("browse: unknown colour is a 400", (await pub("/api/v1/fabrics?colors=rainbow", live)).status === 400);
   check("openapi documents fabricType", JSON.stringify((await client().call("GET", "/api/v1/openapi.json")).data).includes('"fabricType"'));
 
   console.log(`\n${pass}/${pass + fails.length} passed`);

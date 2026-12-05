@@ -13,6 +13,9 @@ the closest fabrics in Venduo's supplier catalogs, each with what matched and wh
 > **Added (December 2026):** each fabric has `media`, and each colour in `colors` has its `supplierCode`,
 > `chip` and `photos`. `availability` adds `status` and `stock`. `colors` now lists every supplier
 > colour (one per code), so a `key` can appear more than once. Nothing was removed.
+>
+> **Added (December 2026):** `GET /fabrics` to browse with filters, sorting, pages and counts, and a
+> `leadTimeDays` row in `/fabrics/compare`. Existing endpoints and fields are unchanged.
 
 ## Authentication
 
@@ -131,7 +134,8 @@ Response:
 }
 ```
 
-Rows, in order: `price`, `availability`, `minimumOrder`, `composition`, `weightGsm`, `widthCm`, `stretch`,
+Rows, in order: `price` (at `quantity` when sent), `availability` (repeat supply), `minimumOrder`,
+`leadTimeDays` (`{ "min", "max" }` per fabric, best = fastest), `fabricType`, `composition`, `weightGsm`, `widthCm`, `stretch`,
 `shrinkagePct`, `colors`, `supplier`. `values` follow the order of `ids`. `best` is the index of the best
 fabric for that row, or `null` when there's a tie or the row isn't ranked. `pricesComparable` is `false`
 when the fabrics are sold in different units (metre and kilo), and prices are then not ranked.
@@ -142,7 +146,59 @@ when the fabrics are sold in different units (metre and kilo), and prices are th
 
 Returns `{ "mode": "...", "fabric": { Fabric object } }`. `quantity` is optional.
 
-## 4. Allowed values
+## 4. Browse fabrics
+
+`GET /fabrics`
+
+Every fabric that fits the filters, sorted, a page at a time. All filters are optional, combinable and
+strict (a fabric must pass every one given). List parameters accept repeated values
+(`?colors=black&colors=navy`) or commas (`?colors=black,navy`).
+
+```bash
+curl "https://venduo-fabric-market.vercel.app/api/v1/fabrics?garment=hoodies&fabricType=melton,french_terry&colors=black&quantity=300&sort=price&limit=24&page=1" \
+  -H "Authorization: Bearer vfk_test_..."
+```
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `garment` | string | Garment key from `/reference`. `sweatshirts` is read as `hoodies` and `jeans` as `trousers` (said in `notes`) |
+| `fabricType` | string[] | One or more fabric type keys |
+| `gsmMin`, `gsmMax` | number | Weight range in GSM |
+| `stretch` | boolean | `true` for stretch fabrics only, `false` for none |
+| `colors` | string[] | Colour keys or names, English or Arabic; a fabric in any of them passes |
+| `maxPrice` | number | Highest price per unit (EGP) at `quantity`. Fabrics without a price are left out |
+| `quantity` | number | In the fabric's unit. Sets `price.atQuantity` and leaves out fabrics whose minimum order is above it |
+| `regularSupplyOnly` | boolean | Only fabrics the supplier regularly restocks |
+| `text` | string | Name, article code or description |
+| `sort` | string | `suited` (default: best for the garment), `price` (low to high, no price last), `weight` (light to heavy), `weight_desc`, `newest` |
+| `limit` | integer | 1 to 50, default 24 |
+| `page` | integer | From 1 |
+
+Response:
+
+```json
+{
+  "mode": "live",
+  "total": 5,
+  "page": 1,
+  "limit": 24,
+  "nextPage": null,
+  "sort": "suited",
+  "notes": [],
+  "fabrics": [ { "...": "Fabric object, as from /fabrics/{id}" } ],
+  "facets": {
+    "fabricType": [{ "key": "melton", "name": { "en": "Melton (brushed fleece)", "ar": "ميلتون موبر" }, "count": 3 }],
+    "colors": [{ "key": "black", "name": { "en": "Black", "ar": "أسود" }, "swatch": "#1d1f24", "count": 4 }],
+    "weightBands": [{ "key": "heavy", "name": { "en": "Heavy (280–379 GSM)", "ar": "تقيل (280–379 جم)" }, "min": 280, "max": 379, "count": 4 }]
+  }
+}
+```
+
+Each facet count ignores its own filter: with `colors=black`, `facets.colors` still counts every colour,
+so you can show "Navy (3)" next to the black results. Weight bands: `light` (under 180), `medium` (180–279),
+`heavy` (280–379), `very_heavy` (380 and up).
+
+## 5. Allowed values
 
 `GET /reference`
 
