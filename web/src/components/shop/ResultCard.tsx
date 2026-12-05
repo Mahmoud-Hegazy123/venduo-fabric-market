@@ -45,6 +45,7 @@ export function ResultCard({
   const sup = idx.supplier(f.sup);
   const isSaved = f.id in saved;
   const comparing = cmp.includes(f.id);
+  const photo = photoOf(idx, f, colors);
 
   const onCardClick = (e: React.MouseEvent) => {
     const el = e.target as HTMLElement;
@@ -66,7 +67,8 @@ export function ResultCard({
       }}
     >
       <div className="result-photo-wrap">
-        <img className="result-fabric-photo" src={photoOf(idx, f, colors)} width={320} height={320} alt="" loading="lazy" decoding="async" />
+        <img className="result-fabric-photo" src={photo} width={320} height={320} alt="" loading="lazy" decoding="async" />
+        {f.previews.includes(photo) && <span className="gnote">{t("Colour preview")}</span>}
         <button className="heart" aria-pressed={isSaved} aria-label={isSaved ? `${t("Saved to")} ${collectionName(f.id)}` : `${t("Save")} ${name}`} onClick={() => openSave(f.id)}>
           {isSaved ? "♥" : "♡"}
         </button>

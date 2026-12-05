@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { SECTIONS } from "@/db/reference-data";
 import { facetsOf } from "@/lib/catalog-facets";
@@ -43,7 +43,7 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
     db.select().from(fabricOffers).where(and(eq(fabricOffers.kind, "ready"), eq(fabricOffers.isActive, true))).orderBy(asc(fabricOffers.id)),
     db.select().from(offerPriceTiers).orderBy(asc(offerPriceTiers.minQty)),
     db
-      .select({ fabricId: fabricVariants.fabricId, key: colors.key })
+      .select({ fabricId: fabricVariants.fabricId, key: colors.key, code: fabricVariants.supplierColorCode })
       .from(fabricVariants)
       .innerJoin(colors, eq(colors.id, fabricVariants.colorId))
       .where(eq(fabricVariants.isActive, true))
@@ -60,7 +60,7 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
     popularFabricIds(8),
     referenceLists(),
     db
-      .select({ fabricId: fabricMedia.fabricId, url: fabricMedia.url, colorKey: colors.key })
+      .select({ fabricId: fabricMedia.fabricId, url: fabricMedia.url, colorKey: colors.key, kind: fabricMedia.kind, source: fabricMedia.source, code: sql<string | null>`${fabricMedia.meta}->>'supplierCode'` })
       .from(fabricMedia)
       .leftJoin(fabricVariants, eq(fabricVariants.id, fabricMedia.variantId))
       .leftJoin(colors, eq(colors.id, fabricVariants.colorId))
@@ -114,14 +114,20 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
       shr: f.shrinkagePct ?? 0,
       sanf: f.sanforized,
       col: (variantsOf.get(f.id) ?? []).map((v) => v.key),
+      colCodes: Object.fromEntries((variantsOf.get(f.id) ?? []).filter((v) => v.code).map((v) => [v.key, v.code!])),
       sample: samplesOf.has(f.id),
       prod: (endUsesOf.get(f.id) ?? []).map((e) => e.garmentKey),
       sw: f.swatch ?? section?.swatch ?? "",
-      photos: (mediaOf.get(f.id) ?? []).filter((m) => !m.colorKey).map((m) => m.url),
-      colorPhotos: (mediaOf.get(f.id) ?? []).reduce<Record<string, string[]>>((acc, m) => {
+      // Colour chips are small samples, not photos: they stay out of the gallery.
+      photos: (mediaOf.get(f.id) ?? []).filter((m) => !m.colorKey && m.kind !== "chip").map((m) => m.url),
+      colorPhotos: (mediaOf.get(f.id) ?? []).filter((m) => m.kind !== "chip").reduce<Record<string, string[]>>((acc, m) => {
         if (m.colorKey) acc[m.colorKey] = [...(acc[m.colorKey] ?? []), m.url];
         return acc;
       }, {}),
+      previews: (mediaOf.get(f.id) ?? []).filter((m) => m.source === "generated").map((m) => m.url),
+      media: (mediaOf.get(f.id) ?? []).map((m) => ({ url: m.url, kind: m.kind, colorKey: m.colorKey, generated: m.source === "generated", supplierCode: m.code })),
+      stock: offer.stockQty,
+      availability: offer.availability,
       upd: Math.max(1, Math.round((now - f.catalogUpdatedAt.getTime()) / 86_400_000)),
       attrs: f.attributes,
       fabricType: f.fabricTypeKey,

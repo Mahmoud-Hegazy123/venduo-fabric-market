@@ -51,10 +51,14 @@ export function specRows(idx: CatalogIndex, lang: Lang, t: (s: string) => string
     else { const op = cf.options.find((x) => x.value === v); r.push([lbl(cf), op ? lbl(op) : String(v)]); }
   }
   r.push(["Minimum order", f.moq ? t(`${f.moq} ${u}`) : t("No minimum")]);
+  if (f.availability) r.push(["Availability", t(AVAILABILITY[f.availability])]);
+  if (f.stock !== null) r.push(["In stock now", `${fmt(f.stock)} ${t(u)}`]);
   r.push(["Roll size", t(`About ${f.roll} ${f.rollUnit}`)]);
   r.push(["Sample", t(f.sample ? "Available" : "Not available")]);
   return r;
 }
+
+const AVAILABILITY = { in_stock: "In stock", made_to_order: "Made to order", out_of_stock: "Out of stock" } as const;
 
 function availText(av: CatalogFabric["av"]) {
   if (av === "regular") return "The supplier regularly restocks this fabric. Confirm current availability and quantity with them.";
@@ -128,6 +132,7 @@ export function FabricView({ id }: { id: number }) {
           <div className="gallery">
             <div className="gmain gphoto">
               <img src={gallery[Math.min(photoAt, gallery.length - 1)]} alt={pick(lang, f)} />
+              {f.previews.includes(gallery[Math.min(photoAt, gallery.length - 1)]) && <span className="gnote">{t("Colour preview made from another colour's photo, not a photo of this colour")}</span>}
             </div>
             {gallery.length > 1 && (
               <div className="thumbs" role="group" aria-label={t("Views")}>

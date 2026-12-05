@@ -28,6 +28,8 @@ export type CatalogFabric = {
   shr: number;
   sanf: boolean;
   col: string[]; // colour keys
+  /** The supplier's own code(s) for each colour, by colour key. */
+  colCodes: Record<string, string>;
   sample: boolean;
   prod: string[]; // garment keys
   sw: string;
@@ -35,6 +37,13 @@ export type CatalogFabric = {
   photos: string[];
   /** Photos of one colour, by colour key: shown when a brand picks that colour. */
   colorPhotos: Record<string, string[]>;
+  /** Which of those photos are generated colour previews (recoloured), to be labelled as approximations. */
+  previews: string[];
+  /** Every stored image, for the API: photos, colour chips and generated previews. */
+  media: { url: string; kind: string; colorKey: string | null; generated: boolean; supplierCode: string | null }[];
+  /** On hand now, in `unit`; null = not given. */
+  stock: number | null;
+  availability: "in_stock" | "made_to_order" | "out_of_stock" | null;
   upd: number; // days since the catalog was updated
   /** Rare type-specific details (yarn, wash, sheen…). */
   attrs: Record<string, unknown>;

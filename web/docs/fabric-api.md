@@ -9,6 +9,9 @@ the closest fabrics in Venduo's supplier catalogs, each with what matched and wh
 
 > **Change (December 2026):** `category` is gone. Filter with `fabricType` (a key or a list of keys from
 > `/reference`), and read `fabricType`, `construction` and `structure` on each fabric instead.
+>
+> **Added (December 2026):** each fabric has `media`, and each colour in `colors` has its `supplierCode`,
+> `chip` and `photos`. `availability` adds `status` and `stock`. Nothing was removed.
 
 ## Authentication
 
@@ -171,8 +174,18 @@ Returns the fabric type, structure, garment and colour keys you can send:
   "stretch": false,
   "stretchType": null,
   "colors": [
-    { "key": "grey", "name": { "en": "Grey", "ar": "رمادي" }, "swatch": "#8a8f99" },
-    { "key": "black", "name": { "en": "Black", "ar": "أسود" }, "swatch": "#1d1f24" }
+    {
+      "key": "grey", "name": { "en": "Grey", "ar": "رمادي" }, "swatch": "#8a8f99", "supplierCode": "7093",
+      "chip": "https://venduo-fabric-market.vercel.app/api/files/fabrics/9/chip-7093.jpg",
+      "photos": [{ "url": "https://venduo-fabric-market.vercel.app/api/files/fabrics/9/grey.jpg", "generated": false }]
+    },
+    {
+      "key": "black", "name": { "en": "Black", "ar": "أسود" }, "swatch": "#1d1f24", "supplierCode": "7001", "chip": null,
+      "photos": [{ "url": "https://venduo-fabric-market.vercel.app/api/files/fabrics/9/black-preview.jpg", "generated": true }]
+    }
+  ],
+  "media": [
+    { "url": "https://venduo-fabric-market.vercel.app/api/files/fabrics/9/grey.jpg", "kind": "swatch", "colorKey": "grey", "generated": false, "supplierCode": "7093" }
   ],
   "price": {
     "currency": "EGP",
@@ -188,7 +201,9 @@ Returns the fabric type, structure, garment and colour keys you can send:
   "availability": {
     "repeatSupply": "regular",
     "label": { "en": "Regularly restocked", "ar": "بيتنزل باستمرار" },
-    "note": "Repeat supply, not a live stock count. Venduo confirms the quantity with the supplier."
+    "status": "in_stock",
+    "stock": { "quantity": 900, "unit": "kg" },
+    "note": "Stock as last entered by the supplier. Venduo confirms the quantity with the supplier before an order."
   },
   "minimumOrder": { "quantity": 25, "unit": "kg" },
   "sampleAvailable": true,
@@ -216,12 +231,13 @@ Returns the fabric type, structure, garment and colour keys you can send:
 | `weightGsm`, `weightOz` | Weight in GSM; oz is given for denim only |
 | `widthCm` | Roll width |
 | `stretch`, `stretchType` | Has stretch (elastane or stretch denim); the kind when known, e.g. `comfort`, `super`, `four` |
-| `colors` | Colours the supplier offers |
+| `colors` | Colours the supplier offers, each with `supplierCode`, the `chip` cut from the catalog, and its `photos`. A photo with `generated: true` is a colour preview recoloured from another colour's photo: an approximation, not a photo of that colour |
+| `media` | Every image: `kind` (`swatch`, `model`, `detail`, `chip`, `preview`), `colorKey` (null = all colours), `generated`, `supplierCode` |
 | `price` | EGP per unit. `unit` is `m`, `kg` or `roll`, as the supplier sells it; `rollSize` and `rollUnit` say what a roll holds. `tiers` is the price by quantity; a `null` price means "ask for price". `atQuantity` is the price for the quantity you sent |
-| `availability` | Whether the supplier restocks it: `regular` (regularly restocked), `limited` (restock not confirmed) or `leftover` (one-off batch). This is **not** a live stock count; suppliers don't share remaining quantities, so Venduo confirms the quantity per order |
+| `availability` | `repeatSupply`: whether the supplier restocks it, `regular` (regularly restocked), `limited` (restock not confirmed) or `leftover` (one-off batch). `status`: `in_stock`, `made_to_order` or `out_of_stock`; `stock`: the quantity on hand as last entered (null when not given). Venduo still confirms the quantity per order |
 | `minimumOrder` | Smallest quantity sold, same unit as the price; `0` means no minimum |
 | `sampleAvailable` | A sample can be requested |
-| `photo` | Image URL. `illustrative: true` means it's a section illustration, not a photo of this fabric |
+| `photo` | Image URL. `illustrative: true` means it's a section illustration, not a photo of this fabric; `generated: true` means a colour preview |
 | `supplier` | Supplier name, type (`mill` or `trader`) and area |
 | `url` | The fabric's page on Venduo |
 

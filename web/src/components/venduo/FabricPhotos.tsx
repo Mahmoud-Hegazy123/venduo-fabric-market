@@ -5,7 +5,7 @@ import { api, ApiError } from "@/lib/api-client";
 import { loc } from "@/lib/i18n";
 import { useI18n } from "../I18nProvider";
 
-type Media = { id: number; url: string; kind: string; colorKey: string | null };
+type Media = { id: number; url: string; kind: string; colorKey: string | null; source?: string };
 type ColorOption = { key: string; nameEn: string; nameAr: string; swatch: string };
 
 /** A photo file as a JPEG of at most 1600 px, base64, so phone photos upload quickly. */
@@ -86,6 +86,7 @@ export function FabricPhotos({ fabricId, initial, colors }: { fabricId: number; 
           return (
             <figure key={m.id}>
               <img src={m.url} alt="" style={c ? { borderColor: c.swatch, borderWidth: 3 } : undefined} />
+              {(m.source === "generated" || m.kind === "chip") && <figcaption className="muted small">{t(m.kind === "chip" ? "photos.chip" : "photos.generated")}</figcaption>}
               {colorSelect(`photo-${m.id}-color`, m.colorKey ?? "", (v) => setColor(m.id, v), t("photos.colourOf"))}
               <button type="button" className="btn ghost small" disabled={busy} onClick={() => remove(m.id)}>{t("photos.remove")}</button>
             </figure>

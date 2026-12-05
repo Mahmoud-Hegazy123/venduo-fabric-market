@@ -73,6 +73,7 @@ export function fabricOut(idx: CatalogIndex, f: CatalogFabric, origin: string, q
   const stretchType = f.attrs.stretch ?? null;
   const c = idx.c;
   const section = f.section ? idx.section(f.section) : null;
+  const abs = (url: string) => (url.startsWith("http") ? url : `${origin}${url}`);
   return {
     id: f.id,
     code: f.ref,
@@ -104,7 +105,18 @@ export function fabricOut(idx: CatalogIndex, f: CatalogFabric, origin: string, q
     drape: f.drape,
     performance: f.performance.map((k) => named(c.performanceProperties, k)).filter((x) => x !== null),
     origin: named(c.countries, f.origin),
-    colors: f.col.map((k) => { const c = idx.color(k); return { key: k, name: { en: c?.nameEn ?? k, ar: c?.nameAr ?? k }, swatch: c?.swatch ?? null }; }),
+    colors: f.col.map((k) => {
+      const c = idx.color(k);
+      const of = f.media.filter((m) => m.colorKey === k);
+      return {
+        key: k,
+        name: { en: c?.nameEn ?? k, ar: c?.nameAr ?? k },
+        swatch: c?.swatch ?? null,
+        supplierCode: f.colCodes[k] ?? null,
+        chip: of.find((m) => m.kind === "chip") ? abs(of.find((m) => m.kind === "chip")!.url) : null,
+        photos: of.filter((m) => m.kind !== "chip").map((m) => ({ url: abs(m.url), generated: m.generated })),
+      };
+    }),
     price: {
       currency: "EGP",
       unit: f.unit,
@@ -117,14 +129,18 @@ export function fabricOut(idx: CatalogIndex, f: CatalogFabric, origin: string, q
     availability: {
       repeatSupply: f.av,
       label: { en: AVL[f.av], ar: { regular: "بيتنزل باستمرار", limited: "مش مؤكد هيتنزل تاني", leftover: "دفعة واحدة" }[f.av] },
-      note: "Repeat supply, not a live stock count. Venduo confirms the quantity with the supplier.",
+      status: f.availability,
+      stock: f.stock === null ? null : { quantity: f.stock, unit: f.unit },
+      note: "Stock as last entered by the supplier. Venduo confirms the quantity with the supplier before an order.",
     },
     minimumOrder: { quantity: f.moq, unit: f.unit },
     leadTimeDays: { min: f.leadDays[0], max: f.leadDays[1] },
     sampleAvailable: f.sample,
+    /** Every image. generated = a recoloured preview made from another colour's photo, not a photo of that colour. */
+    media: f.media.map((m) => ({ url: abs(m.url), kind: m.kind, colorKey: m.colorKey, generated: m.generated, supplierCode: m.supplierCode })),
     photo: (() => {
       const real = f.photos[0] ?? Object.values(f.colorPhotos)[0]?.[0];
-      return real ? { url: real.startsWith("http") ? real : `${origin}${real}`, illustrative: false } : { url: section?.image ? `${origin}${section.image}` : null, illustrative: true };
+      return real ? { url: abs(real), illustrative: false, generated: f.previews.includes(real) } : { url: section?.image ? `${origin}${section.image}` : null, illustrative: true };
     })(),
     supplier: { name: { en: sup.nameEn, ar: sup.nameAr }, type: sup.type, area: { en: sup.areaEn, ar: sup.areaAr } },
     url: `${origin}/brand/fabrics/${f.id}`,

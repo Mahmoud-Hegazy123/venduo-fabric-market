@@ -58,6 +58,9 @@ export const eventKind = pgEnum("event_kind", ["created", "status", "message", "
 export const fiberClass = pgEnum("fiber_class", ["natural", "regenerated", "synthetic"]);
 /** How the supplier sells: by the metre, by the kilo, or by the roll (roll size given on the offer). */
 export const saleUnit = pgEnum("sale_unit", ["m", "kg", "roll"]);
+export const availability = pgEnum("availability", ["in_stock", "made_to_order", "out_of_stock"]);
+export const importStatus = pgEnum("import_status", ["uploading", "reading", "ready", "failed"]);
+export const draftStatus = pgEnum("draft_status", ["draft", "saved", "removed"]);
 export const offerKind = pgEnum("offer_kind", ["ready", "made_to_order", "deadstock", "pre_order"]);
 export const widthForm = pgEnum("width_form", ["open", "tubular"]);
 export const stretchKind = pgEnum("stretch_kind", ["none", "two_way", "four_way"]);
@@ -263,6 +266,10 @@ export const fabricMedia = pgTable("fabric_media", {
   url: text("url").notNull(),
   kind: text("kind").notNull().default("image"),
   sort: smallint("sort").notNull().default(0),
+  /** upload = added by hand, catalog = cut from a supplier catalog, generated = a recoloured preview (not a real photo). */
+  source: text("source").notNull().default("upload"),
+  /** Where it came from: import and page, the supplier colour code, the target colour of a preview… */
+  meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
 });
 
 /* ---------- Catalog v2: what the fabric is made of, and its colours ---------- */
@@ -368,6 +375,9 @@ export const fabricOffers = pgTable(
     repeatSupply: repeatSupply("repeat_supply").notNull().default("regular"),
     customColor: boolean("custom_color").notNull().default(false),
     customColorMoq: num("custom_color_moq"),
+    /** How much is on hand now, in `unit`. Null = not given. */
+    stockQty: num("stock_qty"),
+    availability: availability("availability"),
     currency: text("currency").notNull().default("EGP"),
     isActive: boolean("is_active").notNull().default(true),
     ...timestamps,
@@ -399,6 +409,44 @@ export const sampleOptions = pgTable("sample_options", {
   price: num("price"),
   sort: smallint("sort").notNull().default(0),
 });
+
+/* ---------- Supplier catalog imports ---------- */
+
+/** One uploaded PDF catalog. The original file is kept; its fabrics wait as drafts until reviewed. */
+export const catalogImports = pgTable("catalog_imports", {
+  id: serial("id").primaryKey(),
+  supplierId: integer("supplier_id")
+    .notNull()
+    .references(() => suppliers.id),
+  fileName: text("file_name").notNull(),
+  fileBytes: integer("file_bytes").notNull(),
+  /** The original PDF, once all its parts are uploaded. */
+  pdfUrl: text("pdf_url"),
+  /** Uploaded parts while the PDF is still arriving. */
+  parts: jsonb("parts").$type<string[]>().notNull().default([]),
+  pageCount: smallint("page_count"),
+  status: importStatus("status").notNull().default("uploading"),
+  error: text("error"),
+  ...timestamps,
+});
+
+/** A fabric read from a catalog, waiting for review. Becomes a fabric only when confirmed. */
+export const catalogImportDrafts = pgTable(
+  "catalog_import_drafts",
+  {
+    id: serial("id").primaryKey(),
+    importId: integer("import_id")
+      .notNull()
+      .references(() => catalogImports.id, { onDelete: "cascade" }),
+    sort: smallint("sort").notNull().default(0),
+    /** The draft as lib/fabric-inference builds it, plus its pages and colour swatches. */
+    data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+    status: draftStatus("status").notNull().default("draft"),
+    fabricId: integer("fabric_id").references(() => fabrics.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("catalog_import_drafts_import").on(t.importId)],
+);
 
 /* ---------- Brand library ---------- */
 

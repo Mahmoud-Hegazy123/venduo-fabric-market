@@ -10,11 +10,15 @@ export const GET = handle(async (_req: Request, ctx: Ctx) => {
   return { media: await listFabricMedia(idParam((await ctx.params).id)) };
 });
 
-/** Adds photos to a fabric: {images: [{data (base64), mime, kind, colorKey?}]}. colorKey: the colour it shows; none = all colours. */
+/**
+ * Adds photos to a fabric: {images: [{data (base64), mime, kind, colorKey?, source?, meta?}]}. colorKey: the colour it
+ * shows; none = all colours. kind "preview" is a generated colour preview and is always stored as generated.
+ */
 export const POST = handle(async (req: Request, ctx: Ctx) => {
   const user = await requireVenduo();
   const { images } = await parseBody(req, z.object({
-    images: z.array(z.object({ data: z.string().min(100), mime: z.string(), kind: z.enum(["swatch", "model", "detail"]), colorKey: z.string().nullable().optional() })).min(1).max(12),
+    images: z.array(z.object({ data: z.string().min(100), mime: z.string(), kind: z.enum(["swatch", "model", "detail", "chip", "preview"]), colorKey: z.string().nullable().optional(),
+      source: z.enum(["upload", "catalog"]).optional(), meta: z.record(z.string(), z.unknown()).optional() })).min(1).max(12),
   }));
   return { media: await addFabricMedia(user, idParam((await ctx.params).id), images) };
 });

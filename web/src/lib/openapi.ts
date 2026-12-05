@@ -36,7 +36,35 @@ const fabric = {
     drape: { type: "string", enum: ["high", "medium", "low"], nullable: true },
     performance: { type: "array", items: { $ref: "#/components/schemas/Named" } },
     origin: { $ref: "#/components/schemas/Named", nullable: true, description: "Country of origin" },
-    colors: { type: "array", items: { type: "object", properties: { key: { type: "string" }, name: { $ref: "#/components/schemas/Text" }, swatch: { type: "string" } } } },
+    colors: {
+      type: "array",
+      description: "Colour variants the supplier offers, each with its own images",
+      items: {
+        type: "object",
+        properties: {
+          key: { type: "string" },
+          name: { $ref: "#/components/schemas/Text" },
+          swatch: { type: "string" },
+          supplierCode: { type: "string", nullable: true, description: "The supplier's own colour code(s)" },
+          chip: { type: "string", nullable: true, description: "The colour chip cut from the supplier's catalog" },
+          photos: { type: "array", items: { type: "object", properties: { url: { type: "string" }, generated: { type: "boolean", description: "true = a recoloured preview made from another colour's photo, not a photo of this colour" } } } },
+        },
+      },
+    },
+    media: {
+      type: "array",
+      description: "Every image of the fabric",
+      items: {
+        type: "object",
+        properties: {
+          url: { type: "string" },
+          kind: { type: "string", enum: ["swatch", "model", "detail", "chip", "preview"] },
+          colorKey: { type: "string", nullable: true, description: "The colour it shows; null = all colours" },
+          generated: { type: "boolean", description: "true = a recoloured preview, not a real photo" },
+          supplierCode: { type: "string", nullable: true },
+        },
+      },
+    },
     price: {
       type: "object",
       properties: {
@@ -51,17 +79,19 @@ const fabric = {
     },
     availability: {
       type: "object",
-      description: "Repeat supply, not a live stock count. Suppliers don't share remaining quantities; Venduo confirms them per order.",
+      description: "Repeat supply, and stock as last entered by the supplier. Venduo confirms the quantity per order.",
       properties: {
         repeatSupply: { type: "string", enum: ["regular", "limited", "leftover"], description: "regular = regularly restocked, limited = restock not confirmed, leftover = one-off batch" },
         label: { $ref: "#/components/schemas/Text" },
+        status: { type: "string", nullable: true, enum: ["in_stock", "made_to_order", "out_of_stock"] },
+        stock: { type: "object", nullable: true, properties: { quantity: { type: "number" }, unit: { type: "string", enum: ["m", "kg", "roll"] } } },
         note: { type: "string" },
       },
     },
     minimumOrder: { type: "object", properties: { quantity: { type: "number", description: "0 = no minimum" }, unit: { type: "string", enum: ["m", "kg", "roll"] } } },
     leadTimeDays: { type: "object", properties: { min: { type: "integer", nullable: true }, max: { type: "integer", nullable: true } } },
     sampleAvailable: { type: "boolean" },
-    photo: { type: "object", properties: { url: { type: "string" }, illustrative: { type: "boolean", description: "true while only a section illustration exists" } } },
+    photo: { type: "object", properties: { url: { type: "string" }, illustrative: { type: "boolean", description: "true while only a section illustration exists" }, generated: { type: "boolean", description: "true = a recoloured preview" } } },
     supplier: { type: "object", properties: { name: { $ref: "#/components/schemas/Text" }, type: { type: "string", enum: ["mill", "trader"] }, area: { $ref: "#/components/schemas/Text" } } },
     url: { type: "string", description: "Fabric page on Venduo" },
   },

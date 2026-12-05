@@ -71,6 +71,13 @@
       "when": 1796399468179,
       "tag": "0009_pdf_import_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796472364515,
+      "tag": "0010_catalog_imports",
+      "breakpoints": true
     }
   ]
 }

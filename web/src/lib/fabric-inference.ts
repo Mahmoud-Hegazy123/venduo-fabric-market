@@ -26,7 +26,10 @@ export type Extracted = {
   shrinkagePct?: number | null;
   /** Metres one kilo gives ("المد"). */
   metersPerKg?: number | null;
-  colors?: { code?: string | null; name?: string | null; group?: string | null; hex?: string | null; limited?: boolean | null }[] | null;
+  /** Each colour chip; page and box (as for photos) say where it is, to cut it out. */
+  colors?: { code?: string | null; name?: string | null; group?: string | null; hex?: string | null; limited?: boolean | null; page?: number | null; box?: number[] | null }[] | null;
+  /** The pages (1-based) that describe this fabric; covers and company pages are left out. */
+  pages?: number[] | null;
   /** Fabric type keys, most likely first. */
   fabricTypeGuesses?: string[] | null;
   /** Garment keys seen in the catalog photos. */
@@ -57,7 +60,13 @@ export type Draft = {
   uses: { seen: string[]; suggested: string[] };
   /** Where the catalog's photos of this fabric are, to cut them out of the pages. */
   photos: NonNullable<Extracted["photos"]>;
+  /** One per supplier colour, before colours are merged into ours: the code, our colour, and where its chip is. */
+  swatches: Swatch[];
+  /** The pages that describe this fabric. */
+  pages: number[];
 };
+
+export type Swatch = { code: string | null; name: string | null; hex: string | null; limited: boolean; colorKey: string | null; page: number | null; box: number[] | null };
 
 /**
  * Garments each fabric type suits, by weight: [types, lightest gsm, heaviest gsm, garments].
@@ -187,8 +196,13 @@ export function inferFabric(x: Extracted, lists: InferenceLists): Draft {
   const colorKeys: string[] = [];
   const colorCodes: Record<string, string> = {};
   const limitedOf = new Map<string, boolean[]>();
+  const swatches: Swatch[] = [];
   for (const c of x.colors ?? []) {
     const key = matchColor(c, lists.colors);
+    swatches.push({
+      code: c.code ?? null, name: c.name ?? null, hex: c.hex && /^#[0-9a-f]{6}$/i.test(c.hex) ? c.hex.toLowerCase() : null, limited: !!c.limited, colorKey: key,
+      page: c.page && c.page >= 1 ? c.page : null, box: c.box?.length === 4 ? c.box : null,
+    });
     if (!key) { warnings.push({ key: "colorUnmatched", values: { code: String(c.code ?? c.name ?? c.hex) } }); continue; }
     if (!colorKeys.includes(key)) colorKeys.push(key);
     if (c.code) colorCodes[key] = colorCodes[key] ? `${colorCodes[key]}, ${c.code}` : c.code;
@@ -230,7 +244,7 @@ export function inferFabric(x: Extracted, lists: InferenceLists): Draft {
   // Selling terms are rarely in a catalog: sensible defaults, listed as missing.
   const unit = knit || mpk ? "kg" : "m";
   sources.unit = "inferred";
-  missing.push("price", "minimumOrder", "rollSize");
+  missing.push("price", "minimumOrder", "stock", "availability", "rollSize");
   const shrinkagePct = set("shrinkagePct", x.shrinkagePct, "supplier") ?? set("shrinkagePct", usualShrinkage(fibers), "inferred");
   if (shrinkagePct === null) missing.push("shrinkage");
 
@@ -240,7 +254,7 @@ export function inferFabric(x: Extracted, lists: InferenceLists): Draft {
       compositionEn: "", compositionAr: "", stretch: null, stretchPct: null, finishStateKey, patternTypeKey, patternMethodKey: null,
       opacity, drape, originCountry: null, careInstructions: null, shrinkagePct, sanforized: false,
       colorKeys, colorCodes, limitedColors, season, fieldSources: sources, endUses, performance: [], attributes: {}, swatch: null,
-      offer: { unit, rollSize: null, rollSizeUnit: null, moq: 0, leadDaysMin: null, leadDaysMax: null, repeatSupply: "regular", customColor: false, customColorMoq: null, prices: [{ minQty: 1, price: null }] },
+      offer: { unit, rollSize: null, rollSizeUnit: null, moq: 0, leadDaysMin: null, leadDaysMax: null, repeatSupply: "regular", customColor: false, customColorMoq: null, stockQty: null, availability: null, prices: [{ minQty: 1, price: null }] },
       samples: ["swatch", "metre", "hanger"],
       isActive: true,
     },
@@ -250,5 +264,7 @@ export function inferFabric(x: Extracted, lists: InferenceLists): Draft {
     typeCandidates,
     uses: { seen, suggested },
     photos: (x.photos ?? []).filter((p) => p.box?.length === 4 && p.page >= 1),
+    swatches,
+    pages: [...new Set([...(x.pages ?? []), ...(x.photos ?? []).map((p) => p.page)])].filter((n) => n >= 1).sort((a, b) => a - b),
   };
 }

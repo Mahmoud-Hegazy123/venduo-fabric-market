@@ -61,9 +61,10 @@ const FIELDS: [string, string][] = [
   ["composition", "Text as the supplier writes it, plus fibre percentages, e.g. { cotton: 98, elastane: 2 }"],
   ["weightGsm, widthCm", "Weight in GSM (and oz for denim), roll width in cm"],
   ["stretch", "true when the fabric has elastane or is a stretch denim; stretchType gives the kind when known"],
-  ["colors", "Colours the supplier offers"],
+  ["colors", "Colours the supplier offers, each with the supplier's code, its catalog chip and its photos. A photo with generated: true is a recoloured preview, not a photo of that colour"],
+  ["media", "Every image: kind (swatch, model, detail, chip, preview), the colour it shows, and whether it is generated"],
   ["price", "EGP per unit. unit is m (woven) or kg (knits). tiers lists the price by quantity; atQuantity is the price for the quantity you sent"],
-  ["availability", "Whether the supplier restocks it: regular, limited (not confirmed) or leftover (one-off batch). Not a live stock count; Venduo confirms quantities per order"],
+  ["availability", "Whether the supplier restocks it (regular, limited, leftover), status (in_stock, made_to_order, out_of_stock) and stock as last entered. Venduo confirms quantities per order"],
   ["minimumOrder", "Smallest quantity sold, in the same unit"],
   ["photo", "Image URL. illustrative is true while only a section illustration exists"],
 ];

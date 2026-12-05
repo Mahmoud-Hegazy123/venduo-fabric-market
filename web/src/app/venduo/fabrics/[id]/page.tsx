@@ -30,7 +30,7 @@ export default async function EditFabricPage({ params }: PageProps<"/venduo/fabr
       </div>
       <FabricPhotos
         fabricId={id}
-        initial={media.map(({ id: mediaId, url, kind, colorKey }) => ({ id: mediaId, url, kind, colorKey }))}
+        initial={media.map(({ id: mediaId, url, kind, colorKey, source }) => ({ id: mediaId, url, kind, colorKey, source }))}
         colors={lists.colors.filter((c) => fabric.input.colorKeys.includes(c.key))}
       />
       <FabricForm supplierId={supplier.id} fabricId={id} initial={fabric.input} lists={lists} />

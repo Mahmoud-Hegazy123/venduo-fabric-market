@@ -1,6 +1,6 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { get, put } from "@vercel/blob";
+import { del, get, put } from "@vercel/blob";
 import { ValidationError } from "./errors";
 
 /*
@@ -46,6 +46,25 @@ export async function readFile(name: string): Promise<{ body: ReadableStream<Uin
   if (!file.startsWith(LOCAL_DIR + path.sep)) return null;
   const { readFile: read } = await import("node:fs/promises");
   const data = await read(file).catch(() => null);
-  const types: Record<string, string> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
+  const types: Record<string, string> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".pdf": "application/pdf" };
   return data ? { body: new Uint8Array(data), type: types[path.extname(file).toLowerCase()] ?? "application/octet-stream" } : null;
+}
+
+/** The stored name behind a URL from `saveFile`, or null for a public Blob URL. */
+const storedName = (url: string) => (url.startsWith("/api/files/") ? url.slice("/api/files/".length) : null);
+
+/** A stored file's bytes, by the URL `saveFile` returned. */
+export async function readStored(url: string): Promise<Buffer> {
+  const name = storedName(url);
+  if (!name) return Buffer.from(await (await fetch(url)).arrayBuffer());
+  const file = await readFile(name);
+  if (!file) throw new ValidationError("A stored file is missing");
+  return file.body instanceof Uint8Array ? Buffer.from(file.body) : Buffer.from(await new Response(file.body).arrayBuffer());
+}
+
+/** Deletes a stored file, by the URL `saveFile` returned. Failing to delete is not an error. */
+export async function deleteStored(url: string) {
+  const name = storedName(url);
+  if (blobConnected()) await del(name ? name : url).catch(() => undefined);
+  else if (name) await rm(path.resolve(LOCAL_DIR, name), { force: true }).catch(() => undefined);
 }

@@ -144,6 +144,8 @@ export async function readFabricInput(exec: Exec, id: number): Promise<{ supplie
         repeatSupply: offer?.repeatSupply ?? "regular",
         customColor: offer?.customColor ?? false,
         customColorMoq: offer?.customColorMoq ?? null,
+        stockQty: offer?.stockQty ?? null,
+        availability: offer?.availability ?? null,
         prices: tiers,
       },
       samples: sampleRows.map((s) => s.kind),

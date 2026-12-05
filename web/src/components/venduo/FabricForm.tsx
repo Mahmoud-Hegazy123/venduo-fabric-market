@@ -18,7 +18,7 @@ const EMPTY = (fabricTypeKey: string): FabricInput => ({
   fibers: [{ fiber: "cotton", pct: 100, recycled: false }], compositionEn: "", compositionAr: "", stretch: null, stretchPct: null,
   finishStateKey: "dyed", patternTypeKey: "solid", patternMethodKey: null, opacity: null, drape: null, originCountry: null, careInstructions: null,
   shrinkagePct: null, sanforized: false, colorKeys: [], colorCodes: {}, limitedColors: [], season: null, fieldSources: {}, endUses: [], performance: [], attributes: {}, swatch: null,
-  offer: { unit: "m", rollSize: null, rollSizeUnit: null, moq: 0, leadDaysMin: null, leadDaysMax: null, repeatSupply: "regular", customColor: false, customColorMoq: null, prices: [{ minQty: 1, price: null }] },
+  offer: { unit: "m", rollSize: null, rollSizeUnit: null, moq: 0, leadDaysMin: null, leadDaysMax: null, repeatSupply: "regular", customColor: false, customColorMoq: null, stockQty: null, availability: null, prices: [{ minQty: 1, price: null }] },
   samples: ["swatch", "metre", "hanger"], isActive: true,
 });
 
@@ -30,7 +30,7 @@ const FIELD_OF: Record<string, string> = {
 };
 
 /** Add or edit a fabric: what it is (type, fibres, look) and how it is sold (unit, minimum, prices, samples). */
-export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSaved }: {
+export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSaved, confirmDraftId, onCancel, prepare }: {
   supplierId: number;
   fabricId?: number;
   initial?: FabricInput;
@@ -39,6 +39,14 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
   notes?: { missing: string[]; warnings: Warning[]; typeCandidates: string[]; uses?: { seen: string[]; suggested: string[] } };
   /** Called after saving instead of going back to the supplier page. */
   onSaved?: (id: number) => void | Promise<void>;
+  /**
+   * Saving a draft read from a catalog: it goes through the draft's confirm route, and price for
+   * every tier, the minimum order, stock and availability must be typed in (they are never guessed).
+   */
+  confirmDraftId?: number;
+  onCancel?: () => void;
+  /** Last changes to what is saved, e.g. the colours chosen in a catalog review. */
+  prepare?: (body: FabricInput) => FabricInput;
 }) {
   const { t, lang } = useI18n();
   const router = useRouter();
@@ -46,6 +54,8 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
   // Numbers are edited as text so a field can be empty ("ask for price", "not stated").
   const [tiers, setTiers] = useState(v.offer.prices.map((p) => ({ minQty: String(p.minQty), price: p.price?.toString() ?? "" })));
   const [fibers, setFibers] = useState(v.fibers.map((f) => ({ ...f, pct: String(f.pct) })));
+  const strict = confirmDraftId !== undefined;
+  const [moq, setMoq] = useState(strict ? "" : String(v.offer.moq));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -79,14 +89,16 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const body: FabricInput = {
+    const raw: FabricInput = {
       ...v,
       fibers: fibers.filter((f) => f.pct !== "").map((f) => ({ fiber: f.fiber, pct: Number(f.pct), recycled: f.recycled })),
-      offer: { ...v.offer, prices: tiers.filter((tier) => tier.minQty !== "").map((tier) => ({ minQty: Number(tier.minQty), price: numOrNull(tier.price) })) },
+      offer: { ...v.offer, moq: Number(moq) || 0, prices: tiers.filter((tier) => tier.minQty !== "").map((tier) => ({ minQty: Number(tier.minQty), price: numOrNull(tier.price) })) },
     };
+    const body = prepare ? prepare(raw) : raw;
     try {
       let savedId = fabricId;
-      if (fabricId) await api(`/api/venduo/fabrics/${fabricId}`, { method: "PUT", body });
+      if (strict) savedId = (await api<{ id: number }>(`/api/venduo/imports/drafts/${confirmDraftId}/confirm`, { body })).id;
+      else if (fabricId) await api(`/api/venduo/fabrics/${fabricId}`, { method: "PUT", body });
       else savedId = (await api<{ id: number }>(`/api/venduo/suppliers/${supplierId}/fabrics`, { body })).id;
       if (onSaved) { await onSaved(savedId!); setBusy(false); return; }
       router.push(`/venduo/suppliers/${supplierId}`);
@@ -223,7 +235,15 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
           {input("f-roll", t("fform.roll"), v.offer.rollSize, (s) => setOffer("rollSize", numOrNull(s)), { numeric: true, required: v.offer.unit === "roll" })}
           {v.offer.unit === "roll" && select("f-roll-unit", t("fform.rollUnit"), v.offer.rollSizeUnit, (s) => setOffer("rollSizeUnit", s as "m" | "kg" | null),
             [{ value: "m", label: t("unit.m") }, { value: "kg", label: t("unit.kg") }])}
-          {input("f-moq", `${t("fform.moq")} (${unitLabel})`, v.offer.moq, (s) => setOffer("moq", Number(s) || 0), { numeric: true })}
+          {input("f-moq", `${t("fform.moq")} (${unitLabel})`, moq, (s) => { setMoq(s); setOffer("moq", Number(s) || 0); }, { numeric: true, required: strict, hint: strict ? t("fform.moqHint") : undefined })}
+          {input("f-stock", `${t("fform.stock")} (${unitLabel})`, v.offer.stockQty, (s) => setOffer("stockQty", numOrNull(s)), { numeric: true, required: strict })}
+          <div className="field">
+            <label htmlFor="f-availability">{t("fform.availability")}</label>
+            <select id="f-availability" className="select" required={strict} value={v.offer.availability ?? ""} onChange={(e) => setOffer("availability", (e.target.value || null) as FabricInput["offer"]["availability"])}>
+              <option value="">—</option>
+              {(["in_stock", "made_to_order", "out_of_stock"] as const).map((x) => <option key={x} value={x}>{t(`availability.${x}`)}</option>)}
+            </select>
+          </div>
           {select("f-supply", t("fform.supply"), v.offer.repeatSupply, (s) => setOffer("repeatSupply", (s ?? "regular") as FabricInput["offer"]["repeatSupply"]),
             (["regular", "limited", "leftover"] as const).map((x) => ({ value: x, label: t(`supply.${x}`) })), null)}
           {input("f-lead-min", t("fform.leadMin"), v.offer.leadDaysMin, (s) => setOffer("leadDaysMin", numOrNull(s)), { numeric: true })}
@@ -238,7 +258,7 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
           <div key={i} className="row">
             <input className="input" style={{ maxWidth: 160 }} inputMode="decimal" required placeholder={t("fform.tierMin")} aria-label={t("fform.tierMin")} value={tier.minQty} onChange={(e) => setTiers(tiers.map((x, j) => (j === i ? { ...x, minQty: e.target.value } : x)))} />
             <span className="muted">{unitLabel} →</span>
-            <input className="input" style={{ maxWidth: 220 }} inputMode="decimal" placeholder={t("fform.tierPrice")} aria-label={t("fform.tierPrice")} value={tier.price} onChange={(e) => setTiers(tiers.map((x, j) => (j === i ? { ...x, price: e.target.value } : x)))} />
+            <input className="input" style={{ maxWidth: 220 }} inputMode="decimal" required={strict} placeholder={t(strict ? "fform.tierPriceRequired" : "fform.tierPrice")} aria-label={t("fform.tierPrice")} value={tier.price} onChange={(e) => setTiers(tiers.map((x, j) => (j === i ? { ...x, price: e.target.value } : x)))} />
             <span className="muted">{t("common.egp")}</span>
             {tiers.length > 1 && <button type="button" className="btn ghost small" aria-label="✕" onClick={() => setTiers(tiers.filter((_, j) => j !== i))}>✕</button>}
           </div>
@@ -325,8 +345,8 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
 
       {error && <div className="error-text" role="alert">{error}</div>}
       <div className="row">
-        <button className="btn primary" disabled={busy}>{busy ? t("common.saving") : t("common.save")}</button>
-        <button type="button" className="btn" onClick={() => router.back()}>{t("common.cancel")}</button>
+        <button className="btn primary" disabled={busy}>{busy ? t("common.saving") : t(strict ? "pdf.confirm" : "common.save")}</button>
+        <button type="button" className="btn" onClick={() => (onCancel ? onCancel() : router.back())}>{t("common.cancel")}</button>
       </div>
     </form>
   );

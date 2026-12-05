@@ -50,6 +50,9 @@ export const offerInput = z
     repeatSupply: z.enum(["regular", "limited", "leftover"]),
     customColor: z.boolean().default(false),
     customColorMoq: optionalNumber,
+    /** On hand now, in `unit`. Null = not given. */
+    stockQty: optionalNumber,
+    availability: z.enum(["in_stock", "made_to_order", "out_of_stock"]).nullable().optional(),
     prices: z
       .array(priceTierInput)
       .min(1, "Add at least one price tier")

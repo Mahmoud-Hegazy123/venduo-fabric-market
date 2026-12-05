@@ -792,5 +792,11 @@
  "you typed": "انت كتبت",
  "Cancelled": "اتلغى",
  "Photo": "صورة",
- "Pick a colour": "اختار لون"
+ "Pick a colour": "اختار لون",
+ "In stock": "متوفر في المخزن",
+ "Made to order": "بيتعمل بالطلب",
+ "Out of stock": "خلص من المخزن",
+ "In stock now": "المتاح دلوقتي",
+ "Colour preview made from another colour's photo, not a photo of this colour": "معاينة تقريبية للون معمولة من صورة لون تاني، مش صورة حقيقية للون ده",
+ "Colour preview": "معاينة لون"
 }

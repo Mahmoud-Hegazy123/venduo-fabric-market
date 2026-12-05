@@ -8,17 +8,20 @@ import { ValidationError } from "../errors";
  * Needs GEMINI_API_KEY (Google AI Studio). GEMINI_MODEL picks the model.
  */
 
-export type CatalogPage = { mime: "image/jpeg" | "image/png"; data: string };
+/** A page as an image, with the text the PDF itself holds for it (empty when the text is only in images). */
+export type CatalogPage = { mime: "image/jpeg" | "image/png"; data: string; text?: string };
 
 export function geminiConfigured() {
   return !!process.env.GEMINI_API_KEY;
 }
 
 const PROMPT = (lists: InferenceLists) => `You read fabric supplier catalogs (often Egyptian, in Arabic and English, sometimes with Arabic-Indic digits).
-These images are the pages of one catalog. Return every fabric it describes. Copy only what the pages show; use null when something is not shown. Never invent numbers.
+These images are the pages of one catalog, in order (page 1 first). When a page's own text was extracted from the PDF it is given below the images; trust it over what you read in the image, and read the images for text that is only in pictures.
+Return every fabric product it describes. Skip covers, company profiles, contact pages and other pages that describe no fabric. Copy only what the pages show; use null when something is not shown. Never invent numbers, and never guess prices, stock or minimum orders.
 
 For each fabric:
 - nameEn, nameAr: the fabric's name as printed (e.g. "City" / "سيتي").
+- pages: the page numbers (starting at 1) that describe this fabric.
 - supplierRef: the supplier's article code for the fabric, if printed. A catalog or version number ("Version: 701") is not an article code.
 - season: season or collection as printed, e.g. "Winter 2027".
 - compositionText: the composition exactly as printed in English if available, e.g. "77% Cotton 20% Polyester 3% Lycra".
@@ -27,7 +30,7 @@ For each fabric:
 - widthCm: width in cm ("Width", "عرض").
 - metersPerKg: metres per kilo ("Meterage", "المد"), e.g. 1.7.
 - shrinkagePct: shrinkage after washing in %, if printed ("Shrinkage", "انكماش", "شرينك").
-- colors: every colour swatch shown, in order. code: the number printed under it. name: a printed colour name if any (e.g. "Off White"). group: the heading it sits under (e.g. "Light and Dark Blue colors"). hex: the swatch's colour sampled from the image as #rrggbb. limited: true when it sits under a "Limited Edition" heading.
+- colors: every colour swatch shown, in order. code: the number printed under it. name: a printed colour name if any (e.g. "Off White"). group: the heading it sits under (e.g. "Light and Dark Blue colors"). hex: the swatch's colour sampled from the image as #rrggbb. limited: true when it sits under a "Limited Edition" heading. page and box: where the chip itself is ([ymin, xmin, ymax, xmax] on that page, each 0–1000), tight around the coloured area without its label.
 - garments: garment keys matching the product photos in the catalog. Garment keys: ${lists.garments.map((g) => `${g.key} (${g.nameEn})`).join(", ")}. Sweatshirts count as hoodies.
 - fabricTypeGuesses: up to 3 fabric type keys this fabric most likely is, best first, judged from the construction, weight, composition, texture close-ups and the garments. Fabric type keys: ${lists.fabricTypes.map((t) => `${t.key} (${t.nameEn}, ${t.construction}${t.terms?.length ? `; also called ${t.terms.slice(0, 6).join(", ")}` : ""})`).join(", ")}. A catalog giving "metres per kilo" is a knit. A smooth, double-faced knit ("double jersey") is interlock; brushed inside is melton; small loops inside is french_terry.`;
 
@@ -43,6 +46,7 @@ const SCHEMA = (lists: InferenceLists) => ({
           nameAr: { type: "STRING", nullable: true },
           supplierRef: { type: "STRING", nullable: true },
           season: { type: "STRING", nullable: true },
+          pages: { type: "ARRAY", items: { type: "INTEGER" } },
           compositionText: { type: "STRING", nullable: true },
           fibers: {
             type: "ARRAY",
@@ -62,6 +66,8 @@ const SCHEMA = (lists: InferenceLists) => ({
                 group: { type: "STRING", nullable: true },
                 hex: { type: "STRING", nullable: true },
                 limited: { type: "BOOLEAN", nullable: true },
+                page: { type: "INTEGER", nullable: true },
+                box: { type: "ARRAY", items: { type: "INTEGER" } },
               },
             },
           },
@@ -97,6 +103,12 @@ const PHOTOS_SCHEMA = {
   required: ["photos"],
 };
 
+/** The PDF's own text of each page that has some, as one text part. */
+function pageTexts(pages: CatalogPage[]) {
+  const text = pages.map((p, i) => (p.text?.trim() ? `--- Page ${i + 1} text ---\n${p.text.trim().slice(0, 6000)}` : "")).filter(Boolean).join("\n\n");
+  return text ? [{ text }] : [];
+}
+
 type Reply = { candidates?: { content?: { parts?: { text?: string }[] } }[]; error?: { message?: string } } | null;
 
 /**
@@ -114,7 +126,7 @@ async function askGemini<T>(key: string, prompt: string, schema: object, pages: 
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": key },
         body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: prompt }, ...pages.map((p) => ({ inline_data: { mime_type: p.mime, data: p.data } }))] }],
+          contents: [{ role: "user", parts: [{ text: prompt }, ...pages.map((p) => ({ inline_data: { mime_type: p.mime, data: p.data } })), ...pageTexts(pages)] }],
           generationConfig: { temperature: 0, response_mime_type: "application/json", response_schema: schema, thinkingConfig: { thinkingLevel: best ? "high" : process.env.GEMINI_THINKING || "medium" } },
         }),
         signal: AbortSignal.timeout(55_000),
