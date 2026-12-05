@@ -109,7 +109,11 @@ function pageTexts(pages: CatalogPage[]) {
   return text ? [{ text }] : [];
 }
 
-type Reply = { candidates?: { content?: { parts?: { text?: string }[] } }[]; error?: { message?: string } } | null;
+type Reply = {
+  candidates?: { content?: { parts?: { text?: string }[] } }[];
+  /** On a 429, `details` say which limit was hit (per minute or per day) and how long to wait. */
+  error?: { message?: string; details?: { retryDelay?: string; violations?: { quotaId?: string }[] }[] };
+} | null;
 
 /**
  * One Gemini request with the catalog pages, retried when Google is busy (then on a second model)
@@ -123,10 +127,13 @@ async function askGemini<T>(key: string, prompt: string, schema: object, pages: 
   // to 100 s, so a new try only follows a quick failure (Google busy), never a slow one.
   const started = Date.now();
   const timeout = Number(process.env.GEMINI_TIMEOUT_MS) || 100_000;
+  let waited = false;
   for (const model of models) {
     for (let attempt = 0; attempt < 3; attempt++) {
-      if (Date.now() - started > 15_000) break;
-      if (attempt) await new Promise((r) => setTimeout(r, 1500 * attempt));
+      // After waiting out a per-minute limit, one more try is always made.
+      if (Date.now() - started > 15_000 && !waited) break;
+      if (attempt && !waited) await new Promise((r) => setTimeout(r, 1500 * attempt));
+      waited = false;
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": key },
@@ -140,9 +147,23 @@ async function askGemini<T>(key: string, prompt: string, schema: object, pages: 
       console.log(`[gemini] ${model} pages=${pages.length} ${res.status} ${Math.round((Date.now() - started) / 1000)}s`);
       if (!res.ok) {
         lastError = body?.error?.message ?? res.statusText;
-        // Out of quota: retrying only uses more of it.
-        if (/quota|billing/i.test(lastError)) {
-          throw new ValidationError("The catalog reader's daily limit is used up (Gemini free plan). Try again tomorrow, or turn on billing in Google AI Studio for more.");
+        if (res.status === 429 && /quota|billing|rate/i.test(lastError)) {
+          // Google says which limit was hit. A daily one: retrying only uses more of it. A per-minute
+          // one: wait as long as Google asks (if the request still has time) and try again.
+          const details = body?.error?.details ?? [];
+          const quotas = details.flatMap((d) => d.violations?.map((v) => v.quotaId ?? "") ?? []);
+          const delay = Math.ceil(parseFloat(details.find((d) => d.retryDelay)?.retryDelay ?? "") || 20);
+          console.log(`[gemini] limit hit: ${quotas.join(", ") || "no quota id"}; retry in ${delay}s`);
+          if (quotas.some((q) => /PerDay/i.test(q)) || (!quotas.length && /billing|exceeded your current quota/i.test(lastError) && !details.some((d) => d.retryDelay))) {
+            throw new ValidationError("The catalog reader's daily limit is used up. Try again tomorrow, or raise the limit (paid plan) for this key's project in Google AI Studio.");
+          }
+          if (Date.now() - started + delay * 1000 > 70_000) {
+            throw new ValidationError(`The catalog reader got too many requests in a minute. Try again in ${delay} seconds.`);
+          }
+          await new Promise((r) => setTimeout(r, delay * 1000));
+          waited = true;
+          attempt--;
+          continue;
         }
         if (![429, 500, 503, 504].includes(res.status)) throw new ValidationError(`The catalog reader failed: ${lastError}`);
         continue;

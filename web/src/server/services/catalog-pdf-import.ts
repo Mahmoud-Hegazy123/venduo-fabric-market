@@ -125,6 +125,32 @@ export async function readImportLayout(user: CurrentUser, importId: number, thum
   }
 }
 
+/** Whether an entry has any detail of a fabric (not just a name, like a colour group taken for a fabric). */
+const hasSpecs = (f: Extracted) => !!(f.gsm || f.fibers?.length || f.widthCm || f.metersPerKg || f.compositionText);
+
+/**
+ * The reader sometimes takes a heading ("Gray and Black colors") for another fabric. Entries without
+ * any detail are folded into the fabric before them (or the first one) when one with details exists.
+ */
+function withSpecs(list: Extracted[]) {
+  if (list.length < 2) return list;
+  // Nothing with details at all: most catalogs are one fabric, so it is read as one.
+  if (!list.some(hasSpecs)) return [{ ...list[0], pages: [...new Set(list.flatMap((f) => f.pages ?? []))] }];
+  const out: Extracted[] = [];
+  for (const f of list) {
+    if (hasSpecs(f) || !out.length) { out.push({ ...f }); continue; }
+    const target = out[out.length - 1];
+    target.pages = [...new Set([...(target.pages ?? []), ...(f.pages ?? [])])];
+  }
+  // A first entry without details (a cover) joins the first fabric with details.
+  if (!hasSpecs(out[0]) && out.length > 1) {
+    const [cover, ...rest] = out;
+    rest[0] = { ...rest[0], nameEn: rest[0].nameEn || cover.nameEn, nameAr: rest[0].nameAr || cover.nameAr, season: rest[0].season || cover.season, pages: [...new Set([...(cover.pages ?? []), ...(rest[0].pages ?? [])])] };
+    return rest;
+  }
+  return out;
+}
+
 /** A colour chip found on a page (box in thousandths of the page), with its colour read from its pixels. */
 export type ScannedChip = { page: number; box: number[]; hex: string };
 
@@ -138,10 +164,11 @@ export async function scanImport(user: CurrentUser, importId: number, input: { l
   if (!row.pdfUrl) throw new ValidationError("Upload the catalog first");
   try {
     const lists = await formLists();
-    const [specs, codes] = await Promise.all([
+    const [found, codes] = await Promise.all([
       input.specPages.length ? readSpecs(input.specPages, lists) : Promise.resolve([] as Extracted[]),
       input.codeSheet && input.chips.length ? readChipCodes(input.codeSheet, input.chips.length) : Promise.resolve([] as (string | null)[]),
     ]);
+    const specs = withSpecs(found);
     const named = input.layout.find((p) => p.fabric)?.fabric ?? null;
     const fabricsFound: Extracted[] = specs.length ? specs : [{ nameEn: named, nameAr: null, pages: input.specPages.map((p) => p.page) }];
     // Each fabric starts at its first page; what comes after belongs to it until the next fabric.

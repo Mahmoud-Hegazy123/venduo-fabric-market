@@ -30,6 +30,7 @@ type ImportDraft = Draft & { updatesFabricId: number | null };
 type DraftRow = { id: number; status: "draft" | "saved" | "removed"; fabricId: number | null; draft: ImportDraft };
 type ImportRow = { id: number; fileName: string; status: "uploading" | "reading" | "ready" | "failed"; pageCount: number | null; error: string | null; createdAt: string };
 type ImportFull = ImportRow & { pdfUrl: string | null; pagesRead: number; drafts: DraftRow[] };
+type QueueItem = { name: string; status: "waiting" | "working" | "done" | "failed"; error?: string; importId?: number; drafts?: number };
 type Progress = { step: "checking" | "uploading" | "rendering" | "reading" | "loading"; done?: number; total?: number };
 
 const b64 = (dataUrl: string) => dataUrl.slice(dataUrl.indexOf(",") + 1);
@@ -236,6 +237,9 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
   const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
+  /** Catalogs picked together, read one after the other. */
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [batchAt, setBatchAt] = useState<number | null>(null);
 
   const refreshList = async () => setImports((await api<{ imports: ImportRow[] }>(`/api/venduo/suppliers/${supplierId}/imports`)).imports);
   const reload = async (id: number) => setCurrent(await api<ImportFull>(`/api/venduo/imports/${id}`));
@@ -253,7 +257,10 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
     const chips = await chipsOf(list, layout);
     if (!chips.length) return false;
     setProgress({ step: "reading", done: 2, total: 3 });
-    const specPages = await Promise.all(layout.filter((p) => p.role === "cover" || p.role === "specs").slice(0, 4)
+    // The cover and details pages, and always the first two pages unless they are colour pages:
+    // catalogs put their details first, and the page reading sometimes calls them something else.
+    const forSpecs = layout.filter((p) => p.role === "cover" || p.role === "specs" || (p.page <= 2 && p.role !== "colors" && p.role !== "limited_colors"));
+    const specPages = await Promise.all(forSpecs.slice(0, 4)
       .map(async (p) => ({ mime: "image/jpeg" as const, data: await shrinkPage(list[p.page - 1].thumb, 1080, 0.8), text: list[p.page - 1].text.slice(0, 20000) || undefined, page: p.page })));
     const res = await api<ImportFull>(`/api/venduo/imports/${id}/scan`, {
       body: { layout, specPages, chips: chips.map(({ page, box, hex }) => ({ page, box, hex })), codeSheet: { mime: "image/jpeg", data: codeSheet(chips) } },
@@ -293,15 +300,20 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
     }
   }
 
-  async function upload(file: File) {
+  /**
+   * Uploads and reads one catalog. Alone, problems are shown on the page; in a batch (`inBatch`) they
+   * are thrown, so the batch can note them and carry on. Returns the import's id.
+   */
+  async function upload(file: File, inBatch = false): Promise<number | null> {
     setError(null);
     setCurrent(null);
     setOpen(null);
-    if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) return setError(t("pdf.notPdf"));
-    if (file.size > MAX_BYTES) return setError(t("pdf.tooBig"));
+    const fail = (text: string) => { if (inBatch) throw new Error(text); setError(text); return null; };
+    if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) return fail(t("pdf.notPdf"));
+    if (file.size > MAX_BYTES) return fail(t("pdf.tooBig"));
     setProgress({ step: "checking" });
     const bytes = new Uint8Array(await file.arrayBuffer());
-    if (new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-") { setProgress(null); return setError(t("pdf.notPdf")); }
+    if (new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-") { setProgress(null); return fail(t("pdf.notPdf")); }
     let id: number | null = null;
     try {
       // Render first: a PDF that can't be opened is not uploaded.
@@ -317,10 +329,43 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
       await api(`/api/venduo/imports/${id}/finish`, { body: { pageCount } });
       await read(id, list);
     } catch (err) {
-      setError(message(err));
       if (id) await reload(id).catch(() => undefined);
+      setProgress(null);
+      refreshList().catch(() => undefined);
+      if (inBatch) throw err;
+      setError(message(err));
+      return id;
     }
     setProgress(null);
+    refreshList().catch(() => undefined);
+    return id;
+  }
+
+  /** Several catalogs, one after the other: each its own import, reviewed later from the list. */
+  async function uploadMany(files: File[]) {
+    if (files.length === 1) { setQueue([]); await upload(files[0]); return; }
+    const items: QueueItem[] = files.map((f) => ({ name: f.name, status: "waiting" }));
+    setQueue(items);
+    const mark = (i: number, change: Partial<QueueItem>) => setQueue((all) => all.map((q, j) => (j === i ? { ...q, ...change } : q)));
+    for (const [i, file] of files.entries()) {
+      mark(i, { status: "working" });
+      setBatchAt(i);
+      try {
+        const id = await upload(file, true);
+        const imp = id ? await api<ImportFull>(`/api/venduo/imports/${id}`) : null;
+        mark(i, { status: "done", importId: id ?? undefined, drafts: imp?.drafts.filter((d) => d.status === "draft").length ?? 0 });
+      } catch (err) {
+        mark(i, { status: "failed", error: message(err) });
+        // Out of the reader's daily limit: the rest would fail the same way.
+        if (/limit|quota/i.test(message(err))) {
+          for (let k = i + 1; k < files.length; k++) mark(k, { status: "failed", error: message(err) });
+          break;
+        }
+      }
+    }
+    setBatchAt(null);
+    setCurrent(null);
+    setPages([]);
     refreshList().catch(() => undefined);
   }
 
@@ -399,16 +444,32 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
       {!enabled && <div className="error-text" role="alert">{t("pdf.notSetUp")}</div>}
       <div className="field">
         <label htmlFor="pdf-file">{t("pdf.file")}</label>
-        <input id="pdf-file" type="file" accept="application/pdf,.pdf" disabled={!enabled || !!progress} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) upload(f); }} />
+        <input id="pdf-file" type="file" accept="application/pdf,.pdf" multiple disabled={!enabled || !!progress || batchAt !== null} onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ""; if (fs.length) uploadMany(fs); }} />
         <span className="muted small">{t("pdf.fileHint")}</span>
       </div>
       {progress && (
         <div className="pdf-progress" role="status">
-          <span>{progressText}</span>
+          <span>{batchAt !== null && <b className="ltr">{batchAt + 1}/{queue.length} · {queue[batchAt]?.name} · </b>}{progressText}</span>
           {progress.total ? <progress max={progress.total} value={progress.done ?? 0} /> : <progress />}
         </div>
       )}
       {error && <div className="error-text" role="alert">{error}</div>}
+      {queue.length > 0 && (
+        <div className="stack pdf-queue">
+          {queue.map((q, i) => (
+            <div key={i} className={`draft-card queue-${q.status}`}>
+              <span>
+                <b className="ltr">{q.name}</b>{" "}
+                <span className={q.status === "failed" ? "error-text small" : "muted small"}>
+                  {q.status === "done" ? t("pdf.queue.done").replace("{n}", String(q.drafts ?? 0)) : t(`pdf.queue.${q.status}`)}
+                  {q.error ? `: ${q.error}` : ""}
+                </span>
+              </span>
+              {q.importId && batchAt === null && <button type="button" className="btn small" disabled={!!progress} onClick={() => openImport(q.importId!)}>{t("pdf.open")}</button>}
+            </div>
+          ))}
+        </div>
+      )}
 
       {current && (
         <div className="stack" style={{ borderTop: "1px solid var(--line, #e5e5e5)", paddingTop: 12 }}>

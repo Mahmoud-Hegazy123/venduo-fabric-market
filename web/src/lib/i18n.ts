@@ -5,6 +5,7 @@ export const LANG_COOKIE = "venduo-language";
 
 const en = {
   "pdf.title": "From PDF catalogs",
+  "pdf.queue.waiting": "Waiting", "pdf.queue.working": "Working on it", "pdf.queue.done": "Done · {n} fabric(s) to review", "pdf.queue.failed": "Failed",
   "pdf.carryOn": "Carry on from page {page}",
   "pdf.realPhoto": "Real photo from the catalog (this colour)", "pdf.notThisColour": "The photo isn't this colour", "pdf.isThisColour": "The fabric photo is this colour",
   "pdf.opening": "Opening the catalog…",
@@ -61,8 +62,8 @@ const en = {
   "pdf.checking": "Checking the file…",
   "pdf.tooBig": "The PDF must be under 50 MB",
   "pdf.notPdf": "This file is not a PDF",
-  "pdf.fileHint": "PDF only, up to 50 MB. The first 30 pages are read.",
-  "pdf.file": "PDF catalog",
+  "pdf.fileHint": "PDF only, up to 50 MB each. Pick several to read them one after the other.",
+  "pdf.file": "PDF catalogs (one or several)",
   "pdf.intro": "Upload a supplier catalog. The original PDF is kept, its fabric pages are read into drafts, and you review every fabric, its colours and previews before it is saved. Nothing is published before you confirm.",
   "pdf.notSetUp": "Reading PDF catalogs is not set up yet: add GEMINI_API_KEY on the server.",
   "pdf.files": "PDF catalogs",
@@ -497,6 +498,7 @@ export type MessageKey = keyof typeof en;
 
 const ar: Record<MessageKey, string> = {
   "pdf.title": "من كتالوجات PDF",
+  "pdf.queue.waiting": "مستني دوره", "pdf.queue.working": "شغال عليه دلوقتي", "pdf.queue.done": "خلص · {n} قماشة للمراجعة", "pdf.queue.failed": "فشل",
   "pdf.carryOn": "كمّل القراية من صفحة {page}",
   "pdf.realPhoto": "الصورة الحقيقية من الكتالوج (اللون ده)", "pdf.notThisColour": "الصورة مش اللون ده", "pdf.isThisColour": "صورة النسيج هي اللون ده",
   "pdf.opening": "بنفتح الكتالوج…",
@@ -553,8 +555,8 @@ const ar: Record<MessageKey, string> = {
   "pdf.checking": "بنتأكد من الملف…",
   "pdf.tooBig": "الـ PDF لازم يكون أقل من 50 ميجا",
   "pdf.notPdf": "الملف ده مش PDF",
-  "pdf.fileHint": "PDF بس، لحد 50 ميجا. بنقرا أول 30 صفحة.",
-  "pdf.file": "كتالوج PDF",
+  "pdf.fileHint": "PDF بس، لحد 50 ميجا للملف. تقدر تختار كذا ملف وهيتقروا واحد ورا التاني.",
+  "pdf.file": "كتالوجات PDF (واحد أو أكتر)",
   "pdf.intro": "ارفع كتالوج المورد. الـ PDF الأصلي بيتحفظ، وصفحات القماش بتتقري وتبقى مسودات، وإنت بتراجع كل قماشة وألوانها والمعاينات قبل ما تتحفظ. مفيش حاجة بتتنشر قبل ما تأكد.",
   "pdf.notSetUp": "قراءة كتالوجات PDF لسه مش متجهزة: محتاجين GEMINI_API_KEY على السيرفر.",
   "pdf.files": "كتالوجات PDF",
