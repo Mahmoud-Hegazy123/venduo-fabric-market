@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FabricDeleteButton } from "@/components/venduo/FabricDeleteButton";
 import { notFound } from "next/navigation";
 import { FabricForm } from "@/components/venduo/FabricForm";
 import { FabricPhotos } from "@/components/venduo/FabricPhotos";
@@ -26,7 +27,10 @@ export default async function EditFabricPage({ params }: PageProps<"/venduo/fabr
       </nav>
       <div className="between">
         <h1>{t("fform.title.edit")}</h1>
-        {fabric.input.isActive && <Link className="btn ghost" href={`/brand/fabrics/${id}`}>{t("suppliers.viewAsBrand")}</Link>}
+        <span className="row">
+          {fabric.input.isActive && <Link className="btn ghost" href={`/brand/fabrics/${id}`}>{t("suppliers.viewAsBrand")}</Link>}
+          <FabricDeleteButton fabricId={id} name={loc(lang, fabric.input, "name")} afterDelete={`/venduo/suppliers/${supplier.id}`} />
+        </span>
       </div>
       <FabricPhotos
         fabricId={id}

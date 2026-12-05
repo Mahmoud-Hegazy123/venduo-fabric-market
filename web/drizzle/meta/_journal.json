@@ -78,6 +78,20 @@
       "when": 1796472364515,
       "tag": "0010_catalog_imports",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796477781755,
+      "tag": "0011_import_batches",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796478014043,
+      "tag": "0012_import_pages_read",
+      "breakpoints": true
     }
   ]
 }

@@ -125,6 +125,7 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
         return acc;
       }, {}),
       previews: (mediaOf.get(f.id) ?? []).filter((m) => m.source === "generated").map((m) => m.url),
+      modelPhotos: (mediaOf.get(f.id) ?? []).filter((m) => !m.colorKey && m.kind === "model").map((m) => m.url),
       media: (mediaOf.get(f.id) ?? []).map((m) => ({ url: m.url, kind: m.kind, colorKey: m.colorKey, generated: m.source === "generated", supplierCode: m.code })),
       stock: offer.stockQty,
       availability: offer.availability,

@@ -115,23 +115,29 @@ type Reply = { candidates?: { content?: { parts?: { text?: string }[] } }[]; err
  * One Gemini request with the catalog pages, retried when Google is busy (then on a second model)
  * and, when `thin` says the answer read almost nothing, once more with more thinking.
  */
-async function askGemini<T>(key: string, prompt: string, schema: object, pages: CatalogPage[], parse: (json: unknown) => T, thin: (v: T) => boolean): Promise<T> {
+async function askGemini<T>(key: string, prompt: string, schema: object, pages: CatalogPage[], parse: (json: unknown) => T, thin: (v: T) => boolean, thinking?: "low" | "medium" | "high"): Promise<T> {
   const models = [...new Set([process.env.GEMINI_MODEL || "gemini-3.5-flash", "gemini-flash-latest"])];
   let best: T | null = null;
   let lastError = "";
+  // The whole request must end before the host stops it (two minutes): one slow answer may take up
+  // to 100 s, so a new try only follows a quick failure (Google busy), never a slow one.
+  const started = Date.now();
+  const timeout = Number(process.env.GEMINI_TIMEOUT_MS) || 100_000;
   for (const model of models) {
     for (let attempt = 0; attempt < 3; attempt++) {
+      if (Date.now() - started > 15_000) break;
       if (attempt) await new Promise((r) => setTimeout(r, 1500 * attempt));
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": key },
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: prompt }, ...pages.map((p) => ({ inline_data: { mime_type: p.mime, data: p.data } })), ...pageTexts(pages)] }],
-          generationConfig: { temperature: 0, response_mime_type: "application/json", response_schema: schema, thinkingConfig: { thinkingLevel: best ? "high" : process.env.GEMINI_THINKING || "medium" } },
+          generationConfig: { temperature: 0, response_mime_type: "application/json", response_schema: schema, thinkingConfig: { thinkingLevel: best ? "high" : thinking ?? (process.env.GEMINI_THINKING || "medium") } },
         }),
-        signal: AbortSignal.timeout(55_000),
+        signal: AbortSignal.timeout(Math.min(timeout, 115_000 - (Date.now() - started))),
       }).catch((e: Error) => ({ ok: false, status: 504, statusText: e.message, json: async () => null }) as unknown as Response);
       const body = (await res.json().catch(() => null)) as Reply;
+      console.log(`[gemini] ${model} pages=${pages.length} ${res.status} ${Math.round((Date.now() - started) / 1000)}s`);
       if (!res.ok) {
         lastError = body?.error?.message ?? res.statusText;
         // Out of quota: retrying only uses more of it.
@@ -165,7 +171,7 @@ export async function readCatalogPages(pages: CatalogPage[], lists: InferenceLis
   type Photo = { page: number; box: number[]; kind: "swatch" | "model" | "detail"; fabric?: string | null };
   const [data, photos] = await Promise.allSettled([
     askGemini(key, PROMPT(lists), SCHEMA(lists), pages, (j) => merge((j as { fabrics?: Extracted[] }).fabrics ?? []),
-      (list) => !list.length || list.every((f) => !f.fibers?.length && !f.gsm && !f.colors?.length)),
+      (list) => list.length > 0 && list.every((f) => !f.fibers?.length && !f.gsm && !f.colors?.length)),
     askGemini(key, PHOTOS_PROMPT, PHOTOS_SCHEMA, pages, (j) => ((j as { photos?: Photo[] }).photos ?? []).filter((p) => p.box?.length === 4), () => false),
   ]);
   if (data.status === "rejected") throw data.reason;
@@ -190,4 +196,73 @@ function merge(list: Extracted[]) {
     for (const [k, v] of Object.entries(f) as [keyof Extracted, unknown][]) if (has(v) && !has(target[k])) (target as Record<string, unknown>)[k] = v;
   }
   return out;
+}
+
+/* ---------- The light way: what each page is, the specs, and the codes under the chips ---------- */
+
+export type PageRole = "cover" | "specs" | "colors" | "limited_colors" | "models" | "other";
+export type PageLayout = { page: number; role: PageRole; fabric: string | null; photos: { box: number[]; kind: "texture" | "model" }[] };
+
+const LAYOUT_PROMPT = `These small images are the pages of a fabric supplier catalog, in order (page 1 first). For each page say:
+- role: "cover" (title page), "specs" (a fabric's details: weight, width, composition…), "colors" (a grid of colour chips with codes), "limited_colors" (a colour grid under a "Limited Edition" heading), "models" (photos of people or garments), or "other" (company info, contacts, decorations).
+- fabric: the fabric name the page shows, if any.
+- photos: the photographs on it. kind "texture" for a close-up of the fabric itself (its surface and weave), "model" for a person or a garment. box: [ymin, xmin, ymax, xmax], each 0–1000. A page that is one photo is one box [0, 0, 1000, 1000]. Leave out colour chips, logos and text.`;
+
+const LAYOUT_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    pages: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          page: { type: "INTEGER" },
+          role: { type: "STRING", enum: ["cover", "specs", "colors", "limited_colors", "models", "other"] },
+          fabric: { type: "STRING", nullable: true },
+          photos: { type: "ARRAY", items: { type: "OBJECT", properties: { box: { type: "ARRAY", items: { type: "INTEGER" } }, kind: { type: "STRING", enum: ["texture", "model"] } }, required: ["box", "kind"] } },
+        },
+        required: ["page", "role"],
+      },
+    },
+  },
+  required: ["pages"],
+};
+
+function geminiKey() {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new ValidationError("Reading PDF catalogs is not set up yet: GEMINI_API_KEY is missing on the server.");
+  return key;
+}
+
+/** What each page is, from small copies of all pages in one light request. */
+export async function readLayout(thumbs: CatalogPage[]): Promise<PageLayout[]> {
+  const list = await askGemini(geminiKey(), LAYOUT_PROMPT, LAYOUT_SCHEMA, thumbs.map((t) => ({ ...t, text: undefined })),
+    (j) => ((j as { pages?: PageLayout[] }).pages ?? []), () => false, "low");
+  return thumbs.map((_, i) => {
+    const p = list.find((x) => x.page === i + 1);
+    return { page: i + 1, role: p?.role ?? "other", fabric: p?.fabric ?? null, photos: (p?.photos ?? []).filter((x) => x.box?.length === 4) };
+  });
+}
+
+/** The fabrics' details from their cover and specs pages only (no colours or photos: those are read from the pixels). */
+export async function readSpecs(pages: (CatalogPage & { page: number })[], lists: InferenceLists): Promise<Extracted[]> {
+  const prompt = PROMPT(lists).split("\n").filter((l) => !/^- (colors|garments):/.test(l)).join("\n")
+    + `\nThese are only the cover and details pages; the page numbers in the catalog are ${pages.map((p) => p.page).join(", ")} in that order. Leave colors empty.`;
+  const found = await askGemini(geminiKey(), prompt, SCHEMA(lists), pages, (j) => merge((j as { fabrics?: Extracted[] }).fabrics ?? []),
+    (list) => list.length > 0 && list.every((f) => !f.fibers?.length && !f.gsm), "medium");
+  // Page numbers as asked (1, 2… in this request) become the catalog's.
+  return found.map((f) => ({ ...f, colors: [], pages: (f.pages ?? []).map((n) => pages[n - 1]?.page ?? n) }));
+}
+
+/** The codes printed under the chips: one image of numbered cells, each the strip under one chip. */
+export async function readChipCodes(sheet: CatalogPage, count: number): Promise<(string | null)[]> {
+  const prompt = `This image is a grid of ${count} numbered cells. Each cell shows a red number (the cell number) and, next to it, a colour code or name printed by a fabric supplier, sometimes with an arrow. For every cell from 1 to ${count}, return the printed code exactly (digits and letters only, no arrow) and the colour name if one is printed (e.g. "Off White"). Use null when a cell shows nothing readable.`;
+  const schema = { type: "OBJECT", properties: { cells: { type: "ARRAY", items: { type: "OBJECT", properties: { cell: { type: "INTEGER" }, code: { type: "STRING", nullable: true }, name: { type: "STRING", nullable: true } }, required: ["cell"] } } }, required: ["cells"] };
+  type Cell = { cell: number; code?: string | null; name?: string | null };
+  const cells = await askGemini(geminiKey(), prompt, schema, [sheet], (j) => ((j as { cells?: Cell[] }).cells ?? []), () => false, "low");
+  return Array.from({ length: count }, (_, i) => {
+    const c = cells.find((x) => x.cell === i + 1);
+    const code = c?.code?.replace(/[^\p{L}\p{N}-]+/gu, "") || null;
+    return code ? (c?.name ? `${code}|${c.name}` : code) : c?.name ? `|${c.name}` : null;
+  });
 }

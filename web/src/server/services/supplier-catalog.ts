@@ -4,6 +4,7 @@ import type { FabricInput, SupplierInput } from "@/lib/catalog-input";
 import type { CurrentUser } from "../current-user";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { fromPriceSql, getSupplier } from "./catalog";
+import { deleteStored } from "../storage";
 import { readFabricInput, writeFabric } from "./fabric-write";
 
 export { writeFabric };
@@ -121,7 +122,26 @@ export async function updateFabric(user: CurrentUser, id: number, input: FabricI
   return { id };
 }
 
-/** Hides or shows a fabric. Fabrics are never deleted, since past requests refer to them. */
+/**
+ * Deletes a fabric that no brand has requested: its colours, prices, photos (and their files) go with
+ * it, and a catalog draft it came from goes back to review. A requested fabric can only be hidden,
+ * so its requests stay intact.
+ */
+export async function deleteFabric(user: CurrentUser, id: number) {
+  const current = await getFabricForEdit(id);
+  assertCanManage(user, await getSupplier(current.supplierId));
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.requestItems).where(eq(schema.requestItems.fabricId, id));
+  if (n > 0) throw new ValidationError("Brands have requested this fabric, so it can't be deleted. Hide it instead.");
+  const media = await db.select({ url: schema.fabricMedia.url }).from(schema.fabricMedia).where(eq(schema.fabricMedia.fabricId, id));
+  await db.transaction(async (tx) => {
+    await tx.update(schema.catalogImportDrafts).set({ status: "draft", fabricId: null }).where(eq(schema.catalogImportDrafts.fabricId, id));
+    await tx.delete(fabrics).where(eq(fabrics.id, id));
+  });
+  await Promise.all(media.map((m) => deleteStored(m.url)));
+  return { id, deleted: true };
+}
+
+/** Hides or shows a fabric. A fabric brands have requested is hidden, not deleted, so its requests stay intact. */
 export async function setFabricActive(user: CurrentUser, id: number, isActive: boolean) {
   const current = await getFabricForEdit(id);
   assertCanManage(user, await getSupplier(current.supplierId));

@@ -70,13 +70,23 @@ export class CatalogIndex {
  */
 export function photoOf(idx: CatalogIndex, f: CatalogFabric, colors: string[] = []) {
   for (const c of colors) if (f.colorPhotos[c]?.length) return f.colorPhotos[c][0];
-  return f.photos[0] || Object.values(f.colorPhotos)[0]?.[0] || (f.section && idx.section(f.section)?.image) || "/fabrics/cotton.webp";
+  return realColourPhotos(f)[0] || f.photos[0] || Object.values(f.colorPhotos)[0]?.[0] || (f.section && idx.section(f.section)?.image) || "/fabrics/cotton.webp";
 }
 
-/** All photos to show for a fabric in a colour (or for all colours when none is picked). */
+/**
+ * All photos to show for a fabric in a colour (or for all colours when none is picked): the colour's
+ * own photos, then the model photos, which go with every colour whatever colour is worn.
+ */
 export function photosFor(f: CatalogFabric, color: string | null) {
-  if (color && f.colorPhotos[color]?.length) return f.colorPhotos[color];
-  return f.photos.length ? f.photos : Object.values(f.colorPhotos)[0] ?? [];
+  if (color && f.colorPhotos[color]?.length) return [...f.colorPhotos[color], ...f.modelPhotos.filter((u) => !f.colorPhotos[color].includes(u))];
+  // No colour picked: the real photos of the fabric (a catalog photo belongs to the colour it shows), then the rest.
+  const all = [...realColourPhotos(f), ...f.photos.filter((u) => !realColourPhotos(f).includes(u))];
+  return all.length ? all : Object.values(f.colorPhotos)[0] ?? [];
+}
+
+/** Real photos of one colour or another (not generated previews), in colour order. */
+function realColourPhotos(f: CatalogFabric) {
+  return [...new Set(Object.values(f.colorPhotos).flat().filter((u) => !f.previews.includes(u) && !f.modelPhotos.includes(u)))];
 }
 
 const SOFT_FINISHES = ["silicone", "peached", "peach", "bio", "enzyme"];

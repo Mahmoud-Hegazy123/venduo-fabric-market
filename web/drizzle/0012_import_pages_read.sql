@@ -1,0 +1,1 @@
+ALTER TABLE "catalog_imports" ADD COLUMN "pages_read" smallint DEFAULT 0 NOT NULL;

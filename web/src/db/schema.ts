@@ -425,6 +425,10 @@ export const catalogImports = pgTable("catalog_imports", {
   /** Uploaded parts while the PDF is still arriving. */
   parts: jsonb("parts").$type<string[]>().notNull().default([]),
   pageCount: smallint("page_count"),
+  /** What the reader found so far, batch by batch (pages are read a few at a time), with page numbers in the whole PDF. */
+  extracted: jsonb("extracted").$type<unknown[]>().notNull().default([]),
+  /** How many pages have been read, so a reading stopped half way (daily limit, a failure) can carry on. */
+  pagesRead: smallint("pages_read").notNull().default(0),
   status: importStatus("status").notNull().default("uploading"),
   error: text("error"),
   ...timestamps,

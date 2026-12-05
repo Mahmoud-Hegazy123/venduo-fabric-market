@@ -240,3 +240,4 @@
 .ops .photo-grid figure{margin:0;display:flex;flex-direction:column;gap:4px;align-items:center}
 .ops .photo-grid img{width:120px;height:120px;object-fit:cover;border-radius:6px;border:1px solid var(--line, #ddd)}
 .ops .photo-grid figure .select{width:120px;font-size:12px;padding:4px}
+.ops .btn.danger{color:#b42318}

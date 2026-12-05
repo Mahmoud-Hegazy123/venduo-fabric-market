@@ -1,12 +1,12 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { FabricInput } from "@/lib/catalog-input";
-import { inferFabric, type Draft } from "@/lib/fabric-inference";
+import { inferFabric, type Draft, type Extracted } from "@/lib/fabric-inference";
 import type { CurrentUser } from "../current-user";
 import { NotFoundError, ValidationError } from "../errors";
 import { deleteStored, readStored, saveFile } from "../storage";
 import { formLists, getSupplier } from "./catalog";
-import { readCatalogPages, type CatalogPage } from "./catalog-pdf";
+import { readCatalogPages, readChipCodes, readLayout, readSpecs, type CatalogPage, type PageLayout } from "./catalog-pdf";
 import { assertCanManage, checkFabricInput, writeFabric } from "./supplier-catalog";
 
 /*
@@ -66,28 +66,22 @@ export async function finishImportUpload(user: CurrentUser, importId: number, pa
   return { pdfUrl };
 }
 
-/** Reads the catalog's pages into drafts, replacing any earlier reading that wasn't acted on. */
-export async function readImport(user: CurrentUser, importId: number, pages: CatalogPage[]) {
+/**
+ * Reads a few pages of the catalog (`first` is the first one's page number in the PDF, 1-based) and
+ * rebuilds the drafts from everything read so far. Big catalogs are read this way, batch by batch, so
+ * each request stays short; a fabric spread over two batches comes out as one draft. Page 1 starts a
+ * new reading, replacing drafts that weren't acted on.
+ */
+export async function readImport(user: CurrentUser, importId: number, pages: CatalogPage[], batch: { first: number; total: number } = { first: 1, total: pages.length }) {
   const row = await importFor(user, importId);
   if (!row.pdfUrl) throw new ValidationError("Upload the catalog first");
-  await db.update(catalogImports).set({ status: "reading", error: null }).where(eq(catalogImports.id, importId));
+  const restart = batch.first === 1;
+  await db.update(catalogImports).set({ status: "reading", error: null, ...(restart ? { extracted: [], pagesRead: 0 } : {}) }).where(eq(catalogImports.id, importId));
   try {
     const lists = await formLists();
-    const extracted = await readCatalogPages(pages, lists);
-    const existing = await db
-      .select({ id: fabrics.id, supplierRef: fabrics.supplierRef, nameEn: fabrics.nameEn })
-      .from(fabrics)
-      .where(eq(fabrics.supplierId, row.supplierId));
-    const drafts = extracted.map((x): ImportDraft => {
-      const draft = inferFabric(x, lists);
-      const same = existing.find((f) => f.supplierRef === draft.input.supplierRef || f.nameEn.toLowerCase() === draft.input.nameEn.toLowerCase());
-      return { ...draft, updatesFabricId: same?.id ?? null };
-    });
-    await db.transaction(async (tx) => {
-      await tx.delete(catalogImportDrafts).where(and(eq(catalogImportDrafts.importId, importId), eq(catalogImportDrafts.status, "draft")));
-      if (drafts.length) await tx.insert(catalogImportDrafts).values(drafts.map((d, sort) => ({ importId, sort, data: d as unknown as Record<string, unknown> })));
-      await tx.update(catalogImports).set({ status: "ready" }).where(eq(catalogImports.id, importId));
-    });
+    const found = (await readCatalogPages(pages, lists)).map((x) => shiftPages(x, batch.first - 1));
+    const all = combine([...(restart ? [] : (row.extracted as Extracted[])), ...found]);
+    await saveDrafts(row, all, lists, batch.first + pages.length - 1, batch.first + pages.length - 1 >= batch.total);
   } catch (err) {
     await db.update(catalogImports).set({ status: "failed", error: err instanceof Error ? err.message : String(err) }).where(eq(catalogImports.id, importId));
     throw err;
@@ -95,11 +89,127 @@ export async function readImport(user: CurrentUser, importId: number, pages: Cat
   return getImport(user, importId);
 }
 
+/** Rebuilds an import's drafts from what was read; drafts already saved or removed stay as they are. */
+async function saveDrafts(row: typeof catalogImports.$inferSelect, all: Extracted[], lists: Awaited<ReturnType<typeof formLists>>, pagesRead: number, done: boolean) {
+  const importId = row.id;
+  const existing = await db
+    .select({ id: fabrics.id, supplierRef: fabrics.supplierRef, nameEn: fabrics.nameEn })
+    .from(fabrics)
+    .where(eq(fabrics.supplierId, row.supplierId));
+  const drafts = all.map((x): ImportDraft => {
+    const draft = inferFabric(x, lists);
+    const same = existing.find((f) => f.supplierRef === draft.input.supplierRef || f.nameEn.toLowerCase() === draft.input.nameEn.toLowerCase());
+    return { ...draft, updatesFabricId: same?.id ?? null };
+  });
+  await db.transaction(async (tx) => {
+    // Drafts already saved or removed stay as they are; the rest are rebuilt.
+    const kept = await tx.select({ data: catalogImportDrafts.data }).from(catalogImportDrafts).where(and(eq(catalogImportDrafts.importId, importId), ne(catalogImportDrafts.status, "draft")));
+    const keptNames = new Set(kept.map((k) => nameKey((k.data as unknown as ImportDraft).input)));
+    await tx.delete(catalogImportDrafts).where(and(eq(catalogImportDrafts.importId, importId), eq(catalogImportDrafts.status, "draft")));
+    const fresh = drafts.filter((d) => !keptNames.has(nameKey(d.input)));
+    if (fresh.length) await tx.insert(catalogImportDrafts).values(fresh.map((d, sort) => ({ importId, sort: kept.length + sort, data: d as unknown as Record<string, unknown> })));
+    await tx.update(catalogImports).set({ extracted: all, pagesRead, status: done ? "ready" : "reading" }).where(eq(catalogImports.id, importId));
+  });
+}
+
+/** What each page of an import is (cover, specs, colours, models…), from small copies of its pages. */
+export async function readImportLayout(user: CurrentUser, importId: number, thumbs: CatalogPage[]) {
+  const row = await importFor(user, importId);
+  if (!row.pdfUrl) throw new ValidationError("Upload the catalog first");
+  await db.update(catalogImports).set({ status: "reading", error: null }).where(eq(catalogImports.id, importId));
+  try {
+    return { layout: await readLayout(thumbs) };
+  } catch (err) {
+    await db.update(catalogImports).set({ status: "failed", error: err instanceof Error ? err.message : String(err) }).where(eq(catalogImports.id, importId));
+    throw err;
+  }
+}
+
+/** A colour chip found on a page (box in thousandths of the page), with its colour read from its pixels. */
+export type ScannedChip = { page: number; box: number[]; hex: string };
+
+/**
+ * The light reading: the specs from the cover and details pages, the codes of the chips (found in the
+ * browser from the pixels) from one sheet of their labels, and the photos from the page layout. Each
+ * chip and photo goes to the fabric whose pages come before it.
+ */
+export async function scanImport(user: CurrentUser, importId: number, input: { layout: PageLayout[]; specPages: (CatalogPage & { page: number })[]; chips: ScannedChip[]; codeSheet: CatalogPage | null }) {
+  const row = await importFor(user, importId);
+  if (!row.pdfUrl) throw new ValidationError("Upload the catalog first");
+  try {
+    const lists = await formLists();
+    const [specs, codes] = await Promise.all([
+      input.specPages.length ? readSpecs(input.specPages, lists) : Promise.resolve([] as Extracted[]),
+      input.codeSheet && input.chips.length ? readChipCodes(input.codeSheet, input.chips.length) : Promise.resolve([] as (string | null)[]),
+    ]);
+    const named = input.layout.find((p) => p.fabric)?.fabric ?? null;
+    const fabricsFound: Extracted[] = specs.length ? specs : [{ nameEn: named, nameAr: null, pages: input.specPages.map((p) => p.page) }];
+    // Each fabric starts at its first page; what comes after belongs to it until the next fabric.
+    const starts = fabricsFound.map((f, i) => ({ i, at: Math.min(...(f.pages?.length ? f.pages : [i === 0 ? 1 : Infinity])) })).sort((a, b) => a.at - b.at);
+    const owner = (page: number) => fabricsFound[[...starts].reverse().find((s) => s.at <= page)?.i ?? starts[0].i];
+    const role = (page: number) => input.layout.find((p) => p.page === page)?.role;
+    input.chips.forEach((c, k) => {
+      const [code, name] = (codes[k] ?? "").split("|");
+      const f = owner(c.page);
+      f.colors = [...(f.colors ?? []), { code: code || null, name: name || null, hex: c.hex, limited: role(c.page) === "limited_colors", page: c.page, box: c.box }];
+      f.pages = [...new Set([...(f.pages ?? []), c.page])];
+    });
+    for (const p of input.layout) {
+      for (const ph of p.photos) {
+        const f = owner(p.page);
+        f.photos = [...(f.photos ?? []), { page: p.page, box: ph.box, kind: ph.kind === "texture" ? "swatch" : "model" }];
+        f.pages = [...new Set([...(f.pages ?? []), p.page])];
+      }
+    }
+    await saveDrafts(row, fabricsFound, lists, row.pageCount ?? input.layout.length, true);
+  } catch (err) {
+    await db.update(catalogImports).set({ status: "failed", error: err instanceof Error ? err.message : String(err) }).where(eq(catalogImports.id, importId));
+    throw err;
+  }
+  return getImport(user, importId);
+}
+
+const nameKey = (x: { nameEn?: string | null; nameAr?: string | null }) => (x.nameEn || x.nameAr || "").trim().toLowerCase();
+
+/** A batch's findings with page numbers counted in the whole PDF. */
+function shiftPages(x: Extracted, by: number): Extracted {
+  if (!by) return x;
+  return {
+    ...x,
+    pages: x.pages?.map((p) => p + by),
+    photos: x.photos?.map((p) => ({ ...p, page: p.page + by })),
+    colors: x.colors?.map((c) => (c.page ? { ...c, page: c.page + by } : c)),
+  };
+}
+
+/**
+ * One entry per fabric across batches: an entry without a name continues the fabric before it (a
+ * batch can start in the middle of one), and entries with the same name are joined.
+ */
+function combine(list: Extracted[]) {
+  const out: Extracted[] = [];
+  const has = (v: unknown) => v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length);
+  for (const x of list) {
+    const key = nameKey(x);
+    const target = key ? out.find((o) => nameKey(o) === key) : out[out.length - 1];
+    if (!target) { out.push({ ...x }); continue; }
+    for (const [k, v] of Object.entries(x) as [keyof Extracted, unknown][]) {
+      if (!has(v)) continue;
+      const cur = target[k] as unknown;
+      if (!has(cur)) (target as Record<string, unknown>)[k] = v;
+      else if (k === "colors") target.colors = [...target.colors!, ...x.colors!.filter((c) => !target.colors!.some((t) => t.code && t.code === c.code))];
+      else if (k === "photos") target.photos = [...target.photos!, ...x.photos!];
+      else if (k === "pages" || k === "garments" || k === "fabricTypeGuesses") (target as Record<string, unknown>)[k] = [...new Set([...(cur as unknown[]), ...(v as unknown[])])];
+    }
+  }
+  return out;
+}
+
 /** An import with its drafts. */
 export async function getImport(user: CurrentUser, importId: number) {
   const row = await importFor(user, importId);
   const drafts = await db.select().from(catalogImportDrafts).where(eq(catalogImportDrafts.importId, importId)).orderBy(asc(catalogImportDrafts.sort));
-  const { parts: _parts, ...rest } = row;
+  const { parts: _parts, extracted: _extracted, ...rest } = row;
   return { ...rest, drafts: drafts.map((d) => ({ id: d.id, status: d.status, fabricId: d.fabricId, draft: d.data as unknown as ImportDraft })) };
 }
 
@@ -128,10 +238,12 @@ export async function setDraftRemoved(user: CurrentUser, draftId: number, remove
   return { status: removed ? "removed" : "draft" };
 }
 
-/** What a person must fill in before an imported fabric is saved: none of it is ever guessed. */
+/**
+ * What a person must fill in before an imported fabric is saved: none of it is ever guessed. The price
+ * may stay empty ("ask for price"), as for any fabric.
+ */
 export function salesProblems(input: FabricInput) {
   const problems: string[] = [];
-  if (input.offer.prices.some((t) => t.price === null)) problems.push("Enter a price for every quantity tier");
   if (input.offer.stockQty === null || input.offer.stockQty === undefined) problems.push("Enter the stock on hand");
   if (!input.offer.availability) problems.push("Choose the availability");
   return problems;

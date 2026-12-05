@@ -39,6 +39,8 @@ export type CatalogFabric = {
   colorPhotos: Record<string, string[]>;
   /** Which of those photos are generated colour previews (recoloured), to be labelled as approximations. */
   previews: string[];
+  /** Photos of the fabric worn or made up, for all colours: shown with every colour. */
+  modelPhotos: string[];
   /** Every stored image, for the API: photos, colour chips and generated previews. */
   media: { url: string; kind: string; colorKey: string | null; generated: boolean; supplierCode: string | null }[];
   /** On hand now, in `unit`; null = not given. */

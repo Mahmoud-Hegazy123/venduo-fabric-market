@@ -53,6 +53,30 @@ function rgbOf([L, A, B]: Lab): { rgb: [number, number, number]; clipped: boolea
   return { rgb, clipped };
 }
 
+/**
+ * The page around a cut-out swatch: near-white, low-colour pixels joined to the photo's border. A
+ * photo of fabric edge to edge has none.
+ */
+function backgroundMask(labs: Float64Array, width: number, height: number) {
+  const n = width * height;
+  const light = (j: number) => labs[j * 3] > 88 && Math.hypot(labs[j * 3 + 1], labs[j * 3 + 2]) < 8;
+  const mask = new Uint8Array(n);
+  const stack: number[] = [];
+  for (let x = 0; x < width; x++) { stack.push(x, (height - 1) * width + x); }
+  for (let y = 0; y < height; y++) { stack.push(y * width, y * width + width - 1); }
+  while (stack.length) {
+    const j = stack.pop()!;
+    if (mask[j] || !light(j)) continue;
+    mask[j] = 1;
+    const x = j % width;
+    if (x > 0) stack.push(j - 1);
+    if (x < width - 1) stack.push(j + 1);
+    if (j >= width) stack.push(j - width);
+    if (j < n - width) stack.push(j + width);
+  }
+  return mask;
+}
+
 export const hexOf = ([r, g, b]: number[]) => `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 const parseHex = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
 const deltaE = (p: Lab, q: Lab) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
@@ -108,41 +132,51 @@ export async function recolor(source: Buffer, target: { hex?: string | null; swa
   }
 
   const { px, width, height } = await pixels(source, 1200);
-  const labs = new Float64Array(px.length);
-  for (let i = 0; i < px.length; i += 3) labs.set(labOf(px[i], px[i + 1], px[i + 2]), i);
-  const { mean, sd } = stats(labs);
+  const all = new Float64Array(px.length);
+  for (let i = 0; i < px.length; i += 3) all.set(labOf(px[i], px[i + 1], px[i + 2]), i);
+  // The page around a cut-out swatch (pinked edges, corners) is not fabric: it stays as it is and is
+  // left out of the averages.
+  const page = backgroundMask(all, width, height);
+  const fabricPx: number[] = [];
+  for (let j = 0; j < page.length; j++) if (!page[j]) fabricPx.push(all[j * 3], all[j * 3 + 1], all[j * 3 + 2]);
+  if (fabricPx.length < page.length * 0.2) throw new ValidationError("The photo shows too little fabric to make previews from");
+  const labs = all;
+  const { mean, sd } = stats(Float64Array.from(fabricPx));
+  const n = fabricPx.length / 3;
   if (Math.hypot(sd[1], sd[2]) > 12) flags.push("multicolour");
 
-  // Lightness keeps the photo's relief, scaled down when the target is near black or white so
-  // shadows and highlights still fit; colour keeps a little of the photo's own variation (light).
-  const room = Math.min(targetLab[0], 100 - targetLab[0]);
-  const gain = Math.max(0.35, Math.min(1, room / (2.5 * sd[0] || 1)));
+  // Lightness keeps the photo's relief, scaled (the same for shadows and highlights, so the average
+  // stays the target's) until nearly all of it fits between black and white around the target. A
+  // near-white or near-black target keeps a little relief even if its extremes are cut.
+  const devs = Float64Array.from({ length: n }, (_, k) => fabricPx[k * 3] - mean[0]).sort();
+  const lo = -devs[Math.floor(n * 0.02)] || 1, hi = devs[Math.floor(n * 0.98)] || 1;
+  const gain = Math.max(0.12, Math.min(1, (100 - targetLab[0]) / hi, targetLab[0] / lo));
   const out = Buffer.alloc(px.length);
   let clippedCount = 0;
   const sum = [0, 0, 0];
-  for (let i = 0; i < px.length; i += 3) {
-    const lab: Lab = [
-      targetLab[0] + (labs[i] - mean[0]) * gain,
-      targetLab[1] + (labs[i + 1] - mean[1]) * 0.3,
-      targetLab[2] + (labs[i + 2] - mean[2]) * 0.3,
-    ];
+  let sampled = 0;
+  for (let i = 0, j = 0; i < px.length; i += 3, j++) {
+    if (page[j]) { out[i] = px[i]; out[i + 1] = px[i + 1]; out[i + 2] = px[i + 2]; continue; }
+    const d = labs[i] - mean[0];
+    let L = targetLab[0] + d * gain;
+    if (L < 0 || L > 100) { clippedCount++; L = Math.max(0, Math.min(100, L)); }
+    const lab: Lab = [L, targetLab[1] + (labs[i + 1] - mean[1]) * 0.3, targetLab[2] + (labs[i + 2] - mean[2]) * 0.3];
     // Out of the screen's range: pull the colour toward grey a little at a time, keeping its lightness.
     let { rgb, clipped } = rgbOf(lab);
-    for (let k = 0; clipped && k < 6; k++) {
+    for (let k = 0; clipped && k < 8; k++) {
       lab[1] *= 0.85; lab[2] *= 0.85;
       ({ rgb, clipped } = rgbOf(lab));
     }
-    if (clipped || rgb.every((v) => v === 0) || rgb.every((v) => v === 255)) clippedCount++;
     out[i] = rgb[0]; out[i + 1] = rgb[1]; out[i + 2] = rgb[2];
-    if ((i / 3) % 4 === 0) {
+    // The fabric's flat colour, away from deep shadows and highlights, is what is compared with the target.
+    if (Math.abs(d) < 4) {
+      sampled++;
       const back = labOf(rgb[0], rgb[1], rgb[2]);
       sum[0] += back[0]; sum[1] += back[1]; sum[2] += back[2];
     }
   }
-  const n = px.length / 3;
   if (clippedCount / n > 0.05) flags.push("clipped");
-  const sampled = Math.ceil(n / 4);
-  if (deltaE(sum.map((v) => v / sampled) as Lab, targetLab) > 6) flags.push("offTarget");
+  if (sampled && deltaE(sum.map((v) => v / sampled) as Lab, targetLab) > 6) flags.push("offTarget");
 
   const jpeg = await sharp(out, { raw: { width, height, channels: 3 } }).jpeg({ quality: 85 }).toBuffer();
   return { jpeg, hex: hexOf(rgbOf(targetLab).rgb), flags };

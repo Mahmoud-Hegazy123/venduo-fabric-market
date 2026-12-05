@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api-client";
 import type { FabricInput } from "@/lib/catalog-input";
 import type { Draft, Swatch } from "@/lib/fabric-inference";
 import { loc } from "@/lib/i18n";
+import { findChips } from "@/lib/chips";
 import type { FormLists } from "@/server/services/catalog";
+import type { PageLayout } from "@/server/services/catalog-pdf";
 import { useI18n } from "../I18nProvider";
 import { FabricForm } from "./FabricForm";
 
@@ -18,6 +20,8 @@ import { FabricForm } from "./FabricForm";
 const MAX_BYTES = 50 * 1024 * 1024;
 const PART_BYTES = 2_900_000;
 const MAX_PAGES = 30;
+/** Pages read per request: a few at a time keeps each request short, whatever the catalog's size. */
+const BATCH = 3;
 /** What the page images sent to the reader may weigh in all, under the host's 4.5 MB request limit. */
 const READ_BUDGET = 3_600_000;
 
@@ -25,7 +29,7 @@ type Page = { thumb: string; text: string };
 type ImportDraft = Draft & { updatesFabricId: number | null };
 type DraftRow = { id: number; status: "draft" | "saved" | "removed"; fabricId: number | null; draft: ImportDraft };
 type ImportRow = { id: number; fileName: string; status: "uploading" | "reading" | "ready" | "failed"; pageCount: number | null; error: string | null; createdAt: string };
-type ImportFull = ImportRow & { pdfUrl: string | null; drafts: DraftRow[] };
+type ImportFull = ImportRow & { pdfUrl: string | null; pagesRead: number; drafts: DraftRow[] };
 type Progress = { step: "checking" | "uploading" | "rendering" | "reading" | "loading"; done?: number; total?: number };
 
 const b64 = (dataUrl: string) => dataUrl.slice(dataUrl.indexOf(",") + 1);
@@ -47,8 +51,9 @@ async function renderPdf(data: Uint8Array, onPage: (done: number, total: number)
   for (let i = 1; i <= total; i++) {
     const page = await pdf.getPage(i);
     const base = page.getViewport({ scale: 1 });
-    // About 1400 px on the long side: enough to read small print and cut out photos and chips.
-    const viewport = page.getViewport({ scale: Math.min(3, 1400 / Math.max(base.width, base.height)) });
+    // About 1080 px wide (the size catalogs are made at), whatever the page's height, so long pages of
+    // colour chips stay sharp enough to read their codes.
+    const viewport = page.getViewport({ scale: Math.min(4.5, 1080 / base.width, 6000 / base.height) });
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(viewport.width);
     canvas.height = Math.round(viewport.height);
@@ -89,6 +94,67 @@ async function pagesForReading(pages: Page[]) {
   return out;
 }
 
+/** A page as a smaller JPEG, `width` px wide. */
+async function shrinkPage(url: string, width: number, quality: number) {
+  const img = await loadImage(url);
+  const scale = Math.min(1, width / img.width);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(img.width * scale);
+  canvas.height = Math.round(img.height * scale);
+  canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return b64(canvas.toDataURL("image/jpeg", quality));
+}
+
+type FoundChip = { page: number; box: number[]; hex: string; strip: HTMLCanvasElement };
+
+/** The colour chips on the colour pages, from the pixels (no AI), each with the strip printed under it. */
+async function chipsOf(pages: Page[], layout: PageLayout[]): Promise<FoundChip[]> {
+  const out: FoundChip[] = [];
+  for (const l of layout.filter((p) => p.role === "colors" || p.role === "limited_colors")) {
+    const page = pages[l.page - 1];
+    if (!page) continue;
+    const img = await loadImage(page.thumb);
+    const canvas = document.createElement("canvas");
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(img, 0, 0);
+    const pixels = ctx.getImageData(0, 0, img.width, img.height);
+    for (const c of findChips({ data: pixels.data, width: img.width, height: img.height, channels: 4 })) {
+      // The code sits right under the chip, sometimes with a name under it ("Off White").
+      const sx = Math.max(0, c.x - c.w * 0.15), sy = c.y + c.h, sw = Math.min(img.width - sx, c.w * 1.3), sh = Math.min(img.height - sy, c.h * 0.95);
+      const strip = document.createElement("canvas");
+      strip.width = 240;
+      strip.height = Math.max(1, Math.round((240 * sh) / Math.max(1, sw)));
+      if (sh > 0) strip.getContext("2d")!.drawImage(img, sx, sy, sw, sh, 0, 0, strip.width, strip.height);
+      const k = (v: number, of: number) => Math.round((v / of) * 1000);
+      out.push({ page: l.page, box: [k(c.y, img.height), k(c.x, img.width), k(c.y + c.h, img.height), k(c.x + c.w, img.width)], hex: c.hex, strip });
+    }
+  }
+  return out;
+}
+
+/** One image of numbered cells, each the strip under one chip, for the reader to read the codes from. */
+function codeSheet(chips: FoundChip[]) {
+  const cols = 5, cellW = 300, cellH = Math.max(...chips.map((c) => c.strip.height), 40) + 10;
+  const canvas = document.createElement("canvas");
+  canvas.width = cols * cellW;
+  canvas.height = Math.ceil(chips.length / cols) * cellH;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.font = "bold 22px sans-serif";
+  chips.forEach((c, i) => {
+    const x = (i % cols) * cellW, y = Math.floor(i / cols) * cellH;
+    ctx.fillStyle = "#d00";
+    ctx.fillText(String(i + 1), x + 6, y + 30);
+    ctx.drawImage(c.strip, x + 56, y + 5);
+    ctx.strokeStyle = "#ddd";
+    ctx.strokeRect(x + 0.5, y + 0.5, cellW - 1, cellH - 1);
+  });
+  return b64(canvas.toDataURL("image/jpeg", 0.85));
+}
+
 /** Cuts a box ([top, left, bottom, right] in thousandths of the page) out of a page, as a JPEG data URL. */
 async function crop(pageUrl: string, box: number[], minSide = 40) {
   const img = await loadImage(pageUrl);
@@ -104,7 +170,49 @@ async function crop(pageUrl: string, box: number[], minSide = 40) {
   return canvas.toDataURL("image/jpeg", 0.9);
 }
 
-type Crop = { url: string; kind: "swatch" | "model" | "detail"; page: number };
+type Crop = { url: string; kind: "swatch" | "model" | "detail"; page: number; whole: boolean };
+
+/** Average colour of the middle of an image (away from borders and labels), as [r, g, b]. */
+async function averageColor(url: string): Promise<[number, number, number]> {
+  const img = await loadImage(url);
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 40;
+  canvas.getContext("2d")!.drawImage(img, img.width * 0.25, img.height * 0.25, img.width * 0.5, img.height * 0.5, 0, 0, 40, 40);
+  const d = canvas.getContext("2d")!.getImageData(0, 0, 40, 40).data;
+  const sum = [0, 0, 0];
+  for (let i = 0; i < d.length; i += 4) { sum[0] += d[i]; sum[1] += d[i + 1]; sum[2] += d[i + 2]; }
+  return sum.map((v) => v / (d.length / 4)) as [number, number, number];
+}
+const rgbOfHex = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+
+/** sRGB to CIE Lab (D65). */
+function lab([r, g, b]: [number, number, number]) {
+  const lin = (c: number) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const [R, G, B] = [lin(r), lin(g), lin(b)];
+  const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
+  const x = f((0.4124564 * R + 0.3575761 * G + 0.1804375 * B) / 0.95047), y = f(0.2126729 * R + 0.7151522 * G + 0.072175 * B), z = f((0.0193339 * R + 0.119192 * G + 0.9503041 * B) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+
+/**
+ * The colour row whose chip matches the photo's own colour: that colour keeps the real photo. A photo
+ * is usually lighter or darker than its chip (lighting), so the hue counts far more than lightness.
+ */
+async function rowOfPhoto(photo: string, rows: ColourRow[]) {
+  const p = lab(await averageColor(photo));
+  const found: { i: number; d: number }[] = [];
+  for (const [i, r] of rows.entries()) {
+    if (!r.kept || !r.colorKey) continue;
+    const c = r.chip ? await averageColor(r.chip) : r.hex ? rgbOfHex(r.hex) : null;
+    if (!c) continue;
+    const q = lab(c);
+    found.push({ i, d: Math.hypot((p[0] - q[0]) * 0.35, p[1] - q[1], p[2] - q[2]) });
+  }
+  found.sort((a, b) => a.d - b.d);
+  const [best, next] = found;
+  // Close, and clearly closer than any other chip; otherwise nobody can tell which colour it is.
+  return best && best.d < 22 && (!next || best.d < next.d * 0.6) ? best.i : null;
+}
 /** One supplier colour in the review. */
 type ColourRow = Swatch & {
   chip: string | null;
@@ -131,10 +239,57 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
   const refreshList = async () => setImports((await api<{ imports: ImportRow[] }>(`/api/venduo/suppliers/${supplierId}/imports`)).imports);
   const reload = async (id: number) => setCurrent(await api<ImportFull>(`/api/venduo/imports/${id}`));
 
-  async function read(id: number, list: Page[]) {
-    setProgress({ step: "reading" });
-    const res = await api<ImportFull>(`/api/venduo/imports/${id}/read`, { body: { pages: await pagesForReading(list) } });
+  /**
+   * Reads a catalog the light way: what each page is (small copies), the chips found from the pixels
+   * with their codes from one sheet, and the specs from the cover and details pages. Returns false when
+   * the catalog has no chips this way can find (another design), to read it page by page instead.
+   */
+  async function scan(id: number, list: Page[]) {
+    setProgress({ step: "reading", done: 0, total: 3 });
+    const thumbs = await Promise.all(list.map(async (p) => ({ mime: "image/jpeg" as const, data: await shrinkPage(p.thumb, 300, 0.6) })));
+    const { layout } = await api<{ layout: PageLayout[] }>(`/api/venduo/imports/${id}/layout`, { body: { thumbs } });
+    setProgress({ step: "reading", done: 1, total: 3 });
+    const chips = await chipsOf(list, layout);
+    if (!chips.length) return false;
+    setProgress({ step: "reading", done: 2, total: 3 });
+    const specPages = await Promise.all(layout.filter((p) => p.role === "cover" || p.role === "specs").slice(0, 4)
+      .map(async (p) => ({ mime: "image/jpeg" as const, data: await shrinkPage(list[p.page - 1].thumb, 1080, 0.8), text: list[p.page - 1].text.slice(0, 20000) || undefined, page: p.page })));
+    const res = await api<ImportFull>(`/api/venduo/imports/${id}/scan`, {
+      body: { layout, specPages, chips: chips.map(({ page, box, hex }) => ({ page, box, hex })), codeSheet: { mime: "image/jpeg", data: codeSheet(chips) } },
+    });
     setCurrent(res);
+    return true;
+  }
+
+  /** Reads the catalog: the light way first, else the pages a few at a time from page `from + 1`. */
+  async function read(id: number, list: Page[], from = 0) {
+    if (from === 0) {
+      try {
+        if (await scan(id, list)) return;
+      } catch (err) {
+        if (/limit|quota/i.test(message(err))) throw err;
+        // Anything else: the page-by-page reading below still has a chance.
+      }
+    }
+    await readPages(id, list, from);
+  }
+
+  /** Reads the pages a few at a time, from page `from + 1` (to carry on a reading that stopped). */
+  async function readPages(id: number, list: Page[], from = 0) {
+    const batches = Math.ceil(list.length / BATCH);
+    for (let b = Math.floor(from / BATCH); b < batches; b++) {
+      setProgress({ step: "reading", done: b, total: batches });
+      const pagesOf = list.slice(b * BATCH, (b + 1) * BATCH);
+      const body = { pages: await pagesForReading(pagesOf), first: b * BATCH + 1, total: list.length };
+      const res = await api<ImportFull>(`/api/venduo/imports/${id}/read`, { body }).catch(async (err) => {
+        // Google busy or slow: one more try of the same pages before stopping (never on the daily limit).
+        if (/limit|quota/i.test(message(err))) throw err;
+        await new Promise((r) => setTimeout(r, 3000));
+        return api<ImportFull>(`/api/venduo/imports/${id}/read`, { body });
+      });
+      // Drafts appear as the reading goes.
+      setCurrent(res);
+    }
   }
 
   async function upload(file: File) {
@@ -189,11 +344,11 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
     setProgress(null);
   }
 
-  async function readAgain() {
+  async function readAgain(from = 0) {
     if (!current) return;
     setError(null);
     try {
-      await read(current.id, pages);
+      await read(current.id, pages, from);
     } catch (err) {
       setError(message(err));
       await reload(current.id).catch(() => undefined);
@@ -216,7 +371,7 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
     progress.step === "checking" ? t("pdf.checking")
       : progress.step === "rendering" ? `${t("pdf.rendering")} ${progress.done}/${progress.total}`
         : progress.step === "uploading" ? `${t("pdf.uploading")} ${progress.done}/${progress.total}`
-          : progress.step === "reading" ? t("pdf.reading") : t("pdf.opening")
+          : progress.step === "reading" ? `${t("pdf.reading")} ${progress.done}/${progress.total}` : t("pdf.opening")
   );
 
   const row = open !== null ? current?.drafts.find((d) => d.id === open) : null;
@@ -260,7 +415,10 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
             <b className="ltr">{current.fileName}</b>
             <span className="row">
               {current.pdfUrl && <a className="btn small" href={current.pdfUrl} target="_blank" rel="noreferrer">{t("pdf.original")}</a>}
-              {current.pdfUrl && pages.length > 0 && !progress && <button type="button" className="btn small" onClick={readAgain}>{t("pdf.readAgain")}</button>}
+              {current.pdfUrl && pages.length > 0 && !progress && current.status !== "ready" && current.pagesRead > 0 && current.pagesRead < pages.length && (
+                <button type="button" className="btn primary small" onClick={() => readAgain(current.pagesRead)}>{t("pdf.carryOn").replace("{page}", String(current.pagesRead + 1))}</button>
+              )}
+              {current.pdfUrl && pages.length > 0 && !progress && <button type="button" className="btn small" onClick={() => readAgain(0)}>{t("pdf.readAgain")}</button>}
             </span>
           </div>
           {(current.pageCount ?? 0) > MAX_PAGES && <span className="muted small">{t("pdf.firstPages")}</span>}
@@ -332,6 +490,9 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
   const [crops, setCrops] = useState<Crop[]>([]);
   const [picked, setPicked] = useState<boolean[]>([]);
   const [source, setSource] = useState<number | null>(null);
+  /** The colour row the texture photo itself shows: it keeps the real photo instead of a preview. */
+  const [realRow, setRealRow] = useState<number | null>(null);
+  const autoDone = useRef(false);
   const [colours, setColours] = useState<ColourRow[]>([]);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
@@ -346,7 +507,9 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
       for (const p of draft.photos) {
         const page = pages[p.page - 1];
         if (!page) continue;
-        try { out.push({ url: await crop(page.thumb, p.box), kind: p.kind, page: p.page }); } catch { /* a box that makes no sense is skipped */ }
+        // A box covering the whole page is a page that is one photo (a cover, a model): not a close-up.
+        const whole = p.box[0] <= 20 && p.box[1] <= 20 && p.box[2] >= 980 && p.box[3] >= 980;
+        try { out.push({ url: await crop(page.thumb, p.box), kind: p.kind, page: p.page, whole }); } catch { /* a box that makes no sense is skipped */ }
       }
       const rows: ColourRow[] = [];
       for (const s of draft.swatches ?? []) {
@@ -358,14 +521,34 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
       setCrops(out);
       setPicked(out.map(() => true));
       // Previews are made from a close-up of the fabric: a swatch or detail photo, not a model.
-      const texture = out.findIndex((c) => c.kind === "swatch");
-      setSource(texture >= 0 ? texture : out.findIndex((c) => c.kind === "detail") >= 0 ? out.findIndex((c) => c.kind === "detail") : out.length ? 0 : null);
+      // Previews are made from a close-up of the fabric cut from a page, not from a whole page (a cover).
+      const close = out.findIndex((c) => c.kind === "swatch" && !c.whole);
+      const swatch = close >= 0 ? close : out.findIndex((c) => c.kind === "swatch");
+      const detail = out.findIndex((c) => c.kind === "detail");
+      const texture = swatch >= 0 ? swatch : detail >= 0 ? detail : out.length ? 0 : null;
+      setSource(texture);
+      setRealRow(texture !== null ? await rowOfPhoto(out[texture].url, rows).catch(() => null) : null);
       setColours(rows);
     })();
     return () => { live = false; };
     // Once per draft.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Previews are made as soon as the photo and colours are ready; the team only checks them.
+  useEffect(() => {
+    if (autoDone.current || !colours.length || source === null) return;
+    autoDone.current = true;
+    generateAll();
+    // Once, when the cut-outs are ready.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [colours.length, source]);
+
+  const changeSource = async (i: number) => {
+    setSource(i);
+    setColours((all) => all.map((c) => ({ ...c, preview: null, usePreview: false })));
+    setRealRow(await rowOfPhoto(crops[i].url, colours).catch(() => null));
+  };
 
   const update = (i: number, change: Partial<ColourRow>) => setColours((all) => all.map((c, j) => (j === i ? { ...c, ...change } : c)));
 
@@ -385,7 +568,7 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
     }
   }
   async function generateAll() {
-    for (const [i, c] of colours.entries()) if (c.kept && c.colorKey) await generate(i);
+    for (const [i, c] of colours.entries()) if (c.kept && c.colorKey && i !== realRow) await generate(i);
   }
 
   // The colours saved come from the table: each kept supplier colour gives our colour and its code.
@@ -406,7 +589,13 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
     type Img = { data: string; mime: "image/jpeg"; kind: string; colorKey?: string | null; source?: "catalog"; meta: Record<string, unknown> };
     const images: Img[] = [];
     const chosen = crops.map((c, i) => ({ c, i })).filter(({ i }) => picked[i]).sort((a, b) => (a.c.kind === "swatch" ? -1 : 0) - (b.c.kind === "swatch" ? -1 : 0));
-    for (const { c } of chosen) images.push({ data: b64(c.url), mime: "image/jpeg", kind: c.kind, source: "catalog", meta: { importId, page: c.page } });
+    // The texture photo belongs to the colour it shows (so picking that colour shows the real photo);
+    // model photos and other close-ups go with every colour.
+    const realKey = realRow !== null && colours[realRow]?.kept ? colours[realRow].colorKey : null;
+    for (const { c, i } of chosen) {
+      const colorKey = i === source && realKey ? realKey : null;
+      images.push({ data: b64(c.url), mime: "image/jpeg", kind: c.kind, colorKey, source: "catalog", meta: { importId, page: c.page, supplierCode: colorKey ? colours[realRow!].code : undefined } });
+    }
     for (const c of colours.filter((x) => x.kept && x.colorKey)) {
       if (c.chip) images.push({ data: b64(c.chip), mime: "image/jpeg", kind: "chip", colorKey: c.colorKey, source: "catalog", meta: { importId, page: c.page, supplierCode: c.code } });
       if (c.preview && c.usePreview) {
@@ -471,7 +660,7 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
               <div key={i} className={`pdf-crop${picked[i] ? " on" : ""}`}>
                 <label className="check"><input type="checkbox" checked={!!picked[i]} onChange={() => setPicked(picked.map((v, j) => (j === i ? !v : v)))} />{t(`pdf.kind.${c.kind}`)}</label>
                 <img src={c.url} alt="" />
-                <label className="check small"><input type="radio" name="texture" checked={source === i} onChange={() => setSource(i)} />{t("pdf.useForPreviews")}</label>
+                <label className="check small"><input type="radio" name="texture" checked={source === i} onChange={() => changeSource(i)} />{t("pdf.useForPreviews")}</label>
               </div>
             ))}
           </div>
@@ -505,20 +694,33 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
                   </label>
                   {c.manualHex && <input type="color" aria-label={t("pdf.pickByHand")} value={c.manualHex} onChange={(e) => update(i, { manualHex: e.target.value, preview: null, usePreview: false })} />}
                 </div>
-                <div className="colour-preview">
+                {i === realRow && source !== null && crops[source] ? (
+                  <div className="colour-preview">
+                    <img src={crops[source].url} alt={`${t("pdf.realPhoto")} ${colourName(c.colorKey)}`} />
+                    <span className="small"><b>{t("pdf.realPhoto")}</b></span>
+                  </div>
+                ) : <div className="colour-preview">
                   {c.preview ? <img src={c.preview.url} alt={`${t("pdf.preview")} ${colourName(c.colorKey)}`} /> : <span className="muted small">{c.busy ? t("pdf.generating") : t("pdf.noPreview")}</span>}
                   {c.preview && c.preview.flags.length > 0 && (
                     <ul className="flags small">{c.preview.flags.map((f) => <li key={f}>{t(`recolor.${f}` as never)}</li>)}</ul>
                   )}
                   {c.error && <span className="error-text small">{c.error}</span>}
-                </div>
-                <div className="stack">
+                </div>}
+                {i === realRow ? (
+                  <div className="stack">
+                    <button type="button" className="btn ghost small" onClick={() => { setRealRow(null); generate(i); }}>{t("pdf.notThisColour")}</button>
+                    <button type="button" className="btn ghost small" onClick={() => { setRealRow(null); update(i, { kept: false, usePreview: false }); }}>{t("pdf.removeColour")}</button>
+                  </div>
+                ) : <div className="stack">
                   <button type="button" className="btn small" disabled={!c.kept || !c.colorKey || c.busy || source === null} onClick={() => generate(i)}>{t(c.preview ? "pdf.regenerate" : "pdf.generate")}</button>
                   {c.preview && (
                     <label className="check small"><input type="checkbox" checked={c.usePreview} onChange={(e) => update(i, { usePreview: e.target.checked })} />{t(c.preview.flags.length ? "pdf.usePreviewChecked" : "pdf.usePreview")}</label>
                   )}
+                  {c.kept && c.colorKey && source !== null && (
+                    <button type="button" className="btn ghost small" onClick={() => { setRealRow(i); update(i, { preview: null, usePreview: false }); }}>{t("pdf.isThisColour")}</button>
+                  )}
                   <button type="button" className="btn ghost small" onClick={() => update(i, { kept: !c.kept, usePreview: false })}>{t(c.kept ? "pdf.removeColour" : "pdf.restore")}</button>
-                </div>
+                </div>}
               </div>
             ))}
           </div>

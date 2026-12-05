@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FabricActiveToggle } from "@/components/venduo/FabricActiveToggle";
+import { FabricDeleteButton } from "@/components/venduo/FabricDeleteButton";
 import { SupplierForm } from "@/components/venduo/SupplierForm";
 import { formatDate, formatNumber, loc } from "@/lib/i18n";
 import { NotFoundError } from "@/server/errors";
@@ -62,7 +63,7 @@ export default async function SupplierPage({ params }: PageProps<"/venduo/suppli
                     <td className="num">{f.moq ? `${formatNumber(lang, f.moq)} ${unit}` : "—"}</td>
                     <td>{f.repeatSupply && <span className={`pill ${f.repeatSupply}`}>{t(`supply.${f.repeatSupply}`)}</span>}</td>
                     <td className="meta">{formatDate(lang, f.catalogUpdatedAt)}</td>
-                    <td><div className="row" style={{ flexWrap: "nowrap" }}><Link className="btn small" href={`/venduo/fabrics/${f.id}`}>{t("common.edit")}</Link><FabricActiveToggle fabricId={f.id} isActive={f.isActive} /></div></td>
+                    <td><div className="row" style={{ flexWrap: "nowrap" }}><Link className="btn small" href={`/venduo/fabrics/${f.id}`}>{t("common.edit")}</Link><FabricActiveToggle fabricId={f.id} isActive={f.isActive} /><FabricDeleteButton fabricId={f.id} name={loc(lang, f, "name")} /></div></td>
                   </tr>
                 );
               })}

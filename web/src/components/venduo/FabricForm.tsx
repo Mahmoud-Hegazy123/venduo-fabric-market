@@ -40,8 +40,8 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
   /** Called after saving instead of going back to the supplier page. */
   onSaved?: (id: number) => void | Promise<void>;
   /**
-   * Saving a draft read from a catalog: it goes through the draft's confirm route, and price for
-   * every tier, the minimum order, stock and availability must be typed in (they are never guessed).
+   * Saving a draft read from a catalog: it goes through the draft's confirm route, and the minimum
+   * order, stock and availability must be typed in (they are never guessed). Price may stay empty.
    */
   confirmDraftId?: number;
   onCancel?: () => void;
@@ -258,7 +258,7 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
           <div key={i} className="row">
             <input className="input" style={{ maxWidth: 160 }} inputMode="decimal" required placeholder={t("fform.tierMin")} aria-label={t("fform.tierMin")} value={tier.minQty} onChange={(e) => setTiers(tiers.map((x, j) => (j === i ? { ...x, minQty: e.target.value } : x)))} />
             <span className="muted">{unitLabel} →</span>
-            <input className="input" style={{ maxWidth: 220 }} inputMode="decimal" required={strict} placeholder={t(strict ? "fform.tierPriceRequired" : "fform.tierPrice")} aria-label={t("fform.tierPrice")} value={tier.price} onChange={(e) => setTiers(tiers.map((x, j) => (j === i ? { ...x, price: e.target.value } : x)))} />
+            <input className="input" style={{ maxWidth: 220 }} inputMode="decimal" placeholder={t("fform.tierPrice")} aria-label={t("fform.tierPrice")} value={tier.price} onChange={(e) => setTiers(tiers.map((x, j) => (j === i ? { ...x, price: e.target.value } : x)))} />
             <span className="muted">{t("common.egp")}</span>
             {tiers.length > 1 && <button type="button" className="btn ghost small" aria-label="✕" onClick={() => setTiers(tiers.filter((_, j) => j !== i))}>✕</button>}
           </div>
