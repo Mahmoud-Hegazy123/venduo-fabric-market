@@ -175,7 +175,9 @@ export async function recolor(source: Buffer, target: { hex?: string | null; swa
       sum[0] += back[0]; sum[1] += back[1]; sum[2] += back[2];
     }
   }
-  if (clippedCount / n > 0.05) flags.push("clipped");
+  // A near-white or near-black colour always loses its brightest or darkest relief: that is how such
+  // fabric looks, not a fault to check.
+  if (clippedCount / n > 0.05 && targetLab[0] > 12 && targetLab[0] < 90) flags.push("clipped");
   if (sampled && deltaE(sum.map((v) => v / sampled) as Lab, targetLab) > 6) flags.push("offTarget");
 
   const jpeg = await sharp(out, { raw: { width, height, channels: 3 } }).jpeg({ quality: 85 }).toBuffer();
