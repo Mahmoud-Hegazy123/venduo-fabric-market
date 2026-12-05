@@ -122,9 +122,10 @@ export function fabricOut(idx: CatalogIndex, f: CatalogFabric, origin: string, q
     minimumOrder: { quantity: f.moq, unit: f.unit },
     leadTimeDays: { min: f.leadDays[0], max: f.leadDays[1] },
     sampleAvailable: f.sample,
-    photo: f.photos[0]
-      ? { url: f.photos[0].startsWith("http") ? f.photos[0] : `${origin}${f.photos[0]}`, illustrative: false }
-      : { url: section?.image ? `${origin}${section.image}` : null, illustrative: true },
+    photo: (() => {
+      const real = f.photos[0] ?? Object.values(f.colorPhotos)[0]?.[0];
+      return real ? { url: real.startsWith("http") ? real : `${origin}${real}`, illustrative: false } : { url: section?.image ? `${origin}${section.image}` : null, illustrative: true };
+    })(),
     supplier: { name: { en: sup.nameEn, ar: sup.nameAr }, type: sup.type, area: { en: sup.areaEn, ar: sup.areaAr } },
     url: `${origin}/brand/fabrics/${f.id}`,
   };

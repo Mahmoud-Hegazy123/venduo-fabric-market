@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AVL, CatalogIndex, fmt, KNITS, oz, pick, priceRange, tierFor } from "@/lib/brand/engine";
+import { AVL, CatalogIndex, fmt, KNITS, oz, photosFor, pick, priceRange, tierFor } from "@/lib/brand/engine";
 import type { CatalogFabric } from "@/lib/catalog-types";
 import type { Lang } from "@/lib/i18n";
 import { productTitle } from "@/lib/brand/scopes";
@@ -89,6 +89,8 @@ export function FabricView({ id }: { id: number }) {
   const router = useRouter();
   const [gview, setGview] = useState<"flat" | "drape" | "close">("flat");
   const [photoAt, setPhotoAt] = useState(0);
+  // The colour the brand picked: the gallery shows that colour's photos, and requests use it.
+  const [pickedColor, setPickedColor] = useState<string | null>(null);
   useBodyView("fabric");
   const f = idx.fabric(id);
   if (!f) return <div className="empty">{t("This fabric is no longer listed.")}</div>;
@@ -109,7 +111,9 @@ export function FabricView({ id }: { id: number }) {
   const range = priceRange(f);
   const hasAsk = f.p.some((x) => x.price == null);
   const supName = pick(lang, s);
-  const req = (type: "sample" | "quote" | "buy") => openReq({ type, ids: [f.id] });
+  const req = (type: "sample" | "quote" | "buy") => openReq({ type, ids: [f.id], colorId: pickedColor ? idx.color(pickedColor)?.id ?? null : undefined });
+  const gallery = photosFor(f, pickedColor);
+  const pickColor = (key: string) => { setPickedColor(pickedColor === key ? null : key); setPhotoAt(0); };
 
   return (
     <div id="view-fabric">
@@ -119,15 +123,15 @@ export function FabricView({ id }: { id: number }) {
         <span>{pick(lang, f)}</span>
       </nav>
       <div className="fab">
-        {f.photos.length ? (
+        {gallery.length ? (
           // Real photos from the supplier's catalog.
           <div className="gallery">
             <div className="gmain gphoto">
-              <img src={f.photos[Math.min(photoAt, f.photos.length - 1)]} alt={pick(lang, f)} />
+              <img src={gallery[Math.min(photoAt, gallery.length - 1)]} alt={pick(lang, f)} />
             </div>
-            {f.photos.length > 1 && (
+            {gallery.length > 1 && (
               <div className="thumbs" role="group" aria-label={t("Views")}>
-                {f.photos.map((url, i) => (
+                {gallery.map((url, i) => (
                   <button key={url} type="button" className="gthumb" aria-pressed={photoAt === i} aria-label={`${t("Photo")} ${i + 1}`} onClick={() => setPhotoAt(i)}>
                     <img src={url} alt="" />
                   </button>
@@ -158,6 +162,25 @@ export function FabricView({ id }: { id: number }) {
               {s.reply != null && <span>{t(`Replies in ~${s.reply} h`)}</span>}
             </div>
           </div>
+          {f.col.length > 0 && (
+            <div className="colour-pick">
+              <span className="colour-pick-label">
+                {t("Colour")}: <b>{pickedColor ? pick(lang, idx.color(pickedColor) ?? { nameEn: pickedColor, nameAr: pickedColor }) : t("Pick a colour")}</b>
+              </span>
+              <div className="colour-pick-row" role="group" aria-label={t("Colour")}>
+                {f.col.map((c) => {
+                  const col = idx.color(c);
+                  const name = col ? pick(lang, col) : c;
+                  return (
+                    <button key={c} type="button" className="colour-dot" aria-pressed={pickedColor === c} aria-label={name} title={name} onClick={() => pickColor(c)}>
+                      <i style={{ background: col?.swatch }} />
+                      {f.colorPhotos[c]?.length ? <span className="has-photo" aria-hidden="true" /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <div className="avail">
             <div>
               <span className={`pill ${f.av}`}>{t(AVL[f.av])}</span>{" "}

@@ -280,7 +280,7 @@ export function ResultsView({ params }: { params: ResultsParams & { rm?: string 
     });
     results = sections;
   } else {
-    results = list.map((f) => <ResultCard key={f.id} f={f} note={scope.reason?.(f)} showSupplier={!scope.sup} />);
+    results = list.map((f) => <ResultCard key={f.id} f={f} note={scope.reason?.(f)} showSupplier={!scope.sup} colors={[...S.col, ...(scope.search?.active.filter((c) => c.type === "col").map((c) => String(c.val)) ?? [])]} />);
   }
 
   const category = scope.fixedCat && scope.cat && !scope.search ? idx.section(scope.cat) : null;

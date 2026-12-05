@@ -31,8 +31,10 @@ export type CatalogFabric = {
   sample: boolean;
   prod: string[]; // garment keys
   sw: string;
-  /** Real photos (URLs), the swatch first; empty while only the section illustration exists. */
+  /** Real photos for all colours (URLs), the swatch first; empty while only the section illustration exists. */
   photos: string[];
+  /** Photos of one colour, by colour key: shown when a brand picks that colour. */
+  colorPhotos: Record<string, string[]>;
   upd: number; // days since the catalog was updated
   /** Rare type-specific details (yarn, wash, sheen…). */
   attrs: Record<string, unknown>;

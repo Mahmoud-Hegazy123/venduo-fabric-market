@@ -59,7 +59,12 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
     db.select().from(garments).orderBy(asc(garments.sort)),
     popularFabricIds(8),
     referenceLists(),
-    db.select({ fabricId: fabricMedia.fabricId, url: fabricMedia.url }).from(fabricMedia).orderBy(asc(fabricMedia.sort), asc(fabricMedia.id)),
+    db
+      .select({ fabricId: fabricMedia.fabricId, url: fabricMedia.url, colorKey: colors.key })
+      .from(fabricMedia)
+      .leftJoin(fabricVariants, eq(fabricVariants.id, fabricMedia.variantId))
+      .leftJoin(colors, eq(colors.id, fabricVariants.colorId))
+      .orderBy(asc(fabricMedia.sort), asc(fabricMedia.id)),
   ]);
 
   const now = Date.now();
@@ -112,7 +117,11 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
       sample: samplesOf.has(f.id),
       prod: (endUsesOf.get(f.id) ?? []).map((e) => e.garmentKey),
       sw: f.swatch ?? section?.swatch ?? "",
-      photos: (mediaOf.get(f.id) ?? []).map((m) => m.url),
+      photos: (mediaOf.get(f.id) ?? []).filter((m) => !m.colorKey).map((m) => m.url),
+      colorPhotos: (mediaOf.get(f.id) ?? []).reduce<Record<string, string[]>>((acc, m) => {
+        if (m.colorKey) acc[m.colorKey] = [...(acc[m.colorKey] ?? []), m.url];
+        return acc;
+      }, {}),
       upd: Math.max(1, Math.round((now - f.catalogUpdatedAt.getTime()) / 86_400_000)),
       attrs: f.attributes,
       fabricType: f.fabricTypeKey,

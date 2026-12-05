@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { api, ApiError } from "@/lib/api-client";
+import { loc } from "@/lib/i18n";
 import { useI18n } from "../I18nProvider";
 
-type Media = { id: number; url: string; kind: string };
+type Media = { id: number; url: string; kind: string; colorKey: string | null };
+type ColorOption = { key: string; nameEn: string; nameAr: string; swatch: string };
 
 /** A photo file as a JPEG of at most 1600 px, base64, so phone photos upload quickly. */
 async function shrink(file: File) {
@@ -21,49 +23,74 @@ async function shrink(file: File) {
   return url.slice(url.indexOf(",") + 1);
 }
 
-/** A fabric's photos on its edit page: add from the computer or phone, remove one. */
-export function FabricPhotos({ fabricId, initial }: { fabricId: number; initial: Media[] }) {
-  const { t } = useI18n();
+/**
+ * A fabric's photos on its edit page: add from the computer or phone, say which colour each one
+ * shows (brands see that colour's photos when they pick it), remove one.
+ */
+export function FabricPhotos({ fabricId, initial, colors }: { fabricId: number; initial: Media[]; colors: ColorOption[] }) {
+  const { t, lang } = useI18n();
   const [media, setMedia] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const add = async (files: FileList) => {
+  const [uploadColor, setUploadColor] = useState("");
+
+  const run = async (fn: () => Promise<{ media: Media[] }>) => {
     setBusy(true);
     setError(null);
     try {
-      const images = [];
-      for (const [i, f] of [...files].entries()) {
-        // The first photo of a fabric is shown as its swatch.
-        images.push({ data: await shrink(f), mime: "image/jpeg", kind: !media.length && i === 0 ? "swatch" : "detail" });
-      }
-      const res = await api<{ media: Media[] }>(`/api/venduo/fabrics/${fabricId}/media`, { body: { images } });
-      setMedia(res.media);
+      setMedia((await fn()).media);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : String(err));
     }
     setBusy(false);
   };
-  const remove = async (id: number) => {
-    const res = await api<{ media: Media[] }>(`/api/venduo/fabrics/${fabricId}/media?mediaId=${id}`, { method: "DELETE" });
-    setMedia(res.media);
-  };
+  const add = (files: FileList) =>
+    run(async () => {
+      const images = [];
+      for (const [i, f] of [...files].entries()) {
+        // The first photo of a fabric is shown as its swatch.
+        images.push({ data: await shrink(f), mime: "image/jpeg", kind: !media.length && i === 0 ? "swatch" : "detail", colorKey: uploadColor || null });
+      }
+      return api<{ media: Media[] }>(`/api/venduo/fabrics/${fabricId}/media`, { body: { images } });
+    });
+  const setColor = (mediaId: number, colorKey: string) =>
+    run(() => api<{ media: Media[] }>(`/api/venduo/fabrics/${fabricId}/media`, { method: "PATCH", body: { mediaId, colorKey: colorKey || null } }));
+  const remove = (id: number) => run(() => api<{ media: Media[] }>(`/api/venduo/fabrics/${fabricId}/media?mediaId=${id}`, { method: "DELETE" }));
+
+  const colorSelect = (id: string, value: string, onChange: (v: string) => void, label: string) => (
+    <select id={id} className="select" aria-label={label} value={value} disabled={busy} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{t("photos.allColours")}</option>
+      {colors.map((c) => <option key={c.key} value={c.key}>{loc(lang, c, "name")}</option>)}
+    </select>
+  );
+
   return (
     <section className="panel section">
       <h2>{t("photos.title")}</h2>
       {!media.length && <p className="muted">{t("photos.none")}</p>}
-      <div className="field">
-        <label htmlFor="photo-files">{t("photos.add")}</label>
-        <input id="photo-files" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy} onChange={(e) => { if (e.target.files?.length) add(e.target.files); e.target.value = ""; }} />
-        {busy && <span className="muted">{t("common.saving")}</span>}
-        {error && <span className="error-text" role="alert">{error}</span>}
+      <div className="form-grid">
+        <div className="field">
+          <label htmlFor="photo-color">{t("photos.forColour")}</label>
+          {colorSelect("photo-color", uploadColor, setUploadColor, t("photos.forColour"))}
+        </div>
+        <div className="field">
+          <label htmlFor="photo-files">{t("photos.add")}</label>
+          <input id="photo-files" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy} onChange={(e) => { if (e.target.files?.length) add(e.target.files); e.target.value = ""; }} />
+        </div>
       </div>
+      {busy && <span className="muted">{t("common.saving")}</span>}
+      {error && <span className="error-text" role="alert">{error}</span>}
       <div className="photo-grid">
-        {media.map((m) => (
-          <figure key={m.id}>
-            <img src={m.url} alt="" />
-            <button type="button" className="btn ghost small" onClick={() => remove(m.id)}>{t("photos.remove")}</button>
-          </figure>
-        ))}
+        {media.map((m) => {
+          const c = colors.find((x) => x.key === m.colorKey);
+          return (
+            <figure key={m.id}>
+              <img src={m.url} alt="" style={c ? { borderColor: c.swatch, borderWidth: 3 } : undefined} />
+              {colorSelect(`photo-${m.id}-color`, m.colorKey ?? "", (v) => setColor(m.id, v), t("photos.colourOf"))}
+              <button type="button" className="btn ghost small" disabled={busy} onClick={() => remove(m.id)}>{t("photos.remove")}</button>
+            </figure>
+          );
+        })}
       </div>
     </section>
   );

@@ -28,7 +28,11 @@ export default async function EditFabricPage({ params }: PageProps<"/venduo/fabr
         <h1>{t("fform.title.edit")}</h1>
         {fabric.input.isActive && <Link className="btn ghost" href={`/brand/fabrics/${id}`}>{t("suppliers.viewAsBrand")}</Link>}
       </div>
-      <FabricPhotos fabricId={id} initial={media.map(({ id: mediaId, url, kind }) => ({ id: mediaId, url, kind }))} />
+      <FabricPhotos
+        fabricId={id}
+        initial={media.map(({ id: mediaId, url, kind, colorKey }) => ({ id: mediaId, url, kind, colorKey }))}
+        colors={lists.colors.filter((c) => fabric.input.colorKeys.includes(c.key))}
+      />
       <FabricForm supplierId={supplier.id} fabricId={id} initial={fabric.input} lists={lists} />
     </div>
   );

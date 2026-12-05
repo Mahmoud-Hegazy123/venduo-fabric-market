@@ -64,9 +64,19 @@ export class CatalogIndex {
     this.c.fabrics.some((b) => (b.section === "tees" || b.section === "fleece") && b.sup === f.sup && b.col.some((c) => f.col.includes(c)));
 }
 
-/** A fabric's first real photo, or its section's illustration until it has one. */
-export function photoOf(idx: CatalogIndex, f: CatalogFabric) {
-  return f.photos[0] || (f.section && idx.section(f.section)?.image) || "/fabrics/cotton.webp";
+/**
+ * The photo to show for a fabric: a photo of one of `colors` when it has one (a colour filter or a
+ * picked colour), else its first photo, else any colour's photo, else its section's illustration.
+ */
+export function photoOf(idx: CatalogIndex, f: CatalogFabric, colors: string[] = []) {
+  for (const c of colors) if (f.colorPhotos[c]?.length) return f.colorPhotos[c][0];
+  return f.photos[0] || Object.values(f.colorPhotos)[0]?.[0] || (f.section && idx.section(f.section)?.image) || "/fabrics/cotton.webp";
+}
+
+/** All photos to show for a fabric in a colour (or for all colours when none is picked). */
+export function photosFor(f: CatalogFabric, color: string | null) {
+  if (color && f.colorPhotos[color]?.length) return f.colorPhotos[color];
+  return f.photos.length ? f.photos : Object.values(f.colorPhotos)[0] ?? [];
 }
 
 const SOFT_FINISHES = ["silicone", "peached", "peach", "bio", "enzyme"];

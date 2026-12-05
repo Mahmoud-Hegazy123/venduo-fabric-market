@@ -30,12 +30,15 @@ export function ResultCard({
   extra,
   showSupplier = true,
   libraryContext = false,
+  colors = [],
 }: {
   f: CatalogFabric;
   note?: string;
   extra?: React.ReactNode;
   showSupplier?: boolean;
   libraryContext?: boolean;
+  /** Colours being filtered on: the card shows one of their photos when it has one. */
+  colors?: string[];
 }) {
   const { t, lang, idx, saved, cmp, toggleCmp, openSave, chooseFabricCard, collectionName, bought } = useShop();
   const name = pick(lang, f);
@@ -63,7 +66,7 @@ export function ResultCard({
       }}
     >
       <div className="result-photo-wrap">
-        <img className="result-fabric-photo" src={photoOf(idx, f)} width={320} height={320} alt="" loading="lazy" decoding="async" />
+        <img className="result-fabric-photo" src={photoOf(idx, f, colors)} width={320} height={320} alt="" loading="lazy" decoding="async" />
         <button className="heart" aria-pressed={isSaved} aria-label={isSaved ? `${t("Saved to")} ${collectionName(f.id)}` : `${t("Save")} ${name}`} onClick={() => openSave(f.id)}>
           {isSaved ? "♥" : "♡"}
         </button>
