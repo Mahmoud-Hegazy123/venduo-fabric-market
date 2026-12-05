@@ -519,7 +519,8 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
       }
       if (!live) return;
       setCrops(out);
-      setPicked(out.map(() => true));
+      // A whole page saved as a "fabric photo" is usually the cover (fabric behind the title): not ticked.
+      setPicked(out.map((c) => !(c.whole && c.kind === "swatch")));
       // Previews are made from a close-up of the fabric: a swatch or detail photo, not a model.
       // Previews are made from a close-up of the fabric cut from a page, not from a whole page (a cover).
       const close = out.findIndex((c) => c.kind === "swatch" && !c.whole);
