@@ -20,7 +20,7 @@ import { TipLayer } from "./Tip";
 
 export type Purchase = { requestId: number; date: string; quantity: number | null; colorId: number | null };
 type Collection = { id: number; name: string };
-type RequestCtx = { type: RequestType; ids: number[]; multi?: boolean; sourceRequestId?: number; qty?: number; colorId?: number | null };
+type RequestCtx = { type: RequestType; ids: number[]; multi?: boolean; sourceRequestId?: number; qty?: number; colorId?: number | null; variantId?: number | null };
 
 type Shop = {
   lang: Lang;

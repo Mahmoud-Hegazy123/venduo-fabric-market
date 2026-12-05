@@ -30,6 +30,10 @@ export type CatalogFabric = {
   col: string[]; // colour keys
   /** The supplier's own code(s) for each colour, by colour key. */
   colCodes: Record<string, string>;
+  /** The colours as the supplier sells them, one per code, each matched to one of ours (`key`). */
+  variants: { id: number; key: string; code: string | null; name: string | null; hex: string | null; limited: boolean }[];
+  /** Photos of one supplier colour, by variant id: shown when a brand picks it. */
+  variantPhotos: Record<number, string[]>;
   sample: boolean;
   prod: string[]; // garment keys
   sw: string;
@@ -42,7 +46,7 @@ export type CatalogFabric = {
   /** Photos of the fabric worn or made up, for all colours: shown with every colour. */
   modelPhotos: string[];
   /** Every stored image, for the API: photos, colour chips and generated previews. */
-  media: { url: string; kind: string; colorKey: string | null; generated: boolean; supplierCode: string | null }[];
+  media: { url: string; kind: string; variantId: number | null; colorKey: string | null; generated: boolean; supplierCode: string | null }[];
   /** On hand now, in `unit`; null = not given. */
   stock: number | null;
   availability: "in_stock" | "made_to_order" | "out_of_stock" | null;

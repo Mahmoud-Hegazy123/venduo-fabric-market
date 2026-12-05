@@ -253,7 +253,9 @@ export function inferFabric(x: Extracted, lists: InferenceLists): Draft {
       supplierRef, nameEn, nameAr, fabricTypeKey, structureKey: null, gsm, glm, widthCm, widthForm, fibers,
       compositionEn: "", compositionAr: "", stretch: null, stretchPct: null, finishStateKey, patternTypeKey, patternMethodKey: null,
       opacity, drape, originCountry: null, careInstructions: null, shrinkagePct, sanforized: false,
-      colorKeys, colorCodes, limitedColors, season, fieldSources: sources, endUses, performance: [], attributes: {}, swatch: null,
+      colorKeys, colorCodes, limitedColors, season,
+      // Each supplier colour stays its own colour of the fabric, matched to one of ours.
+      variants: swatches.filter((w) => w.colorKey).map((w) => ({ colorKey: w.colorKey!, code: w.code, name: w.name, hex: w.hex, limited: w.limited })), fieldSources: sources, endUses, performance: [], attributes: {}, swatch: null,
       offer: { unit, rollSize: null, rollSizeUnit: null, moq: 0, leadDaysMin: null, leadDaysMax: null, repeatSupply: "regular", customColor: false, customColorMoq: null, stockQty: null, availability: null, prices: [{ minQty: 1, price: null }] },
       samples: ["swatch", "metre", "hanger"],
       isActive: true,

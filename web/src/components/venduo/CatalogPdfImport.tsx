@@ -219,7 +219,8 @@ type ColourRow = Swatch & {
   kept: boolean;
   /** Picked by hand instead of read from the chip. */
   manualHex: string | null;
-  preview: { url: string; hex: string; flags: string[] } | null;
+  /** The colour previews, one per source photo (face, back…), by the photo's index. */
+  previews: Record<number, { url: string; hex: string; flags: string[] }>;
   /** Save the preview with the fabric. Off until someone looks at a flagged one. */
   usePreview: boolean;
   busy: boolean;
@@ -489,9 +490,10 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
   const [bigPage, setBigPage] = useState<number | null>(null);
   const [crops, setCrops] = useState<Crop[]>([]);
   const [picked, setPicked] = useState<boolean[]>([]);
-  const [source, setSource] = useState<number | null>(null);
-  /** The colour row the texture photo itself shows: it keeps the real photo instead of a preview. */
-  const [realRow, setRealRow] = useState<number | null>(null);
+  /** The fabric photos previews are made from (often two: the face and the back), by crop index. */
+  const [sources, setSources] = useState<number[]>([]);
+  /** For each source photo, the colour row it shows itself: that colour keeps the real photo. */
+  const [realOf, setRealOf] = useState<Record<number, number | null>>({});
   const autoDone = useRef(false);
   const [colours, setColours] = useState<ColourRow[]>([]);
   const [photoError, setPhotoError] = useState<string | null>(null);
@@ -515,20 +517,21 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
       for (const s of draft.swatches ?? []) {
         let chip: string | null = null;
         if (s.page && s.box && pages[s.page - 1]) chip = await crop(pages[s.page - 1].thumb, s.box, 8).catch(() => null);
-        rows.push({ ...s, chip, kept: !!s.colorKey, manualHex: null, preview: null, usePreview: false, busy: false, error: null });
+        rows.push({ ...s, chip, kept: !!s.colorKey, manualHex: null, previews: {}, usePreview: false, busy: false, error: null });
       }
       if (!live) return;
       setCrops(out);
       // A whole page saved as a "fabric photo" is usually the cover (fabric behind the title): not ticked.
       setPicked(out.map((c) => !(c.whole && c.kind === "swatch")));
-      // Previews are made from a close-up of the fabric: a swatch or detail photo, not a model.
       // Previews are made from a close-up of the fabric cut from a page, not from a whole page (a cover).
       const close = out.findIndex((c) => c.kind === "swatch" && !c.whole);
       const swatch = close >= 0 ? close : out.findIndex((c) => c.kind === "swatch");
       const detail = out.findIndex((c) => c.kind === "detail");
       const texture = swatch >= 0 ? swatch : detail >= 0 ? detail : out.length ? 0 : null;
-      setSource(texture);
-      setRealRow(texture !== null ? await rowOfPhoto(out[texture].url, rows).catch(() => null) : null);
+      if (texture !== null) {
+        setSources([texture]);
+        setRealOf({ [texture]: await rowOfPhoto(out[texture].url, rows).catch(() => null) });
+      }
       setColours(rows);
     })();
     return () => { live = false; };
@@ -538,41 +541,65 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
 
   // Previews are made as soon as the photo and colours are ready; the team only checks them.
   useEffect(() => {
-    if (autoDone.current || !colours.length || source === null) return;
+    if (autoDone.current || !colours.length || !sources.length) return;
     autoDone.current = true;
-    generateAll();
+    generateAll(sources, realOf);
     // Once, when the cut-outs are ready.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [colours.length, source]);
+  }, [colours.length, sources.length]);
 
-  const changeSource = async (i: number) => {
-    setSource(i);
-    setColours((all) => all.map((c) => ({ ...c, preview: null, usePreview: false })));
-    setRealRow(await rowOfPhoto(crops[i].url, colours).catch(() => null));
-  };
+  const update = (i: number, change: Partial<ColourRow> | ((c: ColourRow) => Partial<ColourRow>)) =>
+    setColours((all) => all.map((c, j) => (j === i ? { ...c, ...(typeof change === "function" ? change(c) : change) } : c)));
 
-  const update = (i: number, change: Partial<ColourRow>) => setColours((all) => all.map((c, j) => (j === i ? { ...c, ...change } : c)));
+  /** Adds or removes a photo previews are made from; an added one gets its previews at once. */
+  async function toggleSource(k: number) {
+    if (sources.includes(k)) {
+      setSources(sources.filter((x) => x !== k));
+      setColours((all) => all.map((c) => { const previews = { ...c.previews }; delete previews[k]; return { ...c, previews }; }));
+      return;
+    }
+    const real = await rowOfPhoto(crops[k].url, colours).catch(() => null);
+    const nextReal = { ...realOf, [k]: real };
+    setSources([...sources, k]);
+    setRealOf(nextReal);
+    await generateAll([k], nextReal);
+  }
 
-  async function generate(i: number) {
+  /** The previews of one colour, from the given source photos (all of them by default). */
+  async function generate(i: number, from: number[] = sources, real: Record<number, number | null> = realOf) {
     const c = colours[i];
-    if (source === null || !crops[source]) return update(i, { error: t("pdf.noTexture") });
+    if (!from.length) return update(i, { error: t("pdf.noTexture") });
     if (!c.manualHex && !c.chip && !c.hex) return update(i, { error: t("pdf.noTarget") });
     update(i, { busy: true, error: null });
-    try {
-      const body = c.manualHex ? { source: b64(crops[source].url), hex: c.manualHex } : c.chip ? { source: b64(crops[source].url), swatch: b64(c.chip) } : { source: b64(crops[source].url), hex: c.hex };
-      const res = await api<{ data: string; hex: string; flags: string[] }>("/api/venduo/recolor", { body });
-      // A colour picked by hand is a person's choice, not a reading to double-check.
-      const flags = c.manualHex ? res.flags.filter((f) => f !== "noSwatch") : res.flags;
-      update(i, { busy: false, preview: { url: `data:image/jpeg;base64,${res.data}`, hex: res.hex, flags }, usePreview: flags.length === 0 });
-    } catch (err) {
-      update(i, { busy: false, error: message(err) });
+    for (const k of from) {
+      if (real[k] === i || !crops[k]) continue;
+      try {
+        const body = c.manualHex ? { source: b64(crops[k].url), hex: c.manualHex } : c.chip ? { source: b64(crops[k].url), swatch: b64(c.chip) } : { source: b64(crops[k].url), hex: c.hex };
+        const res = await api<{ data: string; hex: string; flags: string[] }>("/api/venduo/recolor", { body });
+        // A colour picked by hand is a person's choice, not a reading to double-check.
+        const flags = c.manualHex ? res.flags.filter((f) => f !== "noSwatch") : res.flags;
+        update(i, (cur) => {
+          const previews = { ...cur.previews, [k]: { url: `data:image/jpeg;base64,${res.data}`, hex: res.hex, flags } };
+          return { previews, usePreview: Object.values(previews).every((p) => !p.flags.length) };
+        });
+      } catch (err) {
+        update(i, { error: message(err) });
+      }
     }
+    update(i, { busy: false });
   }
-  async function generateAll() {
-    for (const [i, c] of colours.entries()) if (c.kept && c.colorKey && i !== realRow) await generate(i);
+  async function generateAll(from: number[] = sources, real: Record<number, number | null> = realOf) {
+    for (const [i, c] of colours.entries()) if (c.kept && c.colorKey) await generate(i, from, real);
   }
 
-  // The colours saved come from the table: each kept supplier colour gives our colour and its code.
+  /** Marks (or unmarks) a source photo as showing this colour itself. */
+  const setReal = (k: number, i: number | null) => {
+    setRealOf({ ...realOf, [k]: i });
+    if (i !== null) update(i, (cur) => { const previews = { ...cur.previews }; delete previews[k]; return { previews }; });
+  };
+
+  // The colours saved come from the table: each kept supplier colour is its own colour of the fabric
+  // (its code, name and chip colour), matched to one of ours.
   const prepare = (body: FabricInput): FabricInput => {
     const kept = colours.filter((c) => c.kept && c.colorKey);
     if (!colours.length) return body;
@@ -583,26 +610,35 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
     const codes: Record<string, string> = Object.fromEntries(manual.filter((k) => body.colorCodes[k]).map((k) => [k, body.colorCodes[k]]));
     for (const c of kept) if (c.code) codes[c.colorKey!] = codes[c.colorKey!] ? `${codes[c.colorKey!]}, ${c.code}` : c.code;
     const limited = fromTable.filter((k) => kept.filter((c) => c.colorKey === k).every((c) => c.limited));
-    return { ...body, colorKeys: [...fromTable, ...manual], colorCodes: codes, limitedColors: [...limited, ...body.limitedColors.filter((k) => manual.includes(k))] };
+    return {
+      ...body,
+      colorKeys: [...fromTable, ...manual],
+      colorCodes: codes,
+      limitedColors: [...limited, ...body.limitedColors.filter((k) => manual.includes(k))],
+      variants: kept.map((c) => ({ colorKey: c.colorKey!, code: c.code, name: c.name, hex: c.manualHex ?? c.hex, limited: c.limited })),
+    };
   };
 
   async function savePhotos(fabricId: number) {
-    type Img = { data: string; mime: "image/jpeg"; kind: string; colorKey?: string | null; source?: "catalog"; meta: Record<string, unknown> };
+    type Img = { data: string; mime: "image/jpeg"; kind: string; colorKey?: string | null; code?: string | null; source?: "catalog"; meta: Record<string, unknown> };
     const images: Img[] = [];
     const chosen = crops.map((c, i) => ({ c, i })).filter(({ i }) => picked[i]).sort((a, b) => (a.c.kind === "swatch" ? -1 : 0) - (b.c.kind === "swatch" ? -1 : 0));
-    // The texture photo belongs to the colour it shows (so picking that colour shows the real photo);
+    // A source photo belongs to the colour it shows (so picking that colour shows the real photo);
     // model photos and other close-ups go with every colour.
-    const realKey = realRow !== null && colours[realRow]?.kept ? colours[realRow].colorKey : null;
     for (const { c, i } of chosen) {
-      const colorKey = i === source && realKey ? realKey : null;
-      images.push({ data: b64(c.url), mime: "image/jpeg", kind: c.kind, colorKey, source: "catalog", meta: { importId, page: c.page, supplierCode: colorKey ? colours[realRow!].code : undefined } });
+      const r = sources.includes(i) && realOf[i] != null && colours[realOf[i]!]?.kept ? colours[realOf[i]!] : null;
+      images.push({ data: b64(c.url), mime: "image/jpeg", kind: c.kind, colorKey: r?.colorKey ?? null, code: r?.code ?? null, source: "catalog", meta: { importId, page: c.page, supplierCode: r?.code ?? undefined } });
     }
     for (const c of colours.filter((x) => x.kept && x.colorKey)) {
-      if (c.chip) images.push({ data: b64(c.chip), mime: "image/jpeg", kind: "chip", colorKey: c.colorKey, source: "catalog", meta: { importId, page: c.page, supplierCode: c.code } });
-      if (c.preview && c.usePreview) {
+      if (c.chip) images.push({ data: b64(c.chip), mime: "image/jpeg", kind: "chip", colorKey: c.colorKey, code: c.code, source: "catalog", meta: { importId, page: c.page, supplierCode: c.code } });
+      if (!c.usePreview) continue;
+      // One preview per source photo (face, back), in the order the photos were chosen.
+      for (const k of sources) {
+        const p = c.previews[k];
+        if (!p) continue;
         images.push({
-          data: b64(c.preview.url), mime: "image/jpeg", kind: "preview", colorKey: c.colorKey,
-          meta: { importId, supplierCode: c.code, targetHex: c.preview.hex, fromPage: source !== null ? crops[source]?.page : null, method: "lab-recolor", flags: c.preview.flags, approximate: true },
+          data: b64(p.url), mime: "image/jpeg", kind: "preview", colorKey: c.colorKey, code: c.code,
+          meta: { importId, supplierCode: c.code, targetHex: p.hex, fromPage: crops[k]?.page ?? null, method: "lab-recolor", flags: p.flags, approximate: true },
         });
       }
     }
@@ -661,7 +697,7 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
               <div key={i} className={`pdf-crop${picked[i] ? " on" : ""}`}>
                 <label className="check"><input type="checkbox" checked={!!picked[i]} onChange={() => setPicked(picked.map((v, j) => (j === i ? !v : v)))} />{t(`pdf.kind.${c.kind}`)}</label>
                 <img src={c.url} alt="" />
-                <label className="check small"><input type="radio" name="texture" checked={source === i} onChange={() => changeSource(i)} />{t("pdf.useForPreviews")}</label>
+                <label className="check small"><input type="checkbox" checked={sources.includes(i)} onChange={() => toggleSource(i)} />{t("pdf.useForPreviews")}</label>
               </div>
             ))}
           </div>
@@ -672,58 +708,62 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
         <section className="panel section">
           <div className="between">
             <h2>{t("pdf.colours")}</h2>
-            <button type="button" className="btn small" disabled={source === null || colours.some((c) => c.busy)} onClick={generateAll}>{t("pdf.generateAll")}</button>
+            <button type="button" className="btn small" disabled={!sources.length || colours.some((c) => c.busy)} onClick={() => generateAll()}>{t("pdf.generateAll")}</button>
           </div>
           <p className="muted small">{t("pdf.coloursHint")}</p>
-          {source === null && <p className="error-text small">{t("pdf.noTexture")}</p>}
+          {!sources.length && <p className="error-text small">{t("pdf.noTexture")}</p>}
           <div className="colour-table">
-            {colours.map((c, i) => (
-              <div key={i} className={`colour-row${c.kept ? "" : " removed"}`}>
-                <div className="colour-chip">
-                  {c.chip ? <img src={c.chip} alt={`${t("pdf.chip")} ${c.code ?? ""}`} /> : <span className="colour-hex" style={{ background: c.hex ?? "transparent" }} title={t("pdf.noChip")} />}
-                  <span className="small"><b className="ltr">{c.code ?? "—"}</b>{c.name ? ` · ${c.name}` : ""}{c.limited ? ` · ${t("pdf.limited")}` : ""}</span>
-                </div>
-                <div className="field">
-                  <label htmlFor={`col-${i}`} className="small">{t("pdf.ourColour")}</label>
-                  <select id={`col-${i}`} className="select" value={c.colorKey ?? ""} disabled={!c.kept} onChange={(e) => update(i, { colorKey: e.target.value || null, preview: null, usePreview: false })}>
-                    <option value="">—</option>
-                    {lists.colors.map((x) => <option key={x.key} value={x.key}>{loc(lang, x, "name")}</option>)}
-                  </select>
-                  <label className="small check">
-                    <input type="checkbox" checked={!!c.manualHex} disabled={!c.kept} onChange={(e) => update(i, { manualHex: e.target.checked ? c.preview?.hex ?? c.hex ?? "#808080" : null, preview: null, usePreview: false })} />
-                    {t("pdf.pickByHand")}
-                  </label>
-                  {c.manualHex && <input type="color" aria-label={t("pdf.pickByHand")} value={c.manualHex} onChange={(e) => update(i, { manualHex: e.target.value, preview: null, usePreview: false })} />}
-                </div>
-                {i === realRow && source !== null && crops[source] ? (
-                  <div className="colour-preview">
-                    <img src={crops[source].url} alt={`${t("pdf.realPhoto")} ${colourName(c.colorKey)}`} />
-                    <span className="small"><b>{t("pdf.realPhoto")}</b></span>
+            {colours.map((c, i) => {
+              const flags = [...new Set(Object.values(c.previews).flatMap((p) => p.flags))];
+              const hasPreview = Object.keys(c.previews).length > 0;
+              return (
+                <div key={i} className={`colour-row${c.kept ? "" : " removed"}`}>
+                  <div className="colour-chip">
+                    {c.chip ? <img src={c.chip} alt={`${t("pdf.chip")} ${c.code ?? ""}`} /> : <span className="colour-hex" style={{ background: c.hex ?? "transparent" }} title={t("pdf.noChip")} />}
+                    <span className="small"><b className="ltr">{c.code ?? "—"}</b>{c.name ? ` · ${c.name}` : ""}{c.limited ? ` · ${t("pdf.limited")}` : ""}</span>
                   </div>
-                ) : <div className="colour-preview">
-                  {c.preview ? <img src={c.preview.url} alt={`${t("pdf.preview")} ${colourName(c.colorKey)}`} /> : <span className="muted small">{c.busy ? t("pdf.generating") : t("pdf.noPreview")}</span>}
-                  {c.preview && c.preview.flags.length > 0 && (
-                    <ul className="flags small">{c.preview.flags.map((f) => <li key={f}>{t(`recolor.${f}` as never)}</li>)}</ul>
-                  )}
-                  {c.error && <span className="error-text small">{c.error}</span>}
-                </div>}
-                {i === realRow ? (
+                  <div className="field">
+                    <label htmlFor={`col-${i}`} className="small">{t("pdf.ourColour")}</label>
+                    <select id={`col-${i}`} className="select" value={c.colorKey ?? ""} disabled={!c.kept} onChange={(e) => update(i, { colorKey: e.target.value || null })}>
+                      <option value="">—</option>
+                      {lists.colors.map((x) => <option key={x.key} value={x.key}>{loc(lang, x, "name")}</option>)}
+                    </select>
+                    <label className="small check">
+                      <input type="checkbox" checked={!!c.manualHex} disabled={!c.kept} onChange={(e) => update(i, { manualHex: e.target.checked ? c.hex ?? "#808080" : null, previews: {}, usePreview: false })} />
+                      {t("pdf.pickByHand")}
+                    </label>
+                    {c.manualHex && <input type="color" aria-label={t("pdf.pickByHand")} value={c.manualHex} onChange={(e) => update(i, { manualHex: e.target.value, previews: {}, usePreview: false })} />}
+                  </div>
+                  <div className="colour-previews">
+                    {sources.map((k) => (
+                      <div key={k} className="colour-preview">
+                        {realOf[k] === i && crops[k] ? (
+                          <>
+                            <img src={crops[k].url} alt={`${t("pdf.realPhoto")} ${colourName(c.colorKey)}`} />
+                            <span className="small"><b>{t("pdf.realPhoto")}</b></span>
+                            <button type="button" className="link small" onClick={() => { setReal(k, null); generate(i, [k], { ...realOf, [k]: null }); }}>{t("pdf.notThisColour")}</button>
+                          </>
+                        ) : (
+                          <>
+                            {c.previews[k] ? <img src={c.previews[k].url} alt={`${t("pdf.preview")} ${colourName(c.colorKey)}`} /> : <span className="muted small">{c.busy ? t("pdf.generating") : t("pdf.noPreview")}</span>}
+                            {c.kept && c.colorKey && <button type="button" className="link small" onClick={() => setReal(k, i)}>{t("pdf.isThisColour")}</button>}
+                          </>
+                        )}
+                      </div>
+                    ))}
+                    {flags.length > 0 && <ul className="flags small">{flags.map((f) => <li key={f}>{t(`recolor.${f}` as never)}</li>)}</ul>}
+                    {c.error && <span className="error-text small">{c.error}</span>}
+                  </div>
                   <div className="stack">
-                    <button type="button" className="btn ghost small" onClick={() => { setRealRow(null); generate(i); }}>{t("pdf.notThisColour")}</button>
-                    <button type="button" className="btn ghost small" onClick={() => { setRealRow(null); update(i, { kept: false, usePreview: false }); }}>{t("pdf.removeColour")}</button>
+                    <button type="button" className="btn small" disabled={!c.kept || !c.colorKey || c.busy || !sources.length} onClick={() => generate(i)}>{t(hasPreview ? "pdf.regenerate" : "pdf.generate")}</button>
+                    {hasPreview && (
+                      <label className="check small"><input type="checkbox" checked={c.usePreview} onChange={(e) => update(i, { usePreview: e.target.checked })} />{t(flags.length ? "pdf.usePreviewChecked" : "pdf.usePreview")}</label>
+                    )}
+                    <button type="button" className="btn ghost small" onClick={() => update(i, { kept: !c.kept, usePreview: false })}>{t(c.kept ? "pdf.removeColour" : "pdf.restore")}</button>
                   </div>
-                ) : <div className="stack">
-                  <button type="button" className="btn small" disabled={!c.kept || !c.colorKey || c.busy || source === null} onClick={() => generate(i)}>{t(c.preview ? "pdf.regenerate" : "pdf.generate")}</button>
-                  {c.preview && (
-                    <label className="check small"><input type="checkbox" checked={c.usePreview} onChange={(e) => update(i, { usePreview: e.target.checked })} />{t(c.preview.flags.length ? "pdf.usePreviewChecked" : "pdf.usePreview")}</label>
-                  )}
-                  {c.kept && c.colorKey && source !== null && (
-                    <button type="button" className="btn ghost small" onClick={() => { setRealRow(i); update(i, { preview: null, usePreview: false }); }}>{t("pdf.isThisColour")}</button>
-                  )}
-                  <button type="button" className="btn ghost small" onClick={() => update(i, { kept: !c.kept, usePreview: false })}>{t(c.kept ? "pdf.removeColour" : "pdf.restore")}</button>
-                </div>}
-              </div>
-            ))}
+                </div>
+              );
+            })}
           </div>
         </section>
       )}

@@ -26,6 +26,30 @@ export function SupplierForm({ supplierId, initial }: { supplierId?: number; ini
     </div>
   );
   const intOrNull = (s: string) => (s === "" ? null : Math.round(Number(s)));
+  const [logoBusy, setLogoBusy] = useState(false);
+  /** A logo picked from the computer: made square-ish and small (512 px), stored, and its address kept. */
+  async function uploadLogo(file: File) {
+    setLogoBusy(true);
+    setMessage(null);
+    try {
+      const img = new Image();
+      img.src = URL.createObjectURL(file);
+      await img.decode();
+      const scale = Math.min(1, 512 / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(img.src);
+      // PNG keeps a transparent background, which logos often have.
+      const url = canvas.toDataURL("image/png");
+      const res = await api<{ url: string }>("/api/venduo/uploads/logo", { body: { data: url.slice(url.indexOf(",") + 1), mime: "image/png" } });
+      set("logo", res.url);
+    } catch (err) {
+      setMessage({ ok: false, text: err instanceof ApiError ? err.message : t("common.error") });
+    }
+    setLogoBusy(false);
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -74,7 +98,14 @@ export function SupplierForm({ supplierId, initial }: { supplierId?: number; ini
         </div>
         <div className="field">
           <label htmlFor="s-logo">{t("sform.logo")}</label>
-          <input id="s-logo" className="input" dir="ltr" value={v.logo ?? ""} onChange={(e) => set("logo", e.target.value || null)} />
+          {v.logo && (
+            <div className="row">
+              <img src={v.logo} alt="" width={64} height={64} style={{ objectFit: "contain", border: "1px solid var(--line, #ddd)", borderRadius: 8, background: "#fff" }} />
+              <button type="button" className="btn ghost small" onClick={() => set("logo", null)}>{t("photos.remove")}</button>
+            </div>
+          )}
+          <input id="s-logo" type="file" accept="image/jpeg,image/png,image/webp" disabled={logoBusy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) uploadLogo(f); }} />
+          {logoBusy && <span className="muted small">{t("common.saving")}</span>}
         </div>
         <div className="field">
           <label htmlFor="s-managed">{t("sform.managedBy")}</label>

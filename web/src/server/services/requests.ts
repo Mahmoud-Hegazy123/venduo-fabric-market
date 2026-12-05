@@ -30,7 +30,8 @@ const CANCELLABLE: RequestStatus[] = ["new", "contacting_supplier"];
 
 export type CreateRequestInput = {
   type: RequestType;
-  items: { fabricId: number; colorId?: number | null }[];
+  /** variantId: the exact supplier colour, when the brand picked one; it sets colorId too. */
+  items: { fabricId: number; colorId?: number | null; variantId?: number | null }[];
   quantity?: number | null;
   neededBy?: string | null;
   sampleSize?: string | null;
@@ -59,6 +60,18 @@ export async function createRequests(user: CurrentUser & { brandExternalId: stri
   if (input.type === "sample" && !input.deliveryAddress?.trim()) throw new ValidationError("Delivery address is required");
   if (input.sourceRequestId) await getOwnRequest(user.brandExternalId, input.sourceRequestId);
 
+  // A picked supplier colour must be one of the fabric's; it decides our colour too.
+  const variantIds = input.items.map((i) => i.variantId).filter((v): v is number => !!v);
+  const variantRows = variantIds.length
+    ? await db.select({ id: schema.fabricVariants.id, fabricId: schema.fabricVariants.fabricId, colorId: schema.fabricVariants.colorId }).from(schema.fabricVariants).where(inArray(schema.fabricVariants.id, variantIds))
+    : [];
+  for (const item of input.items) {
+    if (!item.variantId) continue;
+    const v = variantRows.find((x) => x.id === item.variantId && x.fabricId === item.fabricId);
+    if (!v) throw new ValidationError("That colour isn't offered for this fabric");
+    item.colorId = v.colorId;
+  }
+
   // Group items by supplier: one request each.
   const supplierOf = new Map(found.map((f) => [f.id, f.supplierId]));
   const bySupplier = new Map<number, CreateRequestInput["items"]>();
@@ -85,7 +98,7 @@ export async function createRequests(user: CurrentUser & { brandExternalId: stri
           sourceRequestId: input.sourceRequestId ?? null,
         })
         .returning({ id: requests.id });
-      await tx.insert(requestItems).values(items.map((i) => ({ requestId: req.id, fabricId: i.fabricId, colorId: i.colorId ?? null })));
+      await tx.insert(requestItems).values(items.map((i) => ({ requestId: req.id, fabricId: i.fabricId, colorId: i.colorId ?? null, variantId: i.variantId ?? null })));
       await tx.insert(requestEvents).values({
         requestId: req.id,
         kind: "created",
@@ -121,10 +134,14 @@ async function withItems(rows: RequestRow[]) {
       unit: unitSql,
       image: imageSql,
       color: { id: colors.id, nameEn: colors.nameEn, nameAr: colors.nameAr, swatch: colors.swatch },
+      // The supplier's code for the colour asked for, so the team orders the right shade.
+      colorCode: schema.fabricVariants.supplierColorCode,
+      variantId: requestItems.variantId,
     })
     .from(requestItems)
     .innerJoin(fabrics, eq(fabrics.id, requestItems.fabricId))
     .leftJoin(colors, eq(colors.id, requestItems.colorId))
+    .leftJoin(schema.fabricVariants, eq(schema.fabricVariants.id, requestItems.variantId))
     .where(inArray(requestItems.requestId, rows.map((r) => r.request.id)))
     .orderBy(asc(requestItems.id));
   return rows.map((r) => ({

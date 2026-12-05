@@ -95,6 +95,17 @@ export const fabricInput = z.object({
   colorCodes: z.record(z.string(), z.string()).default({}),
   /** Colours the supplier offers as a limited edition, while the fabric itself is restocked. */
   limitedColors: z.array(z.string()).default([]),
+  /**
+   * The supplier's own colours, one per code (from a catalog): each matched to one of our colours. When
+   * given, they are the fabric's colours; colorKeys without a supplier colour are added as plain colours.
+   */
+  variants: z.array(z.object({
+    colorKey: z.string().min(1),
+    code: z.string().trim().nullable(),
+    name: z.string().trim().nullable().optional(),
+    hex: z.string().regex(/^#[0-9a-f]{6}$/i).nullable().optional(),
+    limited: z.boolean().default(false),
+  })).default([]),
   /** Season or collection, e.g. "Winter 2027". */
   season: z.string().trim().nullable().optional(),
   /** Where each field came from (supplier, calculated, inferred, confirmed). */

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AVL, fmt, KNITS, oz, pick, priceRange, unitPrice } from "@/lib/brand/engine";
+import { AVL, fmt, KNITS, oz, photoOf, pick, priceRange, unitPrice } from "@/lib/brand/engine";
 import type { CatalogFabric } from "@/lib/catalog-types";
 import { specRows } from "./FabricView";
 import { useBodyView, useShop } from "./ShopProvider";
@@ -115,7 +115,7 @@ export function CompareView() {
               {L.map((f) => (
                 <td key={f.id}>
                   <div className="ccol">
-                    <span className={`sw ${f.sw}`} style={{ cursor: "pointer" }} onClick={() => router.push(`/brand/fabrics/${f.id}`)} />
+                    <img className="cphoto" src={photoOf(idx, f)} alt={pick(lang, f)} loading="lazy" style={{ cursor: "pointer" }} onClick={() => router.push(`/brand/fabrics/${f.id}`)} />
                     <b>{pick(lang, f)}</b>
                     <small>{pick(lang, sup(f))}</small>
                     <button className="rm" onClick={() => toggleCmp(f.id)}>{t("Remove")}</button>

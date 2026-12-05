@@ -11,7 +11,8 @@ the closest fabrics in Venduo's supplier catalogs, each with what matched and wh
 > `/reference`), and read `fabricType`, `construction` and `structure` on each fabric instead.
 >
 > **Added (December 2026):** each fabric has `media`, and each colour in `colors` has its `supplierCode`,
-> `chip` and `photos`. `availability` adds `status` and `stock`. Nothing was removed.
+> `chip` and `photos`. `availability` adds `status` and `stock`. `colors` now lists every supplier
+> colour (one per code), so a `key` can appear more than once. Nothing was removed.
 
 ## Authentication
 
@@ -231,7 +232,7 @@ Returns the fabric type, structure, garment and colour keys you can send:
 | `weightGsm`, `weightOz` | Weight in GSM; oz is given for denim only |
 | `widthCm` | Roll width |
 | `stretch`, `stretchType` | Has stretch (elastane or stretch denim); the kind when known, e.g. `comfort`, `super`, `four` |
-| `colors` | Colours the supplier offers, each with `supplierCode`, the `chip` cut from the catalog, and its `photos`. A photo with `generated: true` is a colour preview recoloured from another colour's photo: an approximation, not a photo of that colour |
+| `colors` | Colours as the supplier sells them, one entry per supplier code (several can share one `key`, e.g. three shades of burgundy), each with `supplierCode`, `supplierName`, `limited`, `swatch` (the chip's colour when known), the `chip` cut from the catalog, and its `photos`. A photo with `generated: true` is a colour preview recoloured from another colour's photo: an approximation, not a photo of that colour |
 | `media` | Every image: `kind` (`swatch`, `model`, `detail`, `chip`, `preview`), `colorKey` (null = all colours), `generated`, `supplierCode` |
 | `price` | EGP per unit. `unit` is `m`, `kg` or `roll`, as the supplier sells it; `rollSize` and `rollUnit` say what a roll holds. `tiers` is the price by quantity; a `null` price means "ask for price". `atQuantity` is the price for the quantity you sent |
 | `availability` | `repeatSupply`: whether the supplier restocks it, `regular` (regularly restocked), `limited` (restock not confirmed) or `leftover` (one-off batch). `status`: `in_stock`, `made_to_order` or `out_of_stock`; `stock`: the quantity on hand as last entered (null when not given). Venduo still confirms the quantity per order |

@@ -14,7 +14,7 @@ type Exec = Tx | typeof db;
 
 /** Creates the fabric when `fabricId` is null, else replaces its description. Returns its id. */
 export async function writeFabric(tx: Tx, supplierId: number, fabricId: number | null, input: FabricInput, opts: { updatedAt?: Date } = {}) {
-  const { fibers, colorKeys, colorCodes, limitedColors, endUses, performance, offer, samples, ...fields } = input;
+  const { fibers, colorKeys, colorCodes, limitedColors, variants, endUses, performance, offer, samples, ...fields } = input;
   const values = {
     ...fields,
     compositionEn: fields.compositionEn || compositionText(fibers, "en"),
@@ -30,23 +30,35 @@ export async function writeFabric(tx: Tx, supplierId: number, fabricId: number |
   await tx.delete(S.fabricFibers).where(eq(S.fabricFibers.fabricId, fabricRow));
   await tx.insert(S.fabricFibers).values(fibers.map((f) => ({ fabricId: fabricRow, fiberKey: f.fiber, pct: f.pct, recycled: f.recycled })));
 
-  // Colours: keep variant ids stable and hide colours no longer offered, so past requests stay intact.
-  const colorRows = colorKeys.length ? await tx.select({ id: S.colors.id, key: S.colors.key }).from(S.colors).where(inArray(S.colors.key, colorKeys)) : [];
-  for (const c of colorRows) {
-    const variant = {
-      supplierColorCode: colorCodes[c.key] ?? null,
-      repeatSupply: limitedColors.includes(c.key) ? ("limited" as const) : null,
-      isActive: true,
-    };
-    await tx
+  // Colours: one variant per supplier colour (code) when known, else one per colour of ours. Variant
+  // ids stay stable across edits and colours no longer offered are hidden, so past requests stay intact.
+  const keys = [...new Set([...variants.map((v) => v.colorKey), ...colorKeys])];
+  const colorRows = keys.length ? await tx.select({ id: S.colors.id, key: S.colors.key }).from(S.colors).where(inArray(S.colors.key, keys)) : [];
+  const idOf = new Map(colorRows.map((c) => [c.key, c.id]));
+  const wanted = [
+    ...variants.map((v) => ({ colorKey: v.colorKey, code: v.code || null, name: v.name || null, hex: v.hex || null, limited: v.limited })),
+    ...colorKeys.filter((k) => !variants.some((v) => v.colorKey === k))
+      .map((k) => ({ colorKey: k, code: colorCodes[k] ?? null, name: null, hex: null, limited: limitedColors.includes(k) })),
+  ];
+  const keep: number[] = [];
+  const seen = new Set<string>();
+  for (const v of wanted) {
+    const colorId = idOf.get(v.colorKey);
+    // The same code twice under one colour is one colour.
+    if (!colorId || seen.has(`${colorId}:${v.code}`)) continue;
+    seen.add(`${colorId}:${v.code}`);
+    const values = { supplierColorName: v.name, hex: v.hex, repeatSupply: v.limited ? ("limited" as const) : null, isActive: true };
+    const [row] = await tx
       .insert(S.fabricVariants)
-      .values({ fabricId: fabricRow, colorId: c.id, ...variant })
-      .onConflictDoUpdate({ target: [S.fabricVariants.fabricId, S.fabricVariants.colorId], set: variant });
+      .values({ fabricId: fabricRow, colorId, supplierColorCode: v.code, ...values })
+      .onConflictDoUpdate({ target: [S.fabricVariants.fabricId, S.fabricVariants.colorId, S.fabricVariants.supplierColorCode], set: values })
+      .returning({ id: S.fabricVariants.id });
+    keep.push(row.id);
   }
   await tx
     .update(S.fabricVariants)
     .set({ isActive: false })
-    .where(and(eq(S.fabricVariants.fabricId, fabricRow), colorRows.length ? notInArray(S.fabricVariants.colorId, colorRows.map((c) => c.id)) : undefined));
+    .where(and(eq(S.fabricVariants.fabricId, fabricRow), keep.length ? notInArray(S.fabricVariants.id, keep) : undefined));
 
   await tx.delete(S.fabricEndUses).where(eq(S.fabricEndUses.fabricId, fabricRow));
   if (endUses.length) await tx.insert(S.fabricEndUses).values(endUses.map((garmentKey) => ({ fabricId: fabricRow, garmentKey })));
@@ -86,11 +98,11 @@ export async function readFabricInput(exec: Exec, id: number): Promise<{ supplie
   const [fiberRows, colorRows, endUseRows, perfRows, [offer], sampleRows] = await Promise.all([
     exec.select().from(S.fabricFibers).where(eq(S.fabricFibers.fabricId, id)),
     exec
-      .select({ key: S.colors.key, code: S.fabricVariants.supplierColorCode, repeatSupply: S.fabricVariants.repeatSupply })
+      .select({ key: S.colors.key, code: S.fabricVariants.supplierColorCode, name: S.fabricVariants.supplierColorName, hex: S.fabricVariants.hex, repeatSupply: S.fabricVariants.repeatSupply })
       .from(S.fabricVariants)
       .innerJoin(S.colors, eq(S.colors.id, S.fabricVariants.colorId))
       .where(and(eq(S.fabricVariants.fabricId, id), eq(S.fabricVariants.isActive, true)))
-      .orderBy(asc(S.colors.id)),
+      .orderBy(asc(S.fabricVariants.id)),
     exec.select().from(S.fabricEndUses).where(eq(S.fabricEndUses.fabricId, id)),
     exec.select().from(S.fabricPerformance).where(eq(S.fabricPerformance.fabricId, id)),
     exec.select().from(S.fabricOffers).where(and(eq(S.fabricOffers.fabricId, id), eq(S.fabricOffers.kind, "ready"))).orderBy(asc(S.fabricOffers.id)).limit(1),
@@ -125,9 +137,11 @@ export async function readFabricInput(exec: Exec, id: number): Promise<{ supplie
       careInstructions: f.careInstructions,
       shrinkagePct: f.shrinkagePct,
       sanforized: f.sanforized,
-      colorKeys: colorRows.map((c) => c.key),
-      colorCodes: Object.fromEntries(colorRows.filter((c) => c.code).map((c) => [c.key, c.code!])),
-      limitedColors: colorRows.filter((c) => c.repeatSupply === "limited").map((c) => c.key),
+      colorKeys: [...new Set(colorRows.map((c) => c.key))],
+      colorCodes: Object.fromEntries(colorRows.filter((c) => c.code).map((c) => [c.key, colorRows.filter((x) => x.key === c.key && x.code).map((x) => x.code).join(", ")])),
+      limitedColors: [...new Set(colorRows.filter((c) => c.repeatSupply === "limited").map((c) => c.key))],
+      // Supplier colours (with a code, name or chip colour) are kept as they are across edits.
+      variants: colorRows.filter((c) => c.code || c.name || c.hex).map((c) => ({ colorKey: c.key, code: c.code, name: c.name, hex: c.hex, limited: c.repeatSupply === "limited" })),
       season: f.season,
       fieldSources: f.fieldSources,
       endUses: endUseRows.map((e) => e.garmentKey),

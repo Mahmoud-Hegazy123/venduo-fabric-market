@@ -15,7 +15,7 @@ export function PublicSteps({ type, status }: { type: RequestType; status: Publi
   );
 }
 
-type Item = { fabricId: number; nameEn: string; nameAr: string; image: string | null; color: { nameEn: string; nameAr: string; swatch: string } | null };
+type Item = { fabricId: number; nameEn: string; nameAr: string; image: string | null; color: { nameEn: string; nameAr: string; swatch: string } | null; colorCode?: string | null };
 
 export function RequestItems({ items, lang, linkBase }: { items: Item[]; lang: Lang; linkBase?: string }) {
   return (
@@ -29,6 +29,7 @@ export function RequestItems({ items, lang, linkBase }: { items: Item[]; lang: L
               <div className="row meta">
                 <span className="swatch" style={{ background: i.color.swatch }} />
                 {loc(lang, i.color, "name")}
+                {i.colorCode && <span className="ltr"> · {i.colorCode}</span>}
               </div>
             )}
           </div>

@@ -16,7 +16,7 @@ export type MediaSource = "upload" | "catalog" | "generated";
 /** A fabric's photos, in display order, with the colour each one shows (null = all colours). */
 export function listFabricMedia(fabricId: number) {
   return db
-    .select({ id: fabricMedia.id, url: fabricMedia.url, kind: fabricMedia.kind, sort: fabricMedia.sort, colorKey: colors.key, source: fabricMedia.source, meta: fabricMedia.meta })
+    .select({ id: fabricMedia.id, url: fabricMedia.url, kind: fabricMedia.kind, sort: fabricMedia.sort, variantId: fabricMedia.variantId, colorKey: colors.key, code: fabricVariants.supplierColorCode, source: fabricMedia.source, meta: fabricMedia.meta })
     .from(fabricMedia)
     .leftJoin(fabricVariants, eq(fabricVariants.id, fabricMedia.variantId))
     .leftJoin(colors, eq(colors.id, fabricVariants.colorId))
@@ -24,15 +24,35 @@ export function listFabricMedia(fabricId: number) {
     .orderBy(asc(fabricMedia.sort), asc(fabricMedia.id));
 }
 
-/** The fabric's variant for a colour key, or null for "all colours". Throws when the fabric isn't offered in that colour. */
-async function variantFor(fabricId: number, colorKey: string | null | undefined) {
-  if (!colorKey) return null;
-  const [row] = await db
-    .select({ id: fabricVariants.id })
+/** The colours a fabric is offered in, one per supplier colour, with our colour's names. */
+export function listFabricVariants(fabricId: number) {
+  return db
+    .select({ id: fabricVariants.id, colorKey: colors.key, nameEn: colors.nameEn, nameAr: colors.nameAr, code: fabricVariants.supplierColorCode, supplierName: fabricVariants.supplierColorName, hex: fabricVariants.hex, swatch: colors.swatch })
     .from(fabricVariants)
     .innerJoin(colors, eq(colors.id, fabricVariants.colorId))
-    .where(and(eq(fabricVariants.fabricId, fabricId), eq(colors.key, colorKey)));
-  if (!row) throw new ValidationError(`This fabric isn't offered in "${colorKey}"`);
+    .where(and(eq(fabricVariants.fabricId, fabricId), eq(fabricVariants.isActive, true)))
+    .orderBy(asc(fabricVariants.id));
+}
+
+/** Which colour a photo shows: a variant by id, or one of our colours with (optionally) the supplier's code. */
+export type MediaColour = { variantId?: number | null; colorKey?: string | null; code?: string | null };
+
+/** The fabric's variant for a colour, or null for "all colours". Throws when the fabric isn't offered in it. */
+async function variantFor(fabricId: number, c: MediaColour) {
+  if (c.variantId) {
+    const [row] = await db.select({ id: fabricVariants.id }).from(fabricVariants).where(and(eq(fabricVariants.fabricId, fabricId), eq(fabricVariants.id, c.variantId)));
+    if (!row) throw new ValidationError("This fabric isn't offered in that colour");
+    return row.id;
+  }
+  if (!c.colorKey) return null;
+  const rows = await db
+    .select({ id: fabricVariants.id, code: fabricVariants.supplierColorCode })
+    .from(fabricVariants)
+    .innerJoin(colors, eq(colors.id, fabricVariants.colorId))
+    .where(and(eq(fabricVariants.fabricId, fabricId), eq(colors.key, c.colorKey), eq(fabricVariants.isActive, true)))
+    .orderBy(asc(fabricVariants.id));
+  const row = (c.code ? rows.find((r) => r.code === c.code) : null) ?? rows[0];
+  if (!row) throw new ValidationError(`This fabric isn't offered in "${c.colorKey}"`);
   return row.id;
 }
 
@@ -43,15 +63,15 @@ async function assertFabric(user: CurrentUser, fabricId: number) {
 }
 
 /** Sets which colour a photo shows (null = all colours). */
-export async function setMediaColor(user: CurrentUser, fabricId: number, mediaId: number, colorKey: string | null) {
+export async function setMediaColor(user: CurrentUser, fabricId: number, mediaId: number, colour: MediaColour) {
   await assertFabric(user, fabricId);
-  const variantId = await variantFor(fabricId, colorKey);
+  const variantId = await variantFor(fabricId, colour);
   await db.update(fabricMedia).set({ variantId }).where(and(eq(fabricMedia.id, mediaId), eq(fabricMedia.fabricId, fabricId)));
   return listFabricMedia(fabricId);
 }
 
 /** Adds photos (JPEG/PNG/WebP, base64) after the existing ones. */
-export async function addFabricMedia(user: CurrentUser, fabricId: number, images: { data: string; mime: string; kind: MediaKind; colorKey?: string | null; source?: MediaSource; meta?: Record<string, unknown> }[]) {
+export async function addFabricMedia(user: CurrentUser, fabricId: number, images: ({ data: string; mime: string; kind: MediaKind; source?: MediaSource; meta?: Record<string, unknown> } & MediaColour)[]) {
   await assertFabric(user, fabricId);
   const existing = await listFabricMedia(fabricId);
   const ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as Record<string, string>;
@@ -63,7 +83,7 @@ export async function addFabricMedia(user: CurrentUser, fabricId: number, images
     const url = await saveFile(`fabrics/${fabricId}/${randomUUID()}.${ext[img.mime]}`, data, img.mime);
     // A generated preview always says so, whatever the caller sent.
     const source = img.kind === "preview" ? "generated" : img.source === "generated" ? "upload" : (img.source ?? "upload");
-    rows.push({ fabricId, url, kind: img.kind, sort: existing.length + i, variantId: await variantFor(fabricId, img.colorKey), source, meta: img.meta ?? {} });
+    rows.push({ fabricId, url, kind: img.kind, sort: existing.length + i, variantId: await variantFor(fabricId, img), source, meta: img.meta ?? {} });
   }
   if (rows.length) await db.insert(fabricMedia).values(rows);
   return listFabricMedia(fabricId);

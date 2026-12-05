@@ -13,6 +13,7 @@ import {
   smallint,
   text,
   timestamp,
+  unique,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
@@ -291,7 +292,11 @@ export const fabricFibers = pgTable(
   (t) => [uniqueIndex("fabric_fibers_unique").on(t.fabricId, t.fiberKey, t.recycled)],
 );
 
-/** One row per colour the fabric comes in. Requests point at a variant. */
+/**
+ * One row per colour the fabric comes in, as the supplier sells it: its own code, name and chip colour,
+ * matched to one of our colours (for search and filters). Several supplier colours can match the same
+ * colour of ours (three shades of burgundy). Requests point at a variant.
+ */
 export const fabricVariants = pgTable(
   "fabric_variants",
   {
@@ -303,12 +308,16 @@ export const fabricVariants = pgTable(
       .notNull()
       .references(() => colors.id),
     supplierColorCode: text("supplier_color_code"),
+    /** The supplier's name for the colour, when it has one ("Off White"). */
+    supplierColorName: text("supplier_color_name"),
+    /** The colour of the supplier's chip, #rrggbb, read from the catalog; our colour's swatch when unknown. */
+    hex: text("hex"),
     pantone: text("pantone"),
     /** Set when this colour's supply differs from the offer's, e.g. a limited-edition colour. */
     repeatSupply: repeatSupply("repeat_supply"),
     isActive: boolean("is_active").notNull().default(true),
   },
-  (t) => [uniqueIndex("fabric_variants_color").on(t.fabricId, t.colorId)],
+  (t) => [unique("fabric_variants_color_code").on(t.fabricId, t.colorId, t.supplierColorCode).nullsNotDistinct()],
 );
 
 export const fabricEndUses = pgTable(
@@ -518,6 +527,8 @@ export const requestItems = pgTable("request_items", {
     .notNull()
     .references(() => fabrics.id),
   colorId: integer("color_id").references(() => colors.id),
+  /** The exact supplier colour asked for, when the brand picked one. */
+  variantId: integer("variant_id").references(() => fabricVariants.id, { onDelete: "set null" }),
 });
 
 /** Timeline of a request. Rows with `visible_to_brand = false` are for the Venduo team only. */

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AVL, CatalogIndex, fmt, KNITS, oz, photosFor, pick, priceRange, tierFor } from "@/lib/brand/engine";
+import { AVL, CatalogIndex, fmt, KNITS, oz, photosForVariant, pick, priceRange, tierFor } from "@/lib/brand/engine";
 import type { CatalogFabric } from "@/lib/catalog-types";
 import type { Lang } from "@/lib/i18n";
 import { productTitle } from "@/lib/brand/scopes";
@@ -93,11 +93,12 @@ export function FabricView({ id }: { id: number }) {
   const router = useRouter();
   const [gview, setGview] = useState<"flat" | "drape" | "close">("flat");
   const [photoAt, setPhotoAt] = useState(0);
-  // The colour the brand picked: the gallery shows that colour's photos, and requests use it.
-  const [pickedColor, setPickedColor] = useState<string | null>(null);
+  // The supplier colour the brand picked (a variant): the gallery shows its photos, and requests use it.
+  const [pickedVariant, setPickedVariant] = useState<number | null>(null);
   useBodyView("fabric");
   const f = idx.fabric(id);
   if (!f) return <div className="empty">{t("This fabric is no longer listed.")}</div>;
+  const picked = f.variants.find((v) => v.id === pickedVariant) ?? null;
 
   const s = idx.supplier(f.sup);
   const u = f.unit;
@@ -115,9 +116,14 @@ export function FabricView({ id }: { id: number }) {
   const range = priceRange(f);
   const hasAsk = f.p.some((x) => x.price == null);
   const supName = pick(lang, s);
-  const req = (type: "sample" | "quote" | "buy") => openReq({ type, ids: [f.id], colorId: pickedColor ? idx.color(pickedColor)?.id ?? null : undefined });
-  const gallery = photosFor(f, pickedColor);
-  const pickColor = (key: string) => { setPickedColor(pickedColor === key ? null : key); setPhotoAt(0); };
+  const req = (type: "sample" | "quote" | "buy") => openReq({ type, ids: [f.id], colorId: picked ? idx.color(picked.key)?.id ?? null : undefined, variantId: picked?.id });
+  const gallery = photosForVariant(f, pickedVariant);
+  const pickColor = (id: number) => { setPickedVariant(pickedVariant === id ? null : id); setPhotoAt(0); };
+  // "Burgundy · 3716": our colour's name with the supplier's code (and its own name when it has one).
+  const variantName = (v: CatalogFabric["variants"][number]) => {
+    const col = idx.color(v.key);
+    return [col ? pick(lang, col) : v.key, v.code, v.name].filter(Boolean).join(" · ");
+  };
 
   return (
     <div id="view-fabric">
@@ -167,19 +173,19 @@ export function FabricView({ id }: { id: number }) {
               {s.reply != null && <span>{t(`Replies in ~${s.reply} h`)}</span>}
             </div>
           </div>
-          {f.col.length > 0 && (
+          {f.variants.length > 0 && (
             <div className="colour-pick">
               <span className="colour-pick-label">
-                {t("Colour")}: <b>{pickedColor ? pick(lang, idx.color(pickedColor) ?? { nameEn: pickedColor, nameAr: pickedColor }) : t("Pick a colour")}</b>
+                {t("Colour")}: <b>{picked ? variantName(picked) : t("Pick a colour")}</b>
+                {picked?.limited && <span className="muted"> · {t("Limited edition")}</span>}
               </span>
               <div className="colour-pick-row" role="group" aria-label={t("Colour")}>
-                {f.col.map((c) => {
-                  const col = idx.color(c);
-                  const name = col ? pick(lang, col) : c;
+                {f.variants.map((v) => {
+                  const name = variantName(v);
                   return (
-                    <button key={c} type="button" className="colour-dot" aria-pressed={pickedColor === c} aria-label={name} title={name} onClick={() => pickColor(c)}>
-                      <i style={{ background: col?.swatch }} />
-                      {f.colorPhotos[c]?.length ? <span className="has-photo" aria-hidden="true" /> : null}
+                    <button key={v.id} type="button" className="colour-dot" aria-pressed={pickedVariant === v.id} aria-label={name} title={name} onClick={() => pickColor(v.id)}>
+                      <i style={{ background: v.hex ?? idx.color(v.key)?.swatch }} />
+                      {f.variantPhotos[v.id]?.length ? <span className="has-photo" aria-hidden="true" /> : null}
                     </button>
                   );
                 })}
@@ -251,12 +257,12 @@ export function FabricView({ id }: { id: number }) {
             <h2>{lang === "ar" ? `${t(f.section === "rib" ? "Matching body fabric" : "Matching rib")} من ${supName}` : `${f.section === "rib" ? "Matching body fabric" : "Matching rib"} from ${supName}`}</h2>
             <span className="more">{t("Shares a colour with this fabric")}</span>
           </div>
-          <div className="row">{matches.map((m) => <ResultCard key={m.id} f={m} />)}</div>
+          <div className="row compact-row">{matches.map((m) => <ResultCard key={m.id} f={m} compact />)}</div>
         </section>
       )}
       <section className="fsec">
         <div className="head"><h2>{t("Similar fabrics")}</h2><span className="more">{t("Same category, closest weight")}</span></div>
-        <div className="row">{similar.map((m) => <ResultCard key={m.id} f={m} />)}</div>
+        <div className="row compact-row">{similar.map((m) => <ResultCard key={m.id} f={m} compact />)}</div>
       </section>
       <div className="actbar">
         <div className="ap">
@@ -276,7 +282,7 @@ export function FabricView({ id }: { id: number }) {
             <h2>{lang === "ar" ? `${t("More from")} ${supName}` : `More from ${supName}`}</h2>
             <button className="link" onClick={() => router.push(`/brand/fabrics?supplier=${s.slug}`)}>{t("See all")}</button>
           </div>
-          <div className="row">{more.map((m) => <ResultCard key={m.id} f={m} />)}</div>
+          <div className="row compact-row">{more.map((m) => <ResultCard key={m.id} f={m} compact />)}</div>
         </section>
       )}
     </div>

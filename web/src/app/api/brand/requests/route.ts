@@ -8,7 +8,7 @@ export const GET = handle(async () => ({ requests: await listBrandRequests((awai
 
 const createSchema = z.object({
   type: z.enum(REQUEST_TYPES),
-  items: z.array(z.object({ fabricId: z.number().int().positive(), colorId: z.number().int().positive().nullable().optional() })).min(1).max(20),
+  items: z.array(z.object({ fabricId: z.number().int().positive(), colorId: z.number().int().positive().nullable().optional(), variantId: z.number().int().positive().nullable().optional() })).min(1).max(20),
   quantity: z.number().positive().nullable().optional(),
   neededBy: z.iso.date().nullable().optional(),
   sampleSize: z.string().max(60).nullable().optional(),

@@ -14,7 +14,7 @@ export function RequestModal({
   ctx,
   onClose,
 }: {
-  ctx: { type: RequestType; ids: number[]; multi?: boolean; sourceRequestId?: number; qty?: number; colorId?: number | null };
+  ctx: { type: RequestType; ids: number[]; multi?: boolean; sourceRequestId?: number; qty?: number; colorId?: number | null; variantId?: number | null };
   onClose: () => void;
 }) {
   const { t, lang, idx, qty: sharedQty, bought, toast } = useShop();
@@ -29,9 +29,19 @@ export function RequestModal({
   const list = fabrics.filter((x) => x.sample);
   const off = fabrics.filter((x) => !x.sample);
   const [picked, setPicked] = useState<Record<number, boolean>>(Object.fromEntries(list.map((x) => [x.id, !multi || list.length <= 3])));
-  const [colours, setColours] = useState<Record<number, number | null>>(
-    Object.fromEntries(fabrics.map((x) => [x.id, ctx.colorId ?? last?.colorId ?? colorId(x.col[0])])),
-  );
+  // The supplier colour (variant) asked for, per fabric: the one picked on the fabric page, else one in
+  // the colour asked before, else the first.
+  const startVariant = (x: (typeof fabrics)[number]) => {
+    const wantColour = ctx.colorId ?? last?.colorId ?? null;
+    return (ctx.variantId && x.variants.some((v) => v.id === ctx.variantId) ? ctx.variantId : null)
+      ?? x.variants.find((v) => wantColour !== null && colorId(v.key) === wantColour)?.id
+      ?? x.variants[0]?.id ?? null;
+  };
+  const [colours, setColours] = useState<Record<number, number | null>>(Object.fromEntries(fabrics.map((x) => [x.id, startVariant(x)])));
+  const itemOf = (x: (typeof fabrics)[number]) => {
+    const v = x.variants.find((y) => y.id === colours[x.id]);
+    return { fabricId: x.id, colorId: v ? colorId(v.key) : null, variantId: v?.id ?? null };
+  };
   const [size, setSize] = useState(SIZES[0]);
   const [addr, setAddr] = useState(t("Nour Studio, Nasr City, Cairo"));
   const [qty, setQty] = useState(String(ctx.qty ?? (sharedQty || last?.quantity || "")));
@@ -72,12 +82,12 @@ export function RequestModal({
   async function send() {
     let body: Record<string, unknown>;
     if (type === "sample") {
-      const items = list.filter((x) => picked[x.id]).map((x) => ({ fabricId: x.id, colorId: colours[x.id] }));
+      const items = list.filter((x) => picked[x.id]).map(itemOf);
       if (!items.length) { toast(t("Pick at least one fabric")); return; }
       body = { type, items, sampleSize: size, deliveryAddress: addr, note };
     } else {
       if (!(q > 0)) { toast(t("Enter a quantity")); return; }
-      body = { type, items: [{ fabricId: f.id, colorId: colours[f.id] }], quantity: q, neededBy: type === "quote" ? null : need || null, note, sourceRequestId: ctx.sourceRequestId ?? null };
+      body = { type, items: [itemOf(f)], quantity: q, neededBy: type === "quote" ? null : need || null, note, sourceRequestId: ctx.sourceRequestId ?? null };
     }
     setBusy(true);
     try {
@@ -94,7 +104,7 @@ export function RequestModal({
 
   const colourSelect = (x: (typeof fabrics)[number], props: { id?: string; label?: string }) => (
     <select id={props.id} aria-label={props.label} value={colours[x.id] ?? ""} onChange={(e) => setColours({ ...colours, [x.id]: Number(e.target.value) })}>
-      {x.col.map((c) => { const col = idx.color(c); return col ? <option key={c} value={col.id}>{pick(lang, col)}</option> : null; })}
+      {x.variants.map((v) => { const col = idx.color(v.key); return <option key={v.id} value={v.id}>{[col ? pick(lang, col) : v.key, v.code, v.name].filter(Boolean).join(" · ")}</option>; })}
     </select>
   );
 

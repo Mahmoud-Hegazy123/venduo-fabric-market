@@ -31,6 +31,7 @@ export function ResultCard({
   showSupplier = true,
   libraryContext = false,
   colors = [],
+  compact = false,
 }: {
   f: CatalogFabric;
   note?: string;
@@ -39,6 +40,8 @@ export function ResultCard({
   libraryContext?: boolean;
   /** Colours being filtered on: the card shows one of their photos when it has one. */
   colors?: string[];
+  /** A small card (photo, name, supplier, price) for rows of related fabrics. */
+  compact?: boolean;
 }) {
   const { t, lang, idx, saved, cmp, toggleCmp, openSave, chooseFabricCard, collectionName, bought } = useShop();
   const name = pick(lang, f);
@@ -55,7 +58,7 @@ export function ResultCard({
 
   return (
     <div
-      className="card result-card"
+      className={`card result-card${compact ? " compact" : ""}`}
       role="link"
       tabIndex={0}
       data-comparing={comparing}
@@ -87,10 +90,11 @@ export function ResultCard({
         </div>
         <div className="result-price">
           <CardPrice f={f} />
-          <span className="result-minimum">
+          {!compact && <span className="result-minimum">
             {f.moq ? <><span className="minimum-label">{t("Min. order")}</span> <span className="minimum-value">{t(`${f.moq} ${f.unit}`)}</span></> : t("No minimum order")}
-          </span>
+          </span>}
         </div>
+        {!compact && <>
         <dl className="result-specs">
           <div className="result-spec-weight">
             <dt>{t("Weight")}</dt>
@@ -113,6 +117,7 @@ export function ResultCard({
             {comparing ? `✓ ${t("Comparing")}` : t("Compare")}
           </button>
         </div>
+        </>}
         {extra && <div className="result-library-actions">{extra}</div>}
       </div>
     </div>

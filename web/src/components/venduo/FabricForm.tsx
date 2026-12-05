@@ -17,7 +17,7 @@ const EMPTY = (fabricTypeKey: string): FabricInput => ({
   supplierRef: "", nameEn: "", nameAr: "", fabricTypeKey, structureKey: null, gsm: null, glm: null, widthCm: null, widthForm: null,
   fibers: [{ fiber: "cotton", pct: 100, recycled: false }], compositionEn: "", compositionAr: "", stretch: null, stretchPct: null,
   finishStateKey: "dyed", patternTypeKey: "solid", patternMethodKey: null, opacity: null, drape: null, originCountry: null, careInstructions: null,
-  shrinkagePct: null, sanforized: false, colorKeys: [], colorCodes: {}, limitedColors: [], season: null, fieldSources: {}, endUses: [], performance: [], attributes: {}, swatch: null,
+  shrinkagePct: null, sanforized: false, colorKeys: [], colorCodes: {}, limitedColors: [], variants: [], season: null, fieldSources: {}, endUses: [], performance: [], attributes: {}, swatch: null,
   offer: { unit: "m", rollSize: null, rollSizeUnit: null, moq: 0, leadDaysMin: null, leadDaysMax: null, repeatSupply: "regular", customColor: false, customColorMoq: null, stockQty: null, availability: null, prices: [{ minQty: 1, price: null }] },
   samples: ["swatch", "metre", "hanger"], isActive: true,
 });
@@ -69,7 +69,12 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
     return src ? <span className={`src-badge src-${src}`}>{t(`src.${src}`)}</span> : null;
   };
   const numOrNull = (s: string) => (s.trim() === "" ? null : Number(s));
-  const toggle = (k: "colorKeys" | "endUses" | "performance", key: string) => set(k, v[k].includes(key) ? v[k].filter((x) => x !== key) : [...v[k], key]);
+  const toggle = (k: "colorKeys" | "endUses" | "performance", key: string) => {
+    const off = v[k].includes(key);
+    set(k, off ? v[k].filter((x) => x !== key) : [...v[k], key]);
+    // Unticking one of our colours drops the supplier colours matched to it.
+    if (k === "colorKeys" && off) setV((s) => ({ ...s, variants: s.variants.filter((x) => x.colorKey !== key) }));
+  };
   const setAttr = (key: string, value: string | boolean | string[] | undefined) => {
     const attrs = { ...v.attributes };
     if (value === undefined || value === "" || (Array.isArray(value) && !value.length)) delete attrs[key];

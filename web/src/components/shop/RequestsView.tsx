@@ -65,7 +65,7 @@ export function RequestsView({ requests }: { requests: BrandRequestCard[] }) {
 
     const acts: React.ReactNode[] = [];
     if (r.type === "sample" && r.publicStatus === "shipped") acts.push(<button key="rcv" className="btn ghost" onClick={() => markReceived(r.id)}>{t("Mark as received")}</button>);
-    if (r.type === "quote" && r.publicStatus === "price_ready") acts.push(<button key="buy" className="btn" onClick={() => openReq({ type: "buy", ids: [r.items[0].fabricId], qty: r.quantity ?? undefined, sourceRequestId: r.id, colorId: r.items[0].color?.id })}>{t("Ask to buy")}</button>);
+    if (r.type === "quote" && r.publicStatus === "price_ready") acts.push(<button key="buy" className="btn" onClick={() => openReq({ type: "buy", ids: [r.items[0].fabricId], qty: r.quantity ?? undefined, sourceRequestId: r.id, colorId: r.items[0].color?.id, variantId: r.items[0].variantId })}>{t("Ask to buy")}</button>);
     if (r.type === "sample" && r.publicStatus === "delivered") acts.push(<button key="buy1" className="btn ghost" onClick={() => openReq({ type: "buy", ids: [r.items[0].fabricId] })}>{t("Ask to buy one of these")}</button>);
 
     return (
@@ -81,7 +81,7 @@ export function RequestsView({ requests }: { requests: BrandRequestCard[] }) {
             const f = idx.fabric(it.fabricId);
             return (
               <span key={it.fabricId} className="ritem" role="link" tabIndex={0} style={{ cursor: "pointer" }} onClick={() => router.push(`/brand/fabrics/${it.fabricId}`)}>
-                <span className={`sw ${f?.sw ?? ""}`} />{pick(lang, it)}{it.color ? ` · ${pick(lang, it.color)}` : ""}
+                <span className={`sw ${f?.sw ?? ""}`} />{pick(lang, it)}{it.color ? ` · ${pick(lang, it.color)}${it.colorCode ? ` ${it.colorCode}` : ""}` : ""}
               </span>
             );
           })}

@@ -105,15 +105,19 @@ export function fabricOut(idx: CatalogIndex, f: CatalogFabric, origin: string, q
     drape: f.drape,
     performance: f.performance.map((k) => named(c.performanceProperties, k)).filter((x) => x !== null),
     origin: named(c.countries, f.origin),
-    colors: f.col.map((k) => {
-      const c = idx.color(k);
-      const of = f.media.filter((m) => m.colorKey === k);
+    // One entry per colour as the supplier sells it (its code and chip colour), matched to one of ours.
+    colors: (f.variants.length ? f.variants : f.col.map((k, i) => ({ id: -i - 1, key: k, code: f.colCodes[k] ?? null, name: null, hex: null, limited: false }))).map((v) => {
+      const c = idx.color(v.key);
+      const of = f.media.filter((m) => (v.id > 0 ? m.variantId === v.id : m.colorKey === v.key));
+      const chip = of.find((m) => m.kind === "chip");
       return {
-        key: k,
-        name: { en: c?.nameEn ?? k, ar: c?.nameAr ?? k },
-        swatch: c?.swatch ?? null,
-        supplierCode: f.colCodes[k] ?? null,
-        chip: of.find((m) => m.kind === "chip") ? abs(of.find((m) => m.kind === "chip")!.url) : null,
+        key: v.key,
+        name: { en: c?.nameEn ?? v.key, ar: c?.nameAr ?? v.key },
+        swatch: v.hex ?? c?.swatch ?? null,
+        supplierCode: v.code,
+        supplierName: v.name,
+        limited: v.limited,
+        chip: chip ? abs(chip.url) : null,
         photos: of.filter((m) => m.kind !== "chip").map((m) => ({ url: abs(m.url), generated: m.generated })),
       };
     }),

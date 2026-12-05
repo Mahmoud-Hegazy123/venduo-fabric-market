@@ -38,14 +38,16 @@ const fabric = {
     origin: { $ref: "#/components/schemas/Named", nullable: true, description: "Country of origin" },
     colors: {
       type: "array",
-      description: "Colour variants the supplier offers, each with its own images",
+      description: "Colours as the supplier sells them, one per supplier code (several can share one of our colour keys), each with its own images. swatch is the supplier chip's colour when known.",
       items: {
         type: "object",
         properties: {
           key: { type: "string" },
           name: { $ref: "#/components/schemas/Text" },
           swatch: { type: "string" },
-          supplierCode: { type: "string", nullable: true, description: "The supplier's own colour code(s)" },
+          supplierCode: { type: "string", nullable: true, description: "The supplier's own colour code" },
+          supplierName: { type: "string", nullable: true, description: "The supplier's name for the colour, if any" },
+          limited: { type: "boolean", description: "A limited-edition colour" },
           chip: { type: "string", nullable: true, description: "The colour chip cut from the supplier's catalog" },
           photos: { type: "array", items: { type: "object", properties: { url: { type: "string" }, generated: { type: "boolean", description: "true = a recoloured preview made from another colour's photo, not a photo of this colour" } } } },
         },

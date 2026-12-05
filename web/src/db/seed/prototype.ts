@@ -85,7 +85,7 @@ export function prototypeFabricInput(f: PrototypeFabric): FabricInput {
     sanforized: f.sanforized,
     colorKeys: f.colors,
     colorCodes: {},
-    limitedColors: [],
+    limitedColors: [], variants: [],
     fieldSources: {},
     endUses: f.garments,
     performance: performanceFor(a),

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { SECTIONS } from "@/db/reference-data";
 import { facetsOf } from "@/lib/catalog-facets";
@@ -43,11 +43,11 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
     db.select().from(fabricOffers).where(and(eq(fabricOffers.kind, "ready"), eq(fabricOffers.isActive, true))).orderBy(asc(fabricOffers.id)),
     db.select().from(offerPriceTiers).orderBy(asc(offerPriceTiers.minQty)),
     db
-      .select({ fabricId: fabricVariants.fabricId, key: colors.key, code: fabricVariants.supplierColorCode })
+      .select({ fabricId: fabricVariants.fabricId, id: fabricVariants.id, key: colors.key, code: fabricVariants.supplierColorCode, name: fabricVariants.supplierColorName, hex: fabricVariants.hex, repeatSupply: fabricVariants.repeatSupply })
       .from(fabricVariants)
       .innerJoin(colors, eq(colors.id, fabricVariants.colorId))
       .where(eq(fabricVariants.isActive, true))
-      .orderBy(asc(colors.id)),
+      .orderBy(asc(fabricVariants.id)),
     db.select().from(fabricFibers),
     db.select().from(fabricEndUses),
     db.select().from(fabricPerformance),
@@ -60,7 +60,7 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
     popularFabricIds(8),
     referenceLists(),
     db
-      .select({ fabricId: fabricMedia.fabricId, url: fabricMedia.url, colorKey: colors.key, kind: fabricMedia.kind, source: fabricMedia.source, code: sql<string | null>`${fabricMedia.meta}->>'supplierCode'` })
+      .select({ fabricId: fabricMedia.fabricId, url: fabricMedia.url, variantId: fabricMedia.variantId, colorKey: colors.key, kind: fabricMedia.kind, source: fabricMedia.source, code: fabricVariants.supplierColorCode })
       .from(fabricMedia)
       .leftJoin(fabricVariants, eq(fabricVariants.id, fabricMedia.variantId))
       .leftJoin(colors, eq(colors.id, fabricVariants.colorId))
@@ -113,8 +113,13 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
       rollUnit,
       shr: f.shrinkagePct ?? 0,
       sanf: f.sanforized,
-      col: (variantsOf.get(f.id) ?? []).map((v) => v.key),
-      colCodes: Object.fromEntries((variantsOf.get(f.id) ?? []).filter((v) => v.code).map((v) => [v.key, v.code!])),
+      col: [...new Set((variantsOf.get(f.id) ?? []).map((v) => v.key))],
+      colCodes: Object.fromEntries([...new Set((variantsOf.get(f.id) ?? []).map((v) => v.key))].map((k) => [k, (variantsOf.get(f.id) ?? []).filter((v) => v.key === k && v.code).map((v) => v.code).join(", ")]).filter(([, c]) => c)),
+      variants: (variantsOf.get(f.id) ?? []).map((v) => ({ id: v.id, key: v.key, code: v.code, name: v.name, hex: v.hex, limited: v.repeatSupply === "limited" })),
+      variantPhotos: (mediaOf.get(f.id) ?? []).filter((m) => m.variantId && m.kind !== "chip").reduce<Record<number, string[]>>((acc, m) => {
+        acc[m.variantId!] = [...(acc[m.variantId!] ?? []), m.url];
+        return acc;
+      }, {}),
       sample: samplesOf.has(f.id),
       prod: (endUsesOf.get(f.id) ?? []).map((e) => e.garmentKey),
       sw: f.swatch ?? section?.swatch ?? "",
@@ -126,7 +131,7 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
       }, {}),
       previews: (mediaOf.get(f.id) ?? []).filter((m) => m.source === "generated").map((m) => m.url),
       modelPhotos: (mediaOf.get(f.id) ?? []).filter((m) => !m.colorKey && m.kind === "model").map((m) => m.url),
-      media: (mediaOf.get(f.id) ?? []).map((m) => ({ url: m.url, kind: m.kind, colorKey: m.colorKey, generated: m.source === "generated", supplierCode: m.code })),
+      media: (mediaOf.get(f.id) ?? []).map((m) => ({ url: m.url, kind: m.kind, variantId: m.variantId, colorKey: m.colorKey, generated: m.source === "generated", supplierCode: m.code })),
       stock: offer.stockQty,
       availability: offer.availability,
       upd: Math.max(1, Math.round((now - f.catalogUpdatedAt.getTime()) / 86_400_000)),

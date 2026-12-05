@@ -84,6 +84,16 @@ export function photosFor(f: CatalogFabric, color: string | null) {
   return all.length ? all : Object.values(f.colorPhotos)[0] ?? [];
 }
 
+/**
+ * Photos for one supplier colour: its own (a real photo or a colour preview), then the model photos.
+ * A colour without photos of its own shows the fabric's general photos, never another shade's.
+ */
+export function photosForVariant(f: CatalogFabric, variantId: number | null) {
+  const own = variantId ? f.variantPhotos[variantId] ?? [] : [];
+  if (!own.length) return photosFor(f, null);
+  return [...own, ...f.modelPhotos.filter((u) => !own.includes(u))];
+}
+
 /** Real photos of one colour or another (not generated previews), in colour order. */
 function realColourPhotos(f: CatalogFabric) {
   return [...new Set(Object.values(f.colorPhotos).flat().filter((u) => !f.previews.includes(u) && !f.modelPhotos.includes(u)))];

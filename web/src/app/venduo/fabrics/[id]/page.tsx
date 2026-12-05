@@ -7,7 +7,7 @@ import { loc } from "@/lib/i18n";
 import { NotFoundError } from "@/server/errors";
 import { getT } from "@/server/i18n";
 import { formLists, getSupplier } from "@/server/services/catalog";
-import { listFabricMedia } from "@/server/services/fabric-media";
+import { listFabricMedia, listFabricVariants } from "@/server/services/fabric-media";
 import { getFabricForEdit } from "@/server/services/supplier-catalog";
 
 export default async function EditFabricPage({ params }: PageProps<"/venduo/fabrics/[id]">) {
@@ -17,7 +17,7 @@ export default async function EditFabricPage({ params }: PageProps<"/venduo/fabr
     if (e instanceof NotFoundError || !Number.isInteger(id)) notFound();
     throw e;
   });
-  const [supplier, lists, media] = await Promise.all([getSupplier(fabric.supplierId), formLists(), listFabricMedia(id)]);
+  const [supplier, lists, media, variants] = await Promise.all([getSupplier(fabric.supplierId), formLists(), listFabricMedia(id), listFabricVariants(id)]);
   return (
     <div className="page">
       <nav className="crumbs">
@@ -34,8 +34,8 @@ export default async function EditFabricPage({ params }: PageProps<"/venduo/fabr
       </div>
       <FabricPhotos
         fabricId={id}
-        initial={media.map(({ id: mediaId, url, kind, colorKey, source }) => ({ id: mediaId, url, kind, colorKey, source }))}
-        colors={lists.colors.filter((c) => fabric.input.colorKeys.includes(c.key))}
+        initial={media.map(({ id: mediaId, url, kind, variantId, source }) => ({ id: mediaId, url, kind, variantId, source }))}
+        colors={variants}
       />
       <FabricForm supplierId={supplier.id} fabricId={id} initial={fabric.input} lists={lists} />
     </div>
