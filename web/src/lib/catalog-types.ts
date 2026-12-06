@@ -123,7 +123,8 @@ export type Catalog = {
   fabrics: CatalogFabric[];
   sections: CatalogSection[];
   suppliers: CatalogSupplier[];
-  colors: (Named & { id: number; swatch: string })[];
+  colors: (Named & { id: number; swatch: string; familyKey: string | null })[];
+  colorFamilies: (Named & { swatch: string })[];
   garments: Named[];
   synonyms: { words: string[]; type: string; value: string }[];
   /** Fabric ids ordered by completed purchases. */
