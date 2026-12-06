@@ -1,10 +1,8 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { pick } from "@/lib/brand/engine";
-import { decodeFinder } from "@/lib/brand/scopes";
-import { Finder } from "./Finder";
 import { ResultCard } from "./ResultCard";
 import { SearchForm } from "./SearchForm";
 import { useBodyView, useShop } from "./ShopProvider";
@@ -12,11 +10,9 @@ import { useBodyView, useShop } from "./ShopProvider";
 export function HomeView() {
   const { t, lang, idx } = useShop();
   const router = useRouter();
-  const params = useSearchParams();
   const [stab, setStab] = useState<"mill" | "trader">("mill");
   useBodyView("home");
   // "Change answers" on finder results comes back here with the answers.
-  const resume = params.get("finder") ? decodeFinder(params.get("finder")!) : null;
 
   return (
     <div id="view-home">
@@ -57,7 +53,13 @@ export function HomeView() {
           {idx.c.popular.map((id) => idx.fabric(id)).filter((f) => !!f).map((f) => <ResultCard key={f!.id} f={f!} />)}
         </div>
       </section>
-      <Finder key={params.get("finder") ?? "new"} resume={resume} />
+      <section className="assist-banner" aria-labelledby="h-assist">
+        <div>
+          <h2 id="h-assist">{t("Not sure which fabric?")}</h2>
+          <p>{t("Tell our fabric assistant what you're making, or send a photo of the piece, and get fabrics that fit.")}</p>
+        </div>
+        <button type="button" className="btn" onClick={() => router.push("/brand/assistant")}>{t("Ask the fabric assistant")}</button>
+      </section>
     </div>
   );
 }

@@ -119,7 +119,7 @@ type Reply = {
  * One Gemini request with the catalog pages, retried when Google is busy (then on a second model)
  * and, when `thin` says the answer read almost nothing, once more with more thinking.
  */
-async function askGemini<T>(key: string, prompt: string, schema: object, pages: CatalogPage[], parse: (json: unknown) => T, thin: (v: T) => boolean, thinking?: "low" | "medium" | "high"): Promise<T> {
+export async function askGemini<T>(key: string, prompt: string, schema: object, pages: CatalogPage[], parse: (json: unknown) => T, thin: (v: T) => boolean, thinking?: "low" | "medium" | "high"): Promise<T> {
   const models = [...new Set([process.env.GEMINI_MODEL || "gemini-3.5-flash", "gemini-flash-latest"])];
   let best: T | null = null;
   let lastError = "";
@@ -249,7 +249,7 @@ const LAYOUT_SCHEMA = {
   required: ["pages"],
 };
 
-function geminiKey() {
+export function geminiKey() {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new ValidationError("Reading PDF catalogs is not set up yet: GEMINI_API_KEY is missing on the server.");
   return key;

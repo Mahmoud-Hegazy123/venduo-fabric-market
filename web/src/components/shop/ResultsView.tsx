@@ -543,7 +543,7 @@ function Understood({ scope, params }: { scope: Scope; params: ResultsParams & {
           <span className="lbl2">{t("Based on your answers")}</span>
           {[g ? pick(lang, g) : z.prod, z.fab, ...z.answers].map((l, i) => <span key={i} className="achip ghostchip" style={{ cursor: "default" }}>{t(l)}</span>)}
           {z.qty && <span className="achip ghostchip" style={{ cursor: "default" }}>{z.qty}</span>}
-          <button className="link" onClick={() => router.push(`/brand?finder=${params.finder ?? ""}`)}>{t("Change answers")}</button>
+          <button className="link" onClick={() => router.push("/brand/assistant")}>{t("Ask the fabric assistant")}</button>
         </div>
         {z.dropped.length > 0 && <p className="saved warnline">{t("Nothing matched every answer, so we left out:")} {z.dropped.map((d) => t(d)).join("، ")}.</p>}
         <p className="saved">{t("You can fine-tune with the filters.")}</p>

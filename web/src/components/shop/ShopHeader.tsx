@@ -7,6 +7,7 @@ import { useShop } from "./ShopProvider";
 
 const TABS = [
   { href: "/brand", label: "Discover", icon: "⌂", match: (p: string) => p === "/brand" || p.startsWith("/brand/fabrics") || p.startsWith("/brand/compare") },
+  { href: "/brand/assistant", label: "Fabric assistant", icon: "✦", match: (p: string) => p.startsWith("/brand/assistant") },
   { href: "/brand/library", label: "Library", icon: "♡", match: (p: string) => p.startsWith("/brand/library") },
   { href: "/brand/requests", label: "Requests", icon: "✉", match: (p: string) => p.startsWith("/brand/requests") },
 ];
