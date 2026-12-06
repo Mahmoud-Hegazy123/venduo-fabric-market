@@ -829,5 +829,7 @@
  "Browse with filters": "تصفح بالفلاتر",
  "Tell me more, or ask about a fabric": "قولّي تفاصيل أكتر، أو اسأل عن خامة",
  "Add a photo": "ضيف صورة",
- "Taking longer than usual…": "الرد واخد وقت أكتر من العادي…"
+ "Taking longer than usual…": "الرد واخد وقت أكتر من العادي…",
+ "The fabric assistant has reached today's limit. Try again tomorrow.": "المساعد وصل لحده النهارده. جرّب تاني بكرة.",
+ "The fabric assistant is busy right now. Try again in a minute.": "المساعد مشغول دلوقتي. جرّب تاني بعد دقيقة."
 }

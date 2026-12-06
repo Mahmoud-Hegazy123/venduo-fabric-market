@@ -96,7 +96,8 @@ export function AssistantView() {
       setMessages([...next, { role: "assistant", text: res.reply, question: res.question, fabrics: res.fabrics.filter((f) => idx.fabric(f.id)), quickReplies: res.quickReplies }]);
       setBrief(res.brief);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t("Something went wrong. Try again."));
+      // The server's messages are in English; known ones read in the brand's language.
+      setError(err instanceof ApiError ? t(err.message) : t("Something went wrong. Try again."));
     }
     clearTimeout(slowTimer);
     setBusy(false);

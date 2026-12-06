@@ -119,8 +119,8 @@ type Reply = {
  * One Gemini request with the catalog pages, retried when Google is busy (then on a second model)
  * and, when `thin` says the answer read almost nothing, once more with more thinking.
  */
-export async function askGemini<T>(key: string, prompt: string, schema: object, pages: CatalogPage[], parse: (json: unknown) => T, thin: (v: T) => boolean, thinking?: "low" | "medium" | "high", timeoutMs?: number): Promise<T> {
-  const models = [...new Set([process.env.GEMINI_MODEL || "gemini-3.5-flash", "gemini-flash-latest"])];
+export async function askGemini<T>(key: string, prompt: string, schema: object, pages: CatalogPage[], parse: (json: unknown) => T, thin: (v: T) => boolean, thinking?: "low" | "medium" | "high", timeoutMs?: number, modelList?: string[]): Promise<T> {
+  const models = modelList ?? [...new Set([process.env.GEMINI_MODEL || "gemini-3.5-flash", "gemini-flash-latest"])];
   let best: T | null = null;
   let lastError = "";
   // The whole request must end before the host stops it (two minutes): one slow answer may take up
