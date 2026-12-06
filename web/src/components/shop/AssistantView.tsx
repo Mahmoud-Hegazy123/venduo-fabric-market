@@ -19,8 +19,6 @@ type Message = {
 };
 
 const STORE = "venduo-assistant";
-/** The details that make a good suggestion; the progress bar counts how many are known. */
-const DETAILS = ["garment", "season", "weight", "composition", "stretch", "colours", "quantity"] as const;
 
 /** A photo from the computer or phone as a JPEG of at most 1024 px, so it uploads quickly. */
 async function shrink(file: File) {
@@ -146,24 +144,13 @@ export function AssistantView() {
     );
   }
 
-  const known = brief ? DETAILS.filter((k) => brief[k]).length : 0;
-  const left = DETAILS.length - known;
   const last = messages[messages.length - 1];
 
   return (
     <div className="assistant">
-      <div className="brief-card">
-        <div className="brief-top">
-          <div>
-            <b>{brief?.title || t("Finding your fabric")}</b>
-            <span className="muted">{left ? (lang === "ar" ? (left === 1 ? "فاضل تفصيلة واحدة" : `فاضل ${left} تفاصيل`) : left === 1 ? "1 detail left" : `${left} details left`) : t("Everything we need")}</span>
-          </div>
-          <span className="brief-links">
-            <button type="button" className="link" onClick={() => router.push("/brand/fabrics")}>{t("Browse with filters")}</button>
-            <button type="button" className="link" onClick={restart}>{t("Start over")}</button>
-          </span>
-        </div>
-        <div className="brief-bar" role="progressbar" aria-valuemin={0} aria-valuemax={DETAILS.length} aria-valuenow={known}><i style={{ width: `${(known / DETAILS.length) * 100}%` }} /></div>
+      <div className="chat-bar">
+        <button type="button" className="link" onClick={() => router.push("/brand/fabrics")}>{t("Browse with filters")}</button>
+        <button type="button" className="link" onClick={restart}>{t("Start over")}</button>
       </div>
 
       <div className="chat" aria-live="polite">
@@ -197,7 +184,7 @@ export function AssistantView() {
         {attachment}
         <textarea
           value={text}
-          rows={2}
+          rows={1}
           placeholder={t("Tell me more, or ask about a fabric")}
           aria-label={t("Your message")}
           onChange={(e) => setText(e.target.value)}
