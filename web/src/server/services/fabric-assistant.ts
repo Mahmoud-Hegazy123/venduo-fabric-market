@@ -22,7 +22,19 @@ export const assistantInput = z.object({
 });
 export type AssistantInput = z.infer<typeof assistantInput>;
 
-export type AssistantReply = { reply: string; fabrics: { id: number; why: string }[]; quickReplies: string[] };
+/** What the assistant has understood so far; null = not known yet. Drives the progress on the page. */
+export type AssistantBrief = {
+  title: string | null;
+  garment: string | null;
+  season: string | null;
+  weight: string | null;
+  composition: string | null;
+  stretch: string | null;
+  colours: string | null;
+  quantity: string | null;
+};
+
+export type AssistantReply = { reply: string; question: string | null; fabrics: { id: number; why: string }[]; quickReplies: string[]; brief: AssistantBrief };
 
 /** One line per fabric: what the model needs to judge fit, nothing more. */
 function catalogLines(catalog: Catalog) {
@@ -55,10 +67,11 @@ const PROMPT = (lang: "ar" | "en", catalog: string, transcript: string, hasImage
 Reply in ${lang === "ar" ? "Egyptian Arabic (colloquial, friendly, short)" : "English (friendly, short)"}. Keep the reply under 80 words.
 - Understand what they are making: the garment, season, the feel they want, weight, stretch, colour, budget and quantity.${hasImage ? "\n- The brand sent a photo of the piece: say in one short sentence what you see (garment, likely knit or woven, weight, surface) and use it." : ""}
 - Suggest 1 to 4 fabrics that fit, only from the catalog, by their #id, each with one short reason in the reply's language. If nothing fits well, say so and suggest the closest.
-- If an important detail is missing, ask one short question, and still suggest what fits so far when you can.
+- If an important detail is missing, ask one short question in "question" (not in "reply"), and still suggest what fits so far when you can. Leave "question" empty when you have what you need.
 - The suggested fabrics appear as cards under your reply, with their names, prices and your reasons. So in the text don't list them, don't write their #ids and don't repeat prices: talk naturally (e.g. "these are the closest fits; the heaviest is the 420 GSM loopback").
 - Never invent fabrics, prices, stock or lead times.
 - quickReplies: 2 to 4 short things the brand might say next (in the reply's language), like answers to your question.
+- brief: what you know so far about what they need, in the reply's language, each a few words or null if not known yet: title (a short name for the piece, e.g. "Heavy winter hoodie"), garment, season, weight, composition, stretch, colours, quantity.
 
 Catalog (one fabric per line):
 ${catalog}
@@ -70,10 +83,15 @@ const SCHEMA = {
   type: "OBJECT",
   properties: {
     reply: { type: "STRING" },
+    question: { type: "STRING", nullable: true },
+    brief: {
+      type: "OBJECT",
+      properties: Object.fromEntries(["title", "garment", "season", "weight", "composition", "stretch", "colours", "quantity"].map((k) => [k, { type: "STRING", nullable: true }])),
+    },
     fabrics: { type: "ARRAY", items: { type: "OBJECT", properties: { id: { type: "INTEGER" }, why: { type: "STRING" } }, required: ["id", "why"] } },
     quickReplies: { type: "ARRAY", items: { type: "STRING" } },
   },
-  required: ["reply", "fabrics", "quickReplies"],
+  required: ["reply", "fabrics", "quickReplies", "brief"],
 };
 
 /** The assistant's next message: a short reply, up to four fabrics from the catalog, and quick replies. */
@@ -90,10 +108,16 @@ export async function askAssistant(input: AssistantInput): Promise<AssistantRepl
     (j) => j as AssistantReply,
     () => false,
     "low",
+    // A chat can't wait long: a slow model gives way to the other one.
+    55_000,
   );
   const seen = new Set<number>();
+  const clean = (v: unknown) => (typeof v === "string" && v.trim() && !/^(null|none|unknown|غير معروف)$/i.test(v.trim()) ? v.trim() : null);
+  const b = (out.brief ?? {}) as Partial<AssistantBrief>;
   return {
     reply: String(out.reply ?? "").trim(),
+    question: clean(out.question),
+    brief: { title: clean(b.title), garment: clean(b.garment), season: clean(b.season), weight: clean(b.weight), composition: clean(b.composition), stretch: clean(b.stretch), colours: clean(b.colours), quantity: clean(b.quantity) },
     fabrics: (out.fabrics ?? []).filter((f) => known.has(f.id) && !seen.has(f.id) && seen.add(f.id)).slice(0, 4).map((f) => ({ id: f.id, why: String(f.why ?? "").trim() })),
     quickReplies: (out.quickReplies ?? []).map((q) => String(q).trim()).filter(Boolean).slice(0, 4),
   };

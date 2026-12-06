@@ -119,19 +119,20 @@ type Reply = {
  * One Gemini request with the catalog pages, retried when Google is busy (then on a second model)
  * and, when `thin` says the answer read almost nothing, once more with more thinking.
  */
-export async function askGemini<T>(key: string, prompt: string, schema: object, pages: CatalogPage[], parse: (json: unknown) => T, thin: (v: T) => boolean, thinking?: "low" | "medium" | "high"): Promise<T> {
+export async function askGemini<T>(key: string, prompt: string, schema: object, pages: CatalogPage[], parse: (json: unknown) => T, thin: (v: T) => boolean, thinking?: "low" | "medium" | "high", timeoutMs?: number): Promise<T> {
   const models = [...new Set([process.env.GEMINI_MODEL || "gemini-3.5-flash", "gemini-flash-latest"])];
   let best: T | null = null;
   let lastError = "";
   // The whole request must end before the host stops it (two minutes): one slow answer may take up
   // to 100 s, so a new try only follows a quick failure (Google busy), never a slow one.
   const started = Date.now();
-  const timeout = Number(process.env.GEMINI_TIMEOUT_MS) || 100_000;
+  const timeout = timeoutMs ?? (Number(process.env.GEMINI_TIMEOUT_MS) || 100_000);
   let waited = false;
   for (const model of models) {
     for (let attempt = 0; attempt < 3; attempt++) {
-      // After waiting out a per-minute limit, one more try is always made.
-      if (Date.now() - started > 15_000 && !waited) break;
+      // A new try only when it can still finish before the host stops the request (after waiting out
+      // a per-minute limit, one more try is always made).
+      if (Date.now() - started + Math.min(timeout, 30_000) > 115_000 && !waited) break;
       if (attempt && !waited) await new Promise((r) => setTimeout(r, 1500 * attempt));
       waited = false;
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
@@ -166,6 +167,8 @@ export async function askGemini<T>(key: string, prompt: string, schema: object, 
           continue;
         }
         if (![429, 500, 503, 504].includes(res.status)) throw new ValidationError(`The catalog reader failed: ${lastError}`);
+        // Too slow on this model: the next model rather than the same wait again.
+        if (res.status === 504) break;
         continue;
       }
       try {

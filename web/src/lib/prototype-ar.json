@@ -69,7 +69,7 @@
  "T-shirt fabric": "قماش تيشيرت",
  "Need help choosing fabric?": "محتاج مساعدة في اختيار القماش؟",
  "Choose what you're making. A few simple questions will help you find suitable fabrics.": "اختار المنتج اللي هتصنعه، وجاوب على أسئلة بسيطة عشان تلاقي القماش المناسب.",
- "What are you making?": "هتصنع إيه؟",
+ "What are you making?": "بتعمل إيه؟",
  "Prefer to browse by feel?": "تحب تختار حسب ملمس القماش؟",
  "Browse by fabric type": "اختار حسب نوع القماش",
  "Choose a fabric you know": "اختار النوع اللي تعرفه",
@@ -817,5 +817,17 @@
  "Send a photo of the piece": "ابعت صورة القطعة",
  "e.g. A 300 GSM cotton hoodie for winter, in black and grey": "مثلاً: هودي قطن 300 جرام للشتا، أسود ورمادي",
  "Your message": "رسالتك",
- "Send": "ابعت"
+ "Send": "ابعت",
+ "What fabric are we finding today?": "بندوّر على خامة لإيه النهارده؟",
+ "A black oversized hoodie for winter, heavy cotton, about 300 kg.": "مثلاً: هودي أوفر سايز أسود للشتا، قطن تقيل، حوالي 300 كيلو.",
+ "Add a photo of the piece": "ضيف صورة القطعة",
+ "More detail (the piece, season, weight, feel, colours, quantity) gets you closer fabrics.": "كل ما تقول تفاصيل أكتر (القطعة، والموسم، والوزن، والملمس، والألوان، والكمية) هنرشحلك خامات أدق.",
+ "Start the chat": "ابدأ المحادثة",
+ "Browse fabrics with filters instead": "تصفح الأقمشة بالفلاتر",
+ "Finding your fabric": "بندوّر على خامتك",
+ "Everything we need": "عندنا كل اللي محتاجينه",
+ "Browse with filters": "تصفح بالفلاتر",
+ "Tell me more, or ask about a fabric": "قولّي تفاصيل أكتر، أو اسأل عن خامة",
+ "Add a photo": "ضيف صورة",
+ "Taking longer than usual…": "الرد واخد وقت أكتر من العادي…"
 }
