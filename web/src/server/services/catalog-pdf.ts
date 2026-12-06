@@ -412,8 +412,9 @@ function gradeKey(heading: string) {
 export async function readPriceList(pages: (CatalogPage & { page: number })[], lists: InferenceLists): Promise<ExtractedPriceList> {
   type Raw = Omit<ExtractedPriceList, "rows" | "columns" | "defaultGradeKey"> & { rows?: (Omit<PriceListRow, "prices" | "isAccessory" | "page"> & { page?: number | null; prices?: { column: string; price: number }[]; isAccessory?: boolean | null })[] };
   const raw = await askGemini(geminiKey(), PRICE_PROMPT(lists, pages[0]?.page ?? 1), PRICE_SCHEMA(lists), pages, (j) => j as Raw,
-    // Reading a table needs care, not much thinking: low keeps a 40-row answer within the request's time.
-    (v) => !(v.rows?.length), "low", 100_000, CATALOG_MODELS());
+    // Reading a table needs care, not much thinking. The lite model reads a 40-row list in seconds where
+    // the larger one can pass the request's time, so it goes first; a slow or empty answer moves on.
+    (v) => !(v.rows?.length), "low", 50_000, ["gemini-3.5-flash-lite", ...CATALOG_MODELS().filter((m) => m !== "gemini-3.5-flash-lite")]);
   const width = (v: number | null | undefined) => (v && v > 0 && v < 5 ? Math.round(v * 100) : v ? Math.round(v) : null);
   // Column headings as printed become keys here (not by the model): the displayed one is "regular".
   const columns = new Map<string, string>();
