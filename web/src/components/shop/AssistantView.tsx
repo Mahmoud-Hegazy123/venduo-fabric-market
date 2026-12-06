@@ -14,6 +14,8 @@ type Message = {
   question?: string | null;
   /** A photo the brand sent with this message (shown in the chat only). */
   image?: string;
+  /** Remembered across tab refreshes even after the photo data is omitted from storage. */
+  hasImage?: boolean;
   fabrics?: { id: number; why: string }[];
   quickReplies?: string[];
 };
@@ -74,8 +76,9 @@ export function AssistantView() {
   async function send(say: string) {
     const words = say.trim();
     if ((!words && !image) || busy) return;
-    const mine: Message = { role: "user", text: words, image: image ?? undefined };
+    const mine: Message = { role: "user", text: words, image: image ?? undefined, hasImage: Boolean(image) };
     const next = [...messages, mine];
+    const hasPhoto = next.some((m) => m.role === "user" && (m.image || m.hasImage));
     setMessages(next);
     setText("");
     setImage(null);
@@ -89,6 +92,7 @@ export function AssistantView() {
           lang,
           messages: next.map((m) => ({ role: m.role, text: [m.text || (m.image ? t("Here's a photo of the piece.") : ""), m.question].filter(Boolean).join(" "), fabricIds: m.fabrics?.map((f) => f.id) })),
           image: mine.image ? { mime: "image/jpeg", data: mine.image.slice(mine.image.indexOf(",") + 1) } : null,
+          hasPhoto,
         },
       });
       setMessages([...next, { role: "assistant", text: res.reply, question: res.question, fabrics: res.fabrics.filter((f) => idx.fabric(f.id)), quickReplies: res.quickReplies }]);
