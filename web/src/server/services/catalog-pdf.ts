@@ -16,7 +16,7 @@ export function geminiConfigured() {
 }
 
 const PROMPT = (lists: InferenceLists) => `You read fabric supplier catalogs (often Egyptian, in Arabic and English, sometimes with Arabic-Indic digits).
-These images are the pages of one catalog, in order (page 1 first). When a page's own text was extracted from the PDF it is given below the images; trust it over what you read in the image, and read the images for text that is only in pictures.
+These images are the pages of one catalog, in order (page 1 first). When a page's own text was extracted from the PDF it is given below the images. Use it to confirm spellings and numbers, but always read the page image too: design programs (CorelDRAW, Illustrator) often turn some lines into shapes that are missing from the extracted text, such as the first composition line ("65% قطن"). Make sure the fibre percentages you read add up to about 100%.
 Return every fabric product it describes. Skip covers, company profiles, contact pages and other pages that describe no fabric. Copy only what the pages show; use null when something is not shown. Never invent numbers, and never guess prices, stock or minimum orders.
 
 For each fabric:
@@ -26,9 +26,10 @@ For each fabric:
 - season: season or collection as printed, e.g. "Winter 2027".
 - compositionText: the composition exactly as printed in English if available, e.g. "77% Cotton 20% Polyester 3% Lycra".
 - fibers: the composition as fibre keys with percentages. Fibre keys: ${lists.fibers.map((f) => `${f.key} (${f.nameEn}/${f.nameAr})`).join(", ")}. Lycra and spandex are elastane.
-- gsm: weight in grams per square metre ("G.S.M", "وزن", "جم").
+- gsm: weight in grams per square metre ("G.S.M", "وزن", "جم", "m2"). Never put a weight in ounces here.
+- weightOz: weight in ounces ("OZ", "أوقية"), when the catalog gives it in ounces (common for denim).
 - widthCm: width in cm ("Width", "عرض").
-- metersPerKg: metres per kilo ("Meterage", "المد"), e.g. 1.7.
+- metersPerKg: metres per kilo ("Meterage", "المد"), e.g. 1.7. Some catalogs write it as length in cm per kilo ("الطول : ١٧٥ سم" means 1.75, "١٠٠ سم" means 1.0): give metres.
 - shrinkagePct: shrinkage after washing in %, if printed ("Shrinkage", "انكماش", "شرينك").
 - colors: every colour swatch shown, in order. code: the number printed under it. name: a printed colour name if any (e.g. "Off White"). group: the heading it sits under (e.g. "Light and Dark Blue colors"). hex: the swatch's colour sampled from the image as #rrggbb. limited: true when it sits under a "Limited Edition" heading. page and box: where the chip itself is ([ymin, xmin, ymax, xmax] on that page, each 0–1000), tight around the coloured area without its label.
 - garments: garment keys matching the product photos in the catalog. Garment keys: ${lists.garments.map((g) => `${g.key} (${g.nameEn})`).join(", ")}. Sweatshirts count as hoodies.
@@ -53,6 +54,7 @@ const SCHEMA = (lists: InferenceLists) => ({
             items: { type: "OBJECT", properties: { fiber: { type: "STRING", enum: lists.fibers.map((f) => f.key) }, pct: { type: "NUMBER" } }, required: ["fiber", "pct"] },
           },
           gsm: { type: "NUMBER", nullable: true },
+          weightOz: { type: "NUMBER", nullable: true },
           widthCm: { type: "NUMBER", nullable: true },
           metersPerKg: { type: "NUMBER", nullable: true },
           shrinkagePct: { type: "NUMBER", nullable: true },
@@ -128,6 +130,7 @@ export async function askGemini<T>(key: string, prompt: string, schema: object, 
   const started = Date.now();
   const timeout = timeoutMs ?? (Number(process.env.GEMINI_TIMEOUT_MS) || 100_000);
   let waited = false;
+  let dailyOut = false;
   for (const model of models) {
     for (let attempt = 0; attempt < 3; attempt++) {
       // A new try only when it can still finish before the host stops the request (after waiting out
@@ -156,6 +159,8 @@ export async function askGemini<T>(key: string, prompt: string, schema: object, 
           const delay = Math.ceil(parseFloat(details.find((d) => d.retryDelay)?.retryDelay ?? "") || 20);
           console.log(`[gemini] limit hit: ${quotas.join(", ") || "no quota id"}; retry in ${delay}s`);
           if (quotas.some((q) => /PerDay/i.test(q)) || (!quotas.length && /billing|exceeded your current quota/i.test(lastError) && !details.some((d) => d.retryDelay))) {
+            // Each model has its own daily limit: the next model may still have some.
+            if (models.indexOf(model) < models.length - 1) { dailyOut = true; break; }
             throw new ValidationError("The catalog reader's daily limit is used up. Try again tomorrow, or raise the limit (paid plan) for this key's project in Google AI Studio.");
           }
           if (Date.now() - started + delay * 1000 > 70_000) {
@@ -168,7 +173,7 @@ export async function askGemini<T>(key: string, prompt: string, schema: object, 
         }
         if (![429, 500, 503, 504].includes(res.status)) throw new ValidationError(`The catalog reader failed: ${lastError}`);
         // Too slow on this model: the next model rather than the same wait again.
-        if (res.status === 504) break;
+        if (res.status === 504 || res.status === 503) break;
         continue;
       }
       try {
@@ -181,6 +186,7 @@ export async function askGemini<T>(key: string, prompt: string, schema: object, 
     }
   }
   if (best) return best;
+  if (dailyOut) throw new ValidationError("The catalog reader's daily limit is used up. Try again tomorrow, or raise the limit (paid plan) for this key's project in Google AI Studio.");
   throw new ValidationError(`The catalog reader is busy, try again in a minute (${lastError})`);
 }
 
@@ -224,11 +230,17 @@ function merge(list: Extracted[]) {
 
 /* ---------- The light way: what each page is, the specs, and the codes under the chips ---------- */
 
-export type PageRole = "cover" | "specs" | "colors" | "limited_colors" | "models" | "other";
-export type PageLayout = { page: number; role: PageRole; fabric: string | null; photos: { box: number[]; kind: "texture" | "model" }[] };
+export type PageRole = "cover" | "specs" | "colors" | "limited_colors" | "fabric_sheet" | "price_list" | "models" | "other";
+export type PageLayout = {
+  page: number; role: PageRole; fabric: string | null;
+  /** Where the colour codes are printed: under each chip (Oulabitex) or above it, inside the top of a framed card (Alwan). */
+  chipLabels?: "below" | "above" | null;
+  photos: { box: number[]; kind: "texture" | "model" }[];
+};
 
 const LAYOUT_PROMPT = `These small images are the pages of a fabric supplier catalog, in order (page 1 first). For each page say:
-- role: "cover" (title page), "specs" (a fabric's details: weight, width, composition…), "colors" (a grid of colour chips with codes), "limited_colors" (a colour grid under a "Limited Edition" heading), "models" (photos of people or garments), or "other" (company info, contacts, decorations).
+- role: "cover" (title page), "specs" (a fabric's details: weight, width, composition… without its colour chips), "fabric_sheet" (one page with a whole fabric: its name, details, a texture photo AND its grid of colour chips), "colors" (a grid of colour chips with codes), "limited_colors" (a colour grid under a "Limited Edition" heading), "price_list" (a table of fabrics with prices, no chips or photos), "models" (photos of people or garments), or "other" (company info, contacts, decorations).
+- chipLabels: on pages with colour chips, where each chip's code is printed: "below" the chip, or "above" it (often inside the top of a framed card). null when there are no chips.
 - fabric: the fabric name the page shows, if any.
 - photos: the photographs on it. kind "texture" for a close-up of the fabric itself (its surface and weave), "model" for a person or a garment. box: [ymin, xmin, ymax, xmax], each 0–1000. A page that is one photo is one box [0, 0, 1000, 1000]. Leave out colour chips, logos and text.`;
 
@@ -241,7 +253,8 @@ const LAYOUT_SCHEMA = {
         type: "OBJECT",
         properties: {
           page: { type: "INTEGER" },
-          role: { type: "STRING", enum: ["cover", "specs", "colors", "limited_colors", "models", "other"] },
+          role: { type: "STRING", enum: ["cover", "specs", "fabric_sheet", "colors", "limited_colors", "price_list", "models", "other"] },
+          chipLabels: { type: "STRING", enum: ["below", "above"], nullable: true },
           fabric: { type: "STRING", nullable: true },
           photos: { type: "ARRAY", items: { type: "OBJECT", properties: { box: { type: "ARRAY", items: { type: "INTEGER" } }, kind: { type: "STRING", enum: ["texture", "model"] } }, required: ["box", "kind"] } },
         },
@@ -252,6 +265,12 @@ const LAYOUT_SCHEMA = {
   required: ["pages"],
 };
 
+/**
+ * Models for the light catalog reading: the regular one first, then a light one that answers in
+ * seconds when the regular one is slow or overloaded (Google's busy days), then the other regular one.
+ */
+const CATALOG_MODELS = () => [...new Set([process.env.GEMINI_MODEL || "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"])];
+
 export function geminiKey() {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new ValidationError("Reading PDF catalogs is not set up yet: GEMINI_API_KEY is missing on the server.");
@@ -261,10 +280,10 @@ export function geminiKey() {
 /** What each page is, from small copies of all pages in one light request. */
 export async function readLayout(thumbs: CatalogPage[]): Promise<PageLayout[]> {
   const list = await askGemini(geminiKey(), LAYOUT_PROMPT, LAYOUT_SCHEMA, thumbs.map((t) => ({ ...t, text: undefined })),
-    (j) => ((j as { pages?: PageLayout[] }).pages ?? []), () => false, "low");
+    (j) => ((j as { pages?: PageLayout[] }).pages ?? []), () => false, "low", 50_000, CATALOG_MODELS());
   return thumbs.map((_, i) => {
     const p = list.find((x) => x.page === i + 1);
-    return { page: i + 1, role: p?.role ?? "other", fabric: p?.fabric ?? null, photos: (p?.photos ?? []).filter((x) => x.box?.length === 4) };
+    return { page: i + 1, role: p?.role ?? "other", fabric: p?.fabric ?? null, chipLabels: p?.chipLabels ?? null, photos: (p?.photos ?? []).filter((x) => x.box?.length === 4) };
   });
 }
 
@@ -273,7 +292,7 @@ export async function readSpecs(pages: (CatalogPage & { page: number })[], lists
   const prompt = PROMPT(lists).split("\n").filter((l) => !/^- (colors|garments):/.test(l)).join("\n")
     + `\nThese are only the cover and details pages; the page numbers in the catalog are ${pages.map((p) => p.page).join(", ")} in that order. Leave colors empty.`;
   const found = await askGemini(geminiKey(), prompt, SCHEMA(lists), pages, (j) => merge((j as { fabrics?: Extracted[] }).fabrics ?? []),
-    (list) => list.length > 0 && list.every((f) => !f.fibers?.length && !f.gsm), "medium");
+    (list) => list.length > 0 && list.every((f) => !f.fibers?.length && !f.gsm), "medium", 55_000, CATALOG_MODELS());
   // Page numbers as asked (1, 2… in this request) become the catalog's.
   return found.map((f) => ({ ...f, colors: [], pages: (f.pages ?? []).map((n) => pages[n - 1]?.page ?? n) }));
 }
@@ -283,10 +302,151 @@ export async function readChipCodes(sheet: CatalogPage, count: number): Promise<
   const prompt = `This image is a grid of ${count} numbered cells. Each cell shows a red number (the cell number) and, next to it, a colour code or name printed by a fabric supplier, sometimes with an arrow. For every cell from 1 to ${count}, return the printed code exactly (digits and letters only, no arrow) and the colour name if one is printed (e.g. "Off White"). Use null when a cell shows nothing readable.`;
   const schema = { type: "OBJECT", properties: { cells: { type: "ARRAY", items: { type: "OBJECT", properties: { cell: { type: "INTEGER" }, code: { type: "STRING", nullable: true }, name: { type: "STRING", nullable: true } }, required: ["cell"] } } }, required: ["cells"] };
   type Cell = { cell: number; code?: string | null; name?: string | null };
-  const cells = await askGemini(geminiKey(), prompt, schema, [sheet], (j) => ((j as { cells?: Cell[] }).cells ?? []), () => false, "low");
+  const cells = await askGemini(geminiKey(), prompt, schema, [sheet], (j) => ((j as { cells?: Cell[] }).cells ?? []), () => false, "low", 45_000, CATALOG_MODELS());
   return Array.from({ length: count }, (_, i) => {
     const c = cells.find((x) => x.cell === i + 1);
     const code = c?.code?.replace(/[^\p{L}\p{N}-]+/gu, "") || null;
     return code ? (c?.name ? `${code}|${c.name}` : code) : c?.name ? `|${c.name}` : null;
   });
+}
+
+/* ---------- Price lists ---------- */
+
+export type PriceListColumn = { key: string; label: string };
+export type PriceListRow = {
+  rowNumber: number | null;
+  page: number;
+  sectionHeading: string | null;
+  nameAr: string | null;
+  nameEn: string | null;
+  supplierRef: string | null;
+  fabricTypeGuess: string | null;
+  colorText: string | null;
+  compositionText: string | null;
+  fibers: { fiber: string; pct: number }[];
+  widthCm: number | null;
+  gsm: number | null;
+  weightOz: number | null;
+  metersPerKg: number | null;
+  /** Price per column key, e.g. { first: 188, regular: 181, second: 175 }. */
+  prices: Record<string, number>;
+  /** Trims, ribs, collars: not a fabric to list. */
+  isAccessory: boolean;
+};
+export type ExtractedPriceList = {
+  effectiveDate: string | null;
+  currency: string;
+  unitGuess: "m" | "kg" | null;
+  columns: PriceListColumn[];
+  defaultGradeKey: string | null;
+  vatExcluded: boolean | null;
+  vatPct: number | null;
+  creditSurchargePct: number | null;
+  colorSurcharges: { label: string; deltaEgp: number; colorHint: string | null }[];
+  notes: string[];
+  rows: PriceListRow[];
+};
+
+const PRICE_PROMPT = (lists: InferenceLists, firstPage: number) => `These images are pages of a fabric supplier's price list (Egyptian, Arabic and English, sometimes Arabic-Indic digits). The first image is page ${firstPage}. When a page's PDF text is given below the images, use it to confirm spellings and numbers, but always read the image: some lines exist only as shapes.
+Return every row of every table, in order:
+- rowNumber as printed; sectionHeading: the heading the row sits under (e.g. "أقمشة خفيفة", "الجينز DENIM", "الإكسسوارات").
+- nameAr, nameEn: the fabric's name as printed (keep the supplier's spelling, without stretched letters "ـ"). supplierRef: an article code if printed (not the row number).
+- fabricTypeGuess: the closest fabric type key if clear: ${lists.fabricTypes.map((t) => t.key).join(", ")}; else null. colorText: a colour named in the row (e.g. "Smart BLUE").
+- compositionText as printed (e.g. "98% COT – 2 % EL") and fibers as keys with %: ${lists.fibers.map((f) => f.key).join(", ")} (COT = cotton, PES = polyester, EL/EA = elastane, VIS/CV = viscose).
+- widthCm: width in cm (a width in metres like "1.8م" is 180, ".85م" is 85). gsm: grams per square metre ("جم", "m2"). weightOz: a weight in ounces ("OZ") — never put ounces in gsm. metersPerKg: metres per kilo ("الطول", "المد", e.g. "2.25م" is 2.25).
+- prices: every price in the row, each with the column heading exactly as printed above it ("السعر", "عادي", "اول", "ثاني", "خام PFD"…) and the number. Only price columns: not width, weight, length or composition.
+- isAccessory: true for trims, ribs, collars and cuffs (e.g. under "الإكسسوارات") rather than fabrics.
+Also, for the whole list: effectiveDate (YYYY-MM-DD when readable), currency (default EGP), unitGuess ("m" for denim, gabardine and woven lists; "kg" for knits given with meterage), vatExcluded and vatPct (e.g. "غير شاملة ضريبة القيمة المضافة ... 14%"), creditSurchargePct (added for deferred payment, e.g. 7), colorSurcharges (each extra charge for a colour or dyeing: label as printed, deltaEgp, colorHint), and notes (every other footnote or order policy, as printed).`;
+
+const PRICE_SCHEMA = (lists: InferenceLists) => ({
+  type: "OBJECT",
+  properties: {
+    effectiveDate: { type: "STRING", nullable: true },
+    currency: { type: "STRING", nullable: true },
+    unitGuess: { type: "STRING", enum: ["m", "kg"], nullable: true },
+    vatExcluded: { type: "BOOLEAN", nullable: true },
+    vatPct: { type: "NUMBER", nullable: true },
+    creditSurchargePct: { type: "NUMBER", nullable: true },
+    colorSurcharges: { type: "ARRAY", items: { type: "OBJECT", properties: { label: { type: "STRING" }, deltaEgp: { type: "NUMBER" }, colorHint: { type: "STRING", nullable: true } }, required: ["label", "deltaEgp"] } },
+    notes: { type: "ARRAY", items: { type: "STRING" } },
+    rows: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          rowNumber: { type: "INTEGER", nullable: true },
+          page: { type: "INTEGER", nullable: true },
+          sectionHeading: { type: "STRING", nullable: true },
+          nameAr: { type: "STRING", nullable: true },
+          nameEn: { type: "STRING", nullable: true },
+          supplierRef: { type: "STRING", nullable: true },
+          fabricTypeGuess: { type: "STRING", nullable: true, enum: lists.fabricTypes.map((t) => t.key) },
+          colorText: { type: "STRING", nullable: true },
+          compositionText: { type: "STRING", nullable: true },
+          fibers: { type: "ARRAY", items: { type: "OBJECT", properties: { fiber: { type: "STRING", enum: lists.fibers.map((f) => f.key) }, pct: { type: "NUMBER" } }, required: ["fiber", "pct"] } },
+          widthCm: { type: "NUMBER", nullable: true },
+          gsm: { type: "NUMBER", nullable: true },
+          weightOz: { type: "NUMBER", nullable: true },
+          metersPerKg: { type: "NUMBER", nullable: true },
+          prices: { type: "ARRAY", items: { type: "OBJECT", properties: { column: { type: "STRING" }, price: { type: "NUMBER" } }, required: ["column", "price"] } },
+          isAccessory: { type: "BOOLEAN", nullable: true },
+        },
+        required: ["nameAr", "prices"],
+      },
+    },
+  },
+  required: ["rows"],
+});
+
+/** A price column's key from its printed heading: "عادي" or a lone "السعر" is the regular price. */
+function gradeKey(heading: string) {
+  const h = heading.replace(/\s+/g, " ").trim().toLowerCase();
+  if (/عادي|عادى|السعر|سعر|price|regular/.test(h) && !/اول|أول|ثاني|تاني|pfd|rfd|خام/.test(h)) return "regular";
+  if (/اول|أول|first/.test(h)) return "first";
+  if (/ثاني|تاني|ثانى|second/.test(h)) return "second";
+  if (/pfd|rfd|خام/.test(h)) return "pfd";
+  return h.replace(/[^a-z0-9\u0600-\u06ff]+/g, "_").slice(0, 20) || "other";
+}
+
+/** One or two pages of a price list, read into rows and the list's terms. Always reads the page image. */
+export async function readPriceList(pages: (CatalogPage & { page: number })[], lists: InferenceLists): Promise<ExtractedPriceList> {
+  type Raw = Omit<ExtractedPriceList, "rows" | "columns" | "defaultGradeKey"> & { rows?: (Omit<PriceListRow, "prices" | "isAccessory" | "page"> & { page?: number | null; prices?: { column: string; price: number }[]; isAccessory?: boolean | null })[] };
+  const raw = await askGemini(geminiKey(), PRICE_PROMPT(lists, pages[0]?.page ?? 1), PRICE_SCHEMA(lists), pages, (j) => j as Raw,
+    // Reading a table needs care, not much thinking: low keeps a 40-row answer within the request's time.
+    (v) => !(v.rows?.length), "low", 100_000, CATALOG_MODELS());
+  const width = (v: number | null | undefined) => (v && v > 0 && v < 5 ? Math.round(v * 100) : v ? Math.round(v) : null);
+  // Column headings as printed become keys here (not by the model): the displayed one is "regular".
+  const columns = new Map<string, string>();
+  for (const r of raw.rows ?? []) for (const p of r.prices ?? []) if (p.column) columns.set(gradeKey(p.column), p.column.trim());
+  return {
+    effectiveDate: raw.effectiveDate ?? null,
+    currency: raw.currency || "EGP",
+    unitGuess: raw.unitGuess ?? null,
+    columns: [...columns].map(([key, label]) => ({ key, label })),
+    defaultGradeKey: columns.has("regular") ? "regular" : [...columns.keys()][0] ?? null,
+    vatExcluded: raw.vatExcluded ?? null,
+    vatPct: raw.vatPct ?? null,
+    creditSurchargePct: raw.creditSurchargePct ?? null,
+    colorSurcharges: (raw.colorSurcharges ?? []).map((c) => ({ ...c, colorHint: c.colorHint ?? null })),
+    notes: raw.notes ?? [],
+    rows: (raw.rows ?? []).map((r) => ({
+      rowNumber: r.rowNumber ?? null,
+      page: r.page && r.page >= (pages[0]?.page ?? 1) ? r.page : pages[0]?.page ?? 1,
+      sectionHeading: r.sectionHeading ?? null,
+      nameAr: r.nameAr?.replace(/ـ+/g, "").trim() || null,
+      nameEn: r.nameEn?.trim() || null,
+      supplierRef: r.supplierRef?.trim() || null,
+      fabricTypeGuess: r.fabricTypeGuess ?? null,
+      colorText: r.colorText ?? null,
+      compositionText: r.compositionText ?? null,
+      fibers: r.fibers ?? [],
+      // A width read in metres despite the instructions ("1.8") is put right.
+      widthCm: width(r.widthCm),
+      gsm: r.gsm ?? null,
+      weightOz: r.weightOz ?? null,
+      metersPerKg: r.metersPerKg ?? null,
+      prices: Object.fromEntries((r.prices ?? []).filter((p) => p.column && Number.isFinite(p.price) && p.price > 0).map((p) => [gradeKey(p.column), p.price])),
+      isAccessory: !!r.isAccessory,
+    })),
+  };
 }

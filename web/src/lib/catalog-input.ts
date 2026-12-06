@@ -53,6 +53,8 @@ export const offerInput = z
     /** On hand now, in `unit`. Null = not given. */
     stockQty: optionalNumber,
     availability: z.enum(["in_stock", "made_to_order", "out_of_stock"]).nullable().optional(),
+    /** From a supplier price list: every grade, surcharges, terms (see PricingMeta in db/schema). */
+    pricingMeta: z.record(z.string(), z.unknown()).optional(),
     prices: z
       .array(priceTierInput)
       .min(1, "Add at least one price tier")

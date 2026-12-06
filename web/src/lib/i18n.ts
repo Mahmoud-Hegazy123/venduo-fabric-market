@@ -5,6 +5,11 @@ export const LANG_COOKIE = "venduo-language";
 
 const en = {
   "pdf.title": "From PDF catalogs",
+  "prices.file": "Price list (PDF)", "prices.fileHint": "A supplier's price list: each item is matched to its fabrics and open drafts, and you check before anything changes.", "prices.title": "Price list", "prices.displayed": "Price shown to brands", "prices.othersKept": "The other columns, surcharges and terms are kept with each fabric.", "prices.from": "Applies from", "prices.unit": "Unit", "prices.vat": "Excludes VAT ({pct}%)", "prices.credit": "+{pct}% for deferred payment", "prices.surcharges": "Colour surcharges", "prices.notes": "Notes and policies", "prices.include": "Include", "prices.gsm": "GSM", "prices.cm": "cm", "prices.mPerKg": "m/kg", "prices.accessory": "accessory", "prices.price": "Price", "prices.was": "was", "prices.action": "What to do", "prices.updateFabric": "Update fabric: {name}", "prices.updateDraft": "Put the price on draft: {name}", "prices.createDraft": "New draft to review", "prices.skip": "Skip", "prices.exact": "same name", "prices.fuzzy": "similar name — check", "prices.applied": "Done: {f} fabrics and {d} drafts updated, {n} new drafts to review below.", "prices.apply": "Apply to {n} selected",
+  "pdf.splitPhoto": "Split left / right (face and back)",
+  "fform.fromDefaults": "from defaults", "pdf.defaults": "Selling defaults for this supplier", "pdf.defaultsHint": "Filled into any draft you open when the field is empty, and marked so you check it. Kept in this browser only.", "pdf.defaultsClear": "Clear",
+  "pdf.savedNext": "Saved “{name}”. Here is the next one.", "pdf.savedLast": "Saved “{name}”. No other drafts are waiting in this catalog.", "pdf.retryFailed": "Retry the failed files",
+  "pdf.filter": "Show", "pdf.filter.all": "All", "pdf.filter.pending": "Pending review", "pdf.filter.done": "Done", "pdf.pendingCount": "{n} to review", "pdf.savedCount": "{n} saved",
   "pdf.queue.waiting": "Waiting", "pdf.queue.working": "Working on it", "pdf.queue.done": "Done · {n} fabric(s) to review", "pdf.queue.failed": "Failed",
   "pdf.carryOn": "Carry on from page {page}",
   "pdf.realPhoto": "Real photo from the catalog (this colour)", "pdf.notThisColour": "The photo isn't this colour", "pdf.isThisColour": "The fabric photo is this colour",
@@ -498,6 +503,11 @@ export type MessageKey = keyof typeof en;
 
 const ar: Record<MessageKey, string> = {
   "pdf.title": "من كتالوجات PDF",
+  "prices.file": "قايمة أسعار (PDF)", "prices.fileHint": "قايمة أسعار المورد: كل صنف بيتطابق مع أقمشته ومسوداته المفتوحة، وإنت بتراجع قبل ما أي حاجة تتغيّر.", "prices.title": "قايمة الأسعار", "prices.displayed": "السعر اللي هيظهر للبراندات", "prices.othersKept": "باقي الأعمدة والزيادات والشروط بتتحفظ مع كل قماشة.", "prices.from": "سارية من", "prices.unit": "الوحدة", "prices.vat": "من غير ضريبة القيمة المضافة ({pct}%)", "prices.credit": "+{pct}% للدفع الآجل", "prices.surcharges": "زيادات الألوان", "prices.notes": "ملاحظات وسياسات", "prices.include": "ضمّه", "prices.gsm": "جم", "prices.cm": "سم", "prices.mPerKg": "م/كجم", "prices.accessory": "إكسسوار", "prices.price": "السعر", "prices.was": "كان", "prices.action": "هنعمل إيه", "prices.updateFabric": "حدّث القماشة: {name}", "prices.updateDraft": "حط السعر في المسودة: {name}", "prices.createDraft": "مسودة جديدة تتراجع", "prices.skip": "تجاهل", "prices.exact": "نفس الاسم", "prices.fuzzy": "اسم شبهه، راجعه", "prices.applied": "تم: اتحدّث {f} قماشة و{d} مسودة، و{n} مسودة جديدة مستنية مراجعة تحت.", "prices.apply": "طبّق على {n} متعلّم",
+  "pdf.splitPhoto": "قسّمها يمين / شمال (وش وضهر)",
+  "fform.fromDefaults": "من القيم الافتراضية", "pdf.defaults": "قيم البيع الافتراضية للمورد ده", "pdf.defaultsHint": "بتتملا في أي مسودة تفتحها لو الخانة فاضية، ومتعلّمة عشان تراجعها. بتتحفظ على المتصفح ده بس.", "pdf.defaultsClear": "امسح القيم",
+  "pdf.savedNext": "اتحفظت «{name}». دي القماشة اللي بعدها.", "pdf.savedLast": "اتحفظت «{name}». مفيش مسودات تانية مستنية في الكتالوج ده.", "pdf.retryFailed": "أعد الملفات اللي فشلت",
+  "pdf.filter": "عرض", "pdf.filter.all": "الكل", "pdf.filter.pending": "مستني مراجعة", "pdf.filter.done": "خلص", "pdf.pendingCount": "{n} مستنية مراجعة", "pdf.savedCount": "{n} اتحفظت",
   "pdf.queue.waiting": "مستني دوره", "pdf.queue.working": "شغال عليه دلوقتي", "pdf.queue.done": "خلص · {n} قماشة للمراجعة", "pdf.queue.failed": "فشل",
   "pdf.carryOn": "كمّل القراية من صفحة {page}",
   "pdf.realPhoto": "الصورة الحقيقية من الكتالوج (اللون ده)", "pdf.notThisColour": "الصورة مش اللون ده", "pdf.isThisColour": "صورة النسيج هي اللون ده",

@@ -38,7 +38,7 @@ export function findChips(img: Img): Chip[] {
   const on = new Uint8Array(width * height);
   for (let p = 0; p < width * height; p++) {
     const i = p * channels;
-    on[p] = Math.abs(data[i] - bg[0]) + Math.abs(data[i + 1] - bg[1]) + Math.abs(data[i + 2] - bg[2]) > 16 ? 1 : 0;
+    on[p] = Math.abs(data[i] - bg[0]) + Math.abs(data[i + 1] - bg[1]) + Math.abs(data[i + 2] - bg[2]) > 10 ? 1 : 0;
   }
   // Connected patches (4-neighbours), with their bounding boxes.
   const label = new Int32Array(width * height);
@@ -72,27 +72,37 @@ export function findChips(img: Img): Chip[] {
     // filled (a solid patch), or a light chip drawn as an outline (white and cream chips on a light page).
     if (w < width * 0.04 || w > width * 0.3 || h < width * 0.03 || h > width * 0.25) continue;
     if (w / h < 0.5 || w / h > 2.6) continue;
+    // Solid patches and thin outlines count; in between, only a framed card (a wide light border round
+    // an even card, e.g. a white chip), told apart from text by its even middle (checked below).
     const fill = b.n / (w * h);
-    if (fill < 0.55 && fill > 0.25) continue;
-    // Colour from the middle half, away from pinked edges and outlines.
+    const inBetween = fill < 0.55 && fill > 0.25;
+    // Colour from the middle, away from pinked edges and outlines, and below a code printed inside the
+    // top of a framed card and left of a folded corner at its bottom right (on a plain chip the same
+    // area is just its middle).
     let sr = 0, sg = 0, sb = 0, n = 0;
     const px: number[][] = [];
-    for (let y = b.y0 + Math.floor(h * 0.25); y <= b.y0 + Math.floor(h * 0.75); y++)
-      for (let x = b.x0 + Math.floor(w * 0.25); x <= b.x0 + Math.floor(w * 0.75); x++) {
+    for (let y = b.y0 + Math.floor(h * 0.35); y <= b.y0 + Math.floor(h * 0.75); y++)
+      for (let x = b.x0 + Math.floor(w * 0.25); x <= b.x0 + Math.floor(w * 0.7); x++) {
         const i = (y * width + x) * channels;
         sr += data[i]; sg += data[i + 1]; sb += data[i + 2]; n++;
         if (n % 3 === 0) px.push([data[i], data[i + 1], data[i + 2]]);
       }
     const m = [sr / n, sg / n, sb / n];
     const spread = Math.sqrt(px.reduce((t, p) => t + (p[0] - m[0]) ** 2 + (p[1] - m[1]) ** 2 + (p[2] - m[2]) ** 2, 0) / Math.max(1, px.length));
+    if (inBetween && spread >= 10) continue;
     chips.push({ x: b.x0, y: b.y0, w, h, hex: hex(m[0], m[1], m[2]), even: spread < 18 });
   }
+
+  // A framed card (an outline with the code and a coloured square inside) is one chip: a patch inside
+  // another patch is the same chip.
+  const inside = (a: Chip, b: Chip) => a !== b && a.x >= b.x - 2 && a.y >= b.y - 2 && a.x + a.w <= b.x + b.w + 2 && a.y + a.h <= b.y + b.h + 2;
+  const outer = chips.filter((c) => !chips.some((o) => inside(c, o)));
 
   // A page's chips share one size: patches far from the usual size are decorations (faint leaves,
   // flowers) caught by chance.
   const median = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1];
-  const mw = median(chips.map((c) => c.w)), mh = median(chips.map((c) => c.h));
-  const same = chips.length < 3 ? chips : chips.filter((c) => c.w > mw * 0.7 && c.w < mw * 1.4 && c.h > mh * 0.7 && c.h < mh * 1.4);
+  const mw = median(outer.map((c) => c.w)), mh = median(outer.map((c) => c.h));
+  const same = outer.length < 3 ? outer : outer.filter((c) => c.w > mw * 0.7 && c.w < mw * 1.4 && c.h > mh * 0.7 && c.h < mh * 1.4);
 
   // Reading order: chips whose tops are within half a chip of each other share a row.
   same.sort((a, b) => a.y - b.y);

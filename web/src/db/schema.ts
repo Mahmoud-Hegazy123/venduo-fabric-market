@@ -365,6 +365,30 @@ export const fabricCertifications = pgTable("fabric_certifications", {
  * A way the fabric is sold. Today each fabric has one "ready" offer with a one-roll minimum;
  * wholesale can add, say, a made-to-order offer with its own minimum, lead time and prices.
  */
+/**
+ * Everything a supplier's price list says beyond the displayed price: every price column (grade),
+ * which one is displayed, colour surcharges, tax and payment terms, the date it applies from, notes.
+ */
+export type PricingMeta = {
+  /** The grade shown as the price, e.g. "regular" ("عادي"). */
+  activeGrade?: string | null;
+  /** Every price on the list, by grade key: { first: 188, regular: 181, second: 175, pfd: 151 }. */
+  grades?: Record<string, number>;
+  /** The supplier's own column headings: { first: "اول", regular: "عادي" }. */
+  gradeLabels?: Record<string, string>;
+  /** Extra charges by colour or dyeing: "Overdye black +12". */
+  colorSurcharges?: { label: string; deltaEgp: number; colorHint?: string | null }[];
+  vatExcluded?: boolean | null;
+  vatPct?: number | null;
+  /** Added for deferred payment, %. */
+  creditSurchargePct?: number | null;
+  /** The date the list applies from (YYYY-MM-DD when readable). */
+  effectiveDate?: string | null;
+  notes?: string[];
+  /** The price list it came from (catalog_imports.id). */
+  sourceImportId?: number | null;
+};
+
 export const fabricOffers = pgTable(
   "fabric_offers",
   {
@@ -387,6 +411,8 @@ export const fabricOffers = pgTable(
     /** How much is on hand now, in `unit`. Null = not given. */
     stockQty: num("stock_qty"),
     availability: availability("availability"),
+    /** The price list's other grades, surcharges and terms (see PricingMeta). */
+    pricingMeta: jsonb("pricing_meta").$type<PricingMeta>().notNull().default({}),
     currency: text("currency").notNull().default("EGP"),
     isActive: boolean("is_active").notNull().default(true),
     ...timestamps,
@@ -434,6 +460,10 @@ export const catalogImports = pgTable("catalog_imports", {
   /** Uploaded parts while the PDF is still arriving. */
   parts: jsonb("parts").$type<string[]>().notNull().default([]),
   pageCount: smallint("page_count"),
+  /** "catalog" (fabrics with photos and colours) or "price_list" (a table of prices for a supplier's fabrics). */
+  kind: text("kind").notNull().default("catalog"),
+  /** For a price list: what was read (columns, rows, footnotes). */
+  meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default({}),
   /** What the reader found so far, batch by batch (pages are read a few at a time), with page numbers in the whole PDF. */
   extracted: jsonb("extracted").$type<unknown[]>().notNull().default([]),
   /** How many pages have been read, so a reading stopped half way (daily limit, a failure) can carry on. */

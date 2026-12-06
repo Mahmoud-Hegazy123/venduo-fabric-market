@@ -30,7 +30,7 @@ const FIELD_OF: Record<string, string> = {
 };
 
 /** Add or edit a fabric: what it is (type, fibres, look) and how it is sold (unit, minimum, prices, samples). */
-export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSaved, confirmDraftId, onCancel, prepare }: {
+export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSaved, confirmDraftId, onCancel, prepare, prefilled = [] }: {
   supplierId: number;
   fabricId?: number;
   initial?: FabricInput;
@@ -47,6 +47,8 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
   onCancel?: () => void;
   /** Last changes to what is saved, e.g. the colours chosen in a catalog review. */
   prepare?: (body: FabricInput) => FabricInput;
+  /** Field ids filled from the supplier's selling defaults: marked so nobody confirms them unseen. */
+  prefilled?: string[];
 }) {
   const { t, lang } = useI18n();
   const router = useRouter();
@@ -55,7 +57,7 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
   const [tiers, setTiers] = useState(v.offer.prices.map((p) => ({ minQty: String(p.minQty), price: p.price?.toString() ?? "" })));
   const [fibers, setFibers] = useState(v.fibers.map((f) => ({ ...f, pct: String(f.pct) })));
   const strict = confirmDraftId !== undefined;
-  const [moq, setMoq] = useState(strict ? "" : String(v.offer.moq));
+  const [moq, setMoq] = useState(strict && !prefilled.includes("f-moq") ? "" : String(v.offer.moq));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,6 +66,7 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
   const set = <K extends keyof FabricInput>(k: K, value: FabricInput[K]) => setV((s) => ({ ...s, [k]: value, fieldSources: confirm(s.fieldSources, k as string) }));
   const setOffer = <K extends keyof FabricInput["offer"]>(k: K, value: FabricInput["offer"][K]) =>
     setV((s) => ({ ...s, offer: { ...s.offer, [k]: value }, fieldSources: confirm(s.fieldSources, k as string) }));
+  const fromDefaults = (id: string) => (prefilled.includes(id) ? <span className="src-badge src-default">{t("fform.fromDefaults")}</span> : null);
   const badge = (field: string | undefined) => {
     const src = field ? (v.fieldSources[field] as Source | undefined) : undefined;
     return src ? <span className={`src-badge src-${src}`}>{t(`src.${src}`)}</span> : null;
@@ -116,14 +119,14 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
 
   const input = (id: string, label: string, value: string | number | null | undefined, onChange: (s: string) => void, opts: { required?: boolean; dir?: "ltr" | "rtl"; numeric?: boolean; hint?: string } = {}) => (
     <div className="field">
-      <label htmlFor={id}>{label} {badge(FIELD_OF[id])}</label>
+      <label htmlFor={id}>{label} {badge(FIELD_OF[id])}{fromDefaults(id)}</label>
       <input id={id} className="input" required={opts.required} dir={opts.dir} inputMode={opts.numeric ? "decimal" : undefined} value={value ?? ""} onChange={(e) => onChange(e.target.value)} />
       {opts.hint && <span className="muted small">{opts.hint}</span>}
     </div>
   );
   const select = (id: string, label: string, value: string | null | undefined, onChange: (s: string | null) => void, options: { value: string; label: string }[], empty: string | null = "—") => (
     <div className="field">
-      <label htmlFor={id}>{label} {badge(FIELD_OF[id])}</label>
+      <label htmlFor={id}>{label} {badge(FIELD_OF[id])}{fromDefaults(id)}</label>
       <select id={id} className="select" value={value ?? ""} onChange={(e) => onChange(e.target.value || null)}>
         {empty !== null && <option value="">{empty}</option>}
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -243,7 +246,7 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
           {input("f-moq", `${t("fform.moq")} (${unitLabel})`, moq, (s) => { setMoq(s); setOffer("moq", Number(s) || 0); }, { numeric: true, required: strict, hint: strict ? t("fform.moqHint") : undefined })}
           {input("f-stock", `${t("fform.stock")} (${unitLabel})`, v.offer.stockQty, (s) => setOffer("stockQty", numOrNull(s)), { numeric: true, required: strict })}
           <div className="field">
-            <label htmlFor="f-availability">{t("fform.availability")}</label>
+            <label htmlFor="f-availability">{t("fform.availability")} {fromDefaults("f-availability")}</label>
             <select id="f-availability" className="select" required={strict} value={v.offer.availability ?? ""} onChange={(e) => setOffer("availability", (e.target.value || null) as FabricInput["offer"]["availability"])}>
               <option value="">—</option>
               {(["in_stock", "made_to_order", "out_of_stock"] as const).map((x) => <option key={x} value={x}>{t(`availability.${x}`)}</option>)}

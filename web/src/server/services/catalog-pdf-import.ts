@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ne } from "drizzle-orm";
+import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { FabricInput } from "@/lib/catalog-input";
 import { inferFabric, type Draft, type Extracted } from "@/lib/fabric-inference";
@@ -6,7 +6,9 @@ import type { CurrentUser } from "../current-user";
 import { NotFoundError, ValidationError } from "../errors";
 import { deleteStored, readStored, saveFile } from "../storage";
 import { formLists, getSupplier } from "./catalog";
-import { readCatalogPages, readChipCodes, readLayout, readSpecs, type CatalogPage, type PageLayout } from "./catalog-pdf";
+import type { PricingMeta } from "@/db/schema";
+import { matchRow, type MatchTarget } from "@/lib/price-list-match";
+import { readCatalogPages, readChipCodes, readLayout, readPriceList, readSpecs, type CatalogPage, type ExtractedPriceList, type PageLayout, type PriceListRow } from "./catalog-pdf";
 import { assertCanManage, checkFabricInput, writeFabric } from "./supplier-catalog";
 
 /*
@@ -159,22 +161,52 @@ export type ScannedChip = { page: number; box: number[]; hex: string };
  * browser from the pixels) from one sheet of their labels, and the photos from the page layout. Each
  * chip and photo goes to the fabric whose pages come before it.
  */
-export async function scanImport(user: CurrentUser, importId: number, input: { layout: PageLayout[]; specPages: (CatalogPage & { page: number })[]; chips: ScannedChip[]; codeSheet: CatalogPage | null }) {
+/**
+ * The fabrics' details from a few of an import's cover, specs and fabric pages (at most 4 per call,
+ * to keep each request small and the reading accurate). Saves nothing: the browser sends every batch's
+ * findings to scanImport.
+ */
+export async function readImportSpecs(user: CurrentUser, importId: number, pages: (CatalogPage & { page: number })[]) {
+  const row = await importFor(user, importId);
+  if (!row.pdfUrl) throw new ValidationError("Upload the catalog first");
+  try {
+    return { fabrics: await readSpecs(pages, await formLists()) };
+  } catch (err) {
+    await db.update(catalogImports).set({ status: "failed", error: err instanceof Error ? err.message : String(err) }).where(eq(catalogImports.id, importId));
+    throw err;
+  }
+}
+
+export async function scanImport(user: CurrentUser, importId: number, input: { layout: PageLayout[]; specPages?: (CatalogPage & { page: number })[]; specs?: Extracted[]; chips: ScannedChip[]; codeSheet: CatalogPage | null }) {
   const row = await importFor(user, importId);
   if (!row.pdfUrl) throw new ValidationError("Upload the catalog first");
   try {
     const lists = await formLists();
+    // The details come already read (batch by batch, from readImportSpecs) or, for older pages that
+    // send the spec pages themselves, are read here.
     const [found, codes] = await Promise.all([
-      input.specPages.length ? readSpecs(input.specPages, lists) : Promise.resolve([] as Extracted[]),
+      input.specs ? Promise.resolve(combine(input.specs)) : input.specPages?.length ? readSpecs(input.specPages, lists) : Promise.resolve([] as Extracted[]),
       input.codeSheet && input.chips.length ? readChipCodes(input.codeSheet, input.chips.length) : Promise.resolve([] as (string | null)[]),
     ]);
     const specs = withSpecs(found);
+    // A season on the cover ("AUTUMN WINTER 2026") is the whole catalog's: fabrics without their own get it.
+    const seasons = specs.map((f) => f.season).filter((x): x is string => !!x);
+    const catalogSeason = seasons.sort((a, b) => seasons.filter((x) => x === b).length - seasons.filter((x) => x === a).length)[0];
+    if (catalogSeason) for (const f of specs) if (!f.season) f.season = catalogSeason;
     const named = input.layout.find((p) => p.fabric)?.fabric ?? null;
-    const fabricsFound: Extracted[] = specs.length ? specs : [{ nameEn: named, nameAr: null, pages: input.specPages.map((p) => p.page) }];
+    const fabricsFound: Extracted[] = specs.length ? specs : [{ nameEn: named, nameAr: null, pages: input.layout.filter((p) => p.role === "cover" || p.role === "specs" || p.role === "fabric_sheet").map((p) => p.page) }];
     // Each fabric starts at its first page; what comes after belongs to it until the next fabric.
     const starts = fabricsFound.map((f, i) => ({ i, at: Math.min(...(f.pages?.length ? f.pages : [i === 0 ? 1 : Infinity])) })).sort((a, b) => a.at - b.at);
-    const owner = (page: number) => fabricsFound[[...starts].reverse().find((s) => s.at <= page)?.i ?? starts[0].i];
     const role = (page: number) => input.layout.find((p) => p.page === page)?.role;
+    // A chip or photo on a page that is one whole fabric belongs to the fabric read from that page;
+    // elsewhere (colour and model pages) to the fabric whose pages come before it.
+    const owner = (page: number) => {
+      if (role(page) === "fabric_sheet" || role(page) === "specs") {
+        const here = fabricsFound.find((f) => f.pages?.includes(page));
+        if (here) return here;
+      }
+      return fabricsFound[[...starts].reverse().find((s) => s.at <= page)?.i ?? starts[0].i];
+    };
     input.chips.forEach((c, k) => {
       const [code, name] = (codes[k] ?? "").split("|");
       const f = owner(c.page);
@@ -236,18 +268,24 @@ function combine(list: Extracted[]) {
 export async function getImport(user: CurrentUser, importId: number) {
   const row = await importFor(user, importId);
   const drafts = await db.select().from(catalogImportDrafts).where(eq(catalogImportDrafts.importId, importId)).orderBy(asc(catalogImportDrafts.sort));
-  const { parts: _parts, extracted: _extracted, ...rest } = row;
-  return { ...rest, drafts: drafts.map((d) => ({ id: d.id, status: d.status, fabricId: d.fabricId, draft: d.data as unknown as ImportDraft })) };
+  const { parts: _parts, extracted: _extracted, meta: _meta, ...rest } = row;
+  const prices = row.kind === "price_list" ? await priceListView(row) : { priceList: null, matches: [] };
+  return { ...rest, ...prices, drafts: drafts.map((d) => ({ id: d.id, status: d.status, fabricId: d.fabricId, draft: d.data as unknown as ImportDraft })) };
 }
 
-/** A supplier's catalog imports, newest first. */
+/** A supplier's catalog imports, newest first (up to 100: a supplier may send 60 catalogs at once), with how many drafts wait for review. */
 export async function listImports(supplierId: number) {
+  // The import's id written out in full: inside the sub-select a bare "id" would be the draft's own.
+  const count = (status: "draft" | "saved") => sql<number>`(select count(*)::int from catalog_import_drafts d where d.import_id = "catalog_imports"."id" and d.status = ${status})`;
   return db
-    .select({ id: catalogImports.id, fileName: catalogImports.fileName, status: catalogImports.status, pageCount: catalogImports.pageCount, error: catalogImports.error, createdAt: catalogImports.createdAt })
+    .select({
+      id: catalogImports.id, fileName: catalogImports.fileName, status: catalogImports.status, pageCount: catalogImports.pageCount, error: catalogImports.error, createdAt: catalogImports.createdAt,
+      pendingDrafts: count("draft"), savedDrafts: count("saved"), kind: catalogImports.kind,
+    })
     .from(catalogImports)
     .where(eq(catalogImports.supplierId, supplierId))
     .orderBy(desc(catalogImports.id))
-    .limit(20);
+    .limit(100);
 }
 
 async function draftFor(user: CurrentUser, draftId: number) {
@@ -290,4 +328,176 @@ export async function confirmDraft(user: CurrentUser, draftId: number, input: Fa
     return fabricId;
   });
   return { id };
+}
+
+/* ---------- Price lists ---------- */
+
+/** What a price list's reading keeps in catalog_imports.meta. */
+type PriceListMeta = { priceList?: ExtractedPriceList };
+
+/** The supplier's fabrics and open catalog drafts a price list row can match, with their current price. */
+async function matchTargets(supplierId: number): Promise<MatchTarget[]> {
+  const fabricRows = await db
+    .select({
+      id: fabrics.id, nameAr: fabrics.nameAr, nameEn: fabrics.nameEn, supplierRef: fabrics.supplierRef, gsm: fabrics.gsm, widthCm: fabrics.widthCm,
+      price: sql<number | null>`(select t.price::float from fabric_offers o join offer_price_tiers t on t.offer_id = o.id where o.fabric_id = "fabrics"."id" and o.kind = 'ready' order by t.min_qty limit 1)`,
+    })
+    .from(fabrics)
+    .where(eq(fabrics.supplierId, supplierId));
+  const draftRows = await db
+    .select({ id: catalogImportDrafts.id, data: catalogImportDrafts.data })
+    .from(catalogImportDrafts)
+    .innerJoin(catalogImports, eq(catalogImports.id, catalogImportDrafts.importId))
+    .where(and(eq(catalogImports.supplierId, supplierId), eq(catalogImportDrafts.status, "draft")));
+  return [
+    ...fabricRows.map((f) => ({ kind: "fabric" as const, ...f })),
+    ...draftRows.map((d) => {
+      const input = (d.data as unknown as ImportDraft).input;
+      return { kind: "draft" as const, id: d.id, nameAr: input.nameAr, nameEn: input.nameEn, supplierRef: input.supplierRef || null, gsm: input.gsm ?? null, widthCm: input.widthCm ?? null, price: input.offer.prices.find((p) => p.price !== null)?.price ?? null };
+    }),
+  ];
+}
+
+/** Each row's best match among the supplier's fabrics and open drafts (worked out afresh each time). */
+export async function priceListMatches(supplierId: number, rows: PriceListRow[]) {
+  const targets = await matchTargets(supplierId);
+  return rows.map((r) => (r.isAccessory ? null : matchRow(r, targets)));
+}
+
+/** Two lists read in parts become one: rows in order, columns and footnotes joined. */
+function joinPriceLists(a: ExtractedPriceList | undefined, b: ExtractedPriceList): ExtractedPriceList {
+  if (!a) return b;
+  const byKey = new Map([...a.columns, ...b.columns].map((c) => [c.key, c]));
+  return {
+    effectiveDate: a.effectiveDate ?? b.effectiveDate,
+    currency: a.currency || b.currency,
+    unitGuess: a.unitGuess ?? b.unitGuess,
+    columns: [...byKey.values()],
+    defaultGradeKey: a.defaultGradeKey ?? b.defaultGradeKey,
+    vatExcluded: a.vatExcluded ?? b.vatExcluded,
+    vatPct: a.vatPct ?? b.vatPct,
+    creditSurchargePct: a.creditSurchargePct ?? b.creditSurchargePct,
+    colorSurcharges: [...a.colorSurcharges, ...b.colorSurcharges.filter((c) => !a.colorSurcharges.some((x) => x.label === c.label))],
+    notes: [...new Set([...a.notes, ...b.notes])],
+    rows: [...a.rows, ...b.rows],
+  };
+}
+
+/** A price list import with what was read and each row's match. */
+async function priceListView(row: typeof catalogImports.$inferSelect) {
+  const list = (row.meta as PriceListMeta).priceList ?? null;
+  return { priceList: list, matches: list ? await priceListMatches(row.supplierId, list.rows) : [] };
+}
+
+/**
+ * Reads one or two pages of a supplier price list (`first` is the first one's page number) and adds
+ * them to what was read; page 1 starts afresh. Saves no price: the team applies them after review.
+ */
+export async function readPriceListImport(user: CurrentUser, importId: number, pages: (CatalogPage & { page: number })[], batch: { first: number; total: number }) {
+  const row = await importFor(user, importId);
+  if (!row.pdfUrl) throw new ValidationError("Upload the price list first");
+  await db.update(catalogImports).set({ kind: "price_list", status: "reading", error: null }).where(eq(catalogImports.id, importId));
+  try {
+    const found = await readPriceList(pages, await formLists());
+    const before = batch.first === 1 ? undefined : (row.meta as PriceListMeta).priceList;
+    const list = joinPriceLists(before, found);
+    const done = batch.first + pages.length - 1 >= batch.total;
+    await db.update(catalogImports).set({ meta: { priceList: list }, pagesRead: batch.first + pages.length - 1, status: done ? "ready" : "reading" }).where(eq(catalogImports.id, importId));
+  } catch (err) {
+    await db.update(catalogImports).set({ status: "failed", error: err instanceof Error ? err.message : String(err) }).where(eq(catalogImports.id, importId));
+    throw err;
+  }
+  return getImport(user, importId);
+}
+
+export type PriceAction = {
+  rowIndex: number;
+  action: "update_fabric" | "update_draft" | "create_draft" | "skip";
+  targetId?: number | null;
+  activePrice: number | null;
+};
+
+/** The pricing details kept with a fabric: every grade of its row, the list's terms and where they came from. */
+function pricingMetaOf(list: ExtractedPriceList, row: PriceListRow, activeGrade: string, importId: number): PricingMeta {
+  return {
+    activeGrade,
+    grades: row.prices,
+    gradeLabels: Object.fromEntries(list.columns.map((c) => [c.key, c.label])),
+    colorSurcharges: list.colorSurcharges,
+    vatExcluded: list.vatExcluded,
+    vatPct: list.vatPct,
+    creditSurchargePct: list.creditSurchargePct,
+    effectiveDate: list.effectiveDate,
+    notes: list.notes,
+    sourceImportId: importId,
+  };
+}
+
+/**
+ * Applies a reviewed price list in one go: prices (and every other grade and the list's terms) onto
+ * saved fabrics and open drafts, and rows without a fabric become drafts to review like any other.
+ * Nothing is published that wasn't already: a new row is a draft, not a fabric.
+ */
+export async function applyPriceList(user: CurrentUser, importId: number, input: { activeGradeKey: string; actions: PriceAction[] }) {
+  const row = await importFor(user, importId);
+  const list = (row.meta as PriceListMeta).priceList;
+  if (!list) throw new ValidationError("Read the price list first");
+  const lists = await formLists();
+  const result = { updatedFabrics: [] as number[], updatedDrafts: [] as number[], createdDrafts: [] as number[], skipped: 0, errors: [] as string[] };
+  await db.transaction(async (tx) => {
+    for (const a of input.actions) {
+      const r = list.rows[a.rowIndex];
+      if (!r || a.action === "skip") { result.skipped++; continue; }
+      const meta = pricingMetaOf(list, r, input.activeGradeKey, importId);
+      const price = a.activePrice !== null && a.activePrice > 0 ? a.activePrice : null;
+      const label = r.nameAr || r.nameEn || `#${a.rowIndex + 1}`;
+      if (a.action === "update_fabric") {
+        const [f] = await tx.select({ id: fabrics.id, supplierId: fabrics.supplierId, gsm: fabrics.gsm, widthCm: fabrics.widthCm }).from(fabrics).where(eq(fabrics.id, a.targetId ?? 0));
+        if (!f || f.supplierId !== row.supplierId) { result.errors.push(`${label}: that fabric isn't this supplier's`); continue; }
+        const [offer] = await tx.select({ id: schema.fabricOffers.id }).from(schema.fabricOffers).where(and(eq(schema.fabricOffers.fabricId, f.id), eq(schema.fabricOffers.kind, "ready"))).limit(1);
+        if (!offer) { result.errors.push(`${label}: the fabric has no offer`); continue; }
+        const tiers = await tx.select({ minQty: schema.offerPriceTiers.minQty }).from(schema.offerPriceTiers).where(eq(schema.offerPriceTiers.offerId, offer.id)).orderBy(asc(schema.offerPriceTiers.minQty));
+        // One price from the list replaces the tiers, at the fabric's own smallest quantity.
+        await tx.delete(schema.offerPriceTiers).where(eq(schema.offerPriceTiers.offerId, offer.id));
+        await tx.insert(schema.offerPriceTiers).values({ offerId: offer.id, minQty: tiers[0]?.minQty ?? 1, price });
+        await tx.update(schema.fabricOffers).set({ pricingMeta: meta, updatedAt: new Date() }).where(eq(schema.fabricOffers.id, offer.id));
+        await tx.update(fabrics).set({
+          catalogUpdatedAt: new Date(),
+          // The list fills a weight or width the fabric doesn't have yet; it never overwrites one.
+          ...(f.gsm === null && r.gsm ? { gsm: Math.round(r.gsm) } : {}),
+          ...(f.widthCm === null && r.widthCm ? { widthCm: Math.round(r.widthCm) } : {}),
+        }).where(eq(fabrics.id, f.id));
+        result.updatedFabrics.push(f.id);
+      } else if (a.action === "update_draft") {
+        const [d] = await tx.select().from(catalogImportDrafts).innerJoin(catalogImports, eq(catalogImports.id, catalogImportDrafts.importId)).where(eq(catalogImportDrafts.id, a.targetId ?? 0));
+        if (!d || d.catalog_imports.supplierId !== row.supplierId || d.catalog_import_drafts.status !== "draft") { result.errors.push(`${label}: that draft isn't open for this supplier`); continue; }
+        const data = d.catalog_import_drafts.data as unknown as ImportDraft;
+        const next: ImportDraft = {
+          ...data,
+          input: { ...data.input, offer: { ...data.input.offer, prices: [{ minQty: data.input.offer.prices[0]?.minQty ?? 1, price }], pricingMeta: meta as Record<string, unknown> } },
+          sources: { ...data.sources, ...(price !== null ? { price: "supplier" as const } : {}) },
+          missing: price !== null ? data.missing.filter((m) => m !== "price") : data.missing,
+        };
+        await tx.update(catalogImportDrafts).set({ data: next as unknown as Record<string, unknown> }).where(eq(catalogImportDrafts.id, d.catalog_import_drafts.id));
+        result.updatedDrafts.push(d.catalog_import_drafts.id);
+      } else {
+        const draft = inferFabric({
+          nameAr: r.nameAr, nameEn: r.nameEn, supplierRef: r.supplierRef, compositionText: r.compositionText, fibers: r.fibers,
+          gsm: r.gsm, weightOz: r.weightOz, widthCm: r.widthCm, metersPerKg: r.metersPerKg, fabricTypeGuesses: r.fabricTypeGuess ? [r.fabricTypeGuess] : [],
+          season: null, pages: [r.page],
+        }, lists);
+        const unit = list.unitGuess ?? draft.input.offer.unit;
+        const created: ImportDraft = {
+          ...draft,
+          input: { ...draft.input, offer: { ...draft.input.offer, unit, prices: [{ minQty: 1, price }], pricingMeta: meta as Record<string, unknown> } },
+          sources: { ...draft.sources, ...(price !== null ? { price: "supplier" as const } : {}) },
+          missing: price !== null ? draft.missing.filter((m) => m !== "price") : draft.missing,
+          updatesFabricId: null,
+        };
+        const [{ id }] = await tx.insert(catalogImportDrafts).values({ importId, sort: 1000 + a.rowIndex, data: created as unknown as Record<string, unknown> }).returning({ id: catalogImportDrafts.id });
+        result.createdDrafts.push(id);
+      }
+    }
+  });
+  return result;
 }

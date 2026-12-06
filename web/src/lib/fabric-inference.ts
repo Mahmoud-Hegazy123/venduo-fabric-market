@@ -21,6 +21,8 @@ export type Extracted = {
   compositionText?: string | null;
   fibers?: { fiber: string; pct: number }[] | null;
   gsm?: number | null;
+  /** Weight in ounces (denim catalogs and price lists). */
+  weightOz?: number | null;
   widthCm?: number | null;
   /** Shrinkage after washing, %, when the catalog gives it. */
   shrinkagePct?: number | null;
@@ -168,8 +170,11 @@ export function inferFabric(x: Extracted, lists: InferenceLists): Draft {
 
   // Weight, width and "المد": any two give the third; all three are checked against each other.
   let gsm = set("gsm", x.gsm, "supplier");
+  // Ounces (per square yard) to grams per square metre.
+  if (!gsm && x.weightOz && x.weightOz > 0) gsm = set("gsm", Math.round(x.weightOz * 33.906), "calculated");
   const widthCm = set("widthCm", x.widthCm, "supplier");
-  const mpk = x.metersPerKg ?? null;
+  // Meterage written in cm per kilo ("الطول : ١٧٥ سم") instead of metres: no fabric gives 20 m a kilo.
+  const mpk = x.metersPerKg ? (x.metersPerKg > 20 ? x.metersPerKg / 100 : x.metersPerKg) : null;
   if (!gsm && mpk && widthCm) gsm = set("gsm", Math.round(1000 / (mpk * (widthCm / 100))), "calculated");
   if (gsm && widthCm && mpk) {
     const expected = 1000 / (gsm * (widthCm / 100));

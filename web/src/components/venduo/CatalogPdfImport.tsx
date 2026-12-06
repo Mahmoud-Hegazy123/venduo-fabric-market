@@ -7,10 +7,12 @@ import type { FabricInput } from "@/lib/catalog-input";
 import type { Draft, Swatch } from "@/lib/fabric-inference";
 import { loc } from "@/lib/i18n";
 import { findChips } from "@/lib/chips";
+import { prepareSource, recolorPrepared, targetOf, type Pixels, type PreparedSource } from "@/lib/lab-recolor";
 import type { FormLists } from "@/server/services/catalog";
 import type { PageLayout } from "@/server/services/catalog-pdf";
 import { useI18n } from "../I18nProvider";
 import { FabricForm } from "./FabricForm";
+import { PriceListReview, type Match, type PriceList } from "./PriceListReview";
 
 /*
  * Supplier PDF catalogs: upload (the original is kept), read into drafts, review each draft with its
@@ -22,15 +24,20 @@ const PART_BYTES = 2_900_000;
 const MAX_PAGES = 30;
 /** Pages read per request: a few at a time keeps each request short, whatever the catalog's size. */
 const BATCH = 3;
+/** Cover, specs and fabric pages read per request in the light reading. */
+const SPEC_BATCH = 4;
 /** What the page images sent to the reader may weigh in all, under the host's 4.5 MB request limit. */
 const READ_BUDGET = 3_600_000;
 
 type Page = { thumb: string; text: string };
 type ImportDraft = Draft & { updatesFabricId: number | null };
 type DraftRow = { id: number; status: "draft" | "saved" | "removed"; fabricId: number | null; draft: ImportDraft };
-type ImportRow = { id: number; fileName: string; status: "uploading" | "reading" | "ready" | "failed"; pageCount: number | null; error: string | null; createdAt: string };
-type ImportFull = ImportRow & { pdfUrl: string | null; pagesRead: number; drafts: DraftRow[] };
-type QueueItem = { name: string; status: "waiting" | "working" | "done" | "failed"; error?: string; importId?: number; drafts?: number };
+type ImportRow = { id: number; fileName: string; status: "uploading" | "reading" | "ready" | "failed"; pageCount: number | null; error: string | null; createdAt: string; pendingDrafts?: number; savedDrafts?: number };
+type ImportFull = ImportRow & { pdfUrl: string | null; pagesRead: number; kind: "catalog" | "price_list"; priceList: PriceList | null; matches: Match[]; drafts: DraftRow[] };
+/** Selling terms the team enters once per supplier, filled into each draft it opens (when empty). */
+type SalesDefaults = { availability?: "in_stock" | "made_to_order" | "out_of_stock" | null; stockQty?: number | null; moq?: number | null; repeatSupply?: "regular" | "limited" | "leftover" | null; leadDaysMin?: number | null; leadDaysMax?: number | null };
+
+type QueueItem = { name: string; status: "waiting" | "working" | "done" | "failed"; error?: string; importId?: number; drafts?: number; file?: File };
 type Progress = { step: "checking" | "uploading" | "rendering" | "reading" | "loading"; done?: number; total?: number };
 
 const b64 = (dataUrl: string) => dataUrl.slice(dataUrl.indexOf(",") + 1);
@@ -43,7 +50,7 @@ function base64Of(bytes: Uint8Array) {
 }
 
 /** The pages as JPEGs with their own text (empty when it is only in images), rendered in the browser. */
-async function renderPdf(data: Uint8Array, onPage: (done: number, total: number) => void) {
+async function renderPdf(data: Uint8Array, onPage: (done: number, total: number) => void, width = 1080) {
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
   const pdf = await pdfjs.getDocument({ data }).promise;
@@ -54,7 +61,7 @@ async function renderPdf(data: Uint8Array, onPage: (done: number, total: number)
     const base = page.getViewport({ scale: 1 });
     // About 1080 px wide (the size catalogs are made at), whatever the page's height, so long pages of
     // colour chips stay sharp enough to read their codes.
-    const viewport = page.getViewport({ scale: Math.min(4.5, 1080 / base.width, 6000 / base.height) });
+    const viewport = page.getViewport({ scale: Math.min(4.5, width / base.width, 6000 / base.height) });
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(viewport.width);
     canvas.height = Math.round(viewport.height);
@@ -111,7 +118,9 @@ type FoundChip = { page: number; box: number[]; hex: string; strip: HTMLCanvasEl
 /** The colour chips on the colour pages, from the pixels (no AI), each with the strip printed under it. */
 async function chipsOf(pages: Page[], layout: PageLayout[]): Promise<FoundChip[]> {
   const out: FoundChip[] = [];
-  for (const l of layout.filter((p) => p.role === "colors" || p.role === "limited_colors")) {
+  // Colour pages and whole-fabric pages; specs pages too, as the page reading sometimes calls a
+  // whole-fabric page that.
+  for (const l of layout.filter((p) => p.role === "colors" || p.role === "limited_colors" || p.role === "fabric_sheet" || p.role === "specs")) {
     const page = pages[l.page - 1];
     if (!page) continue;
     const img = await loadImage(page.thumb);
@@ -121,9 +130,16 @@ async function chipsOf(pages: Page[], layout: PageLayout[]): Promise<FoundChip[]
     const ctx = canvas.getContext("2d")!;
     ctx.drawImage(img, 0, 0);
     const pixels = ctx.getImageData(0, 0, img.width, img.height);
-    for (const c of findChips({ data: pixels.data, width: img.width, height: img.height, channels: 4 })) {
-      // The code sits right under the chip, sometimes with a name under it ("Off White").
-      const sx = Math.max(0, c.x - c.w * 0.15), sy = c.y + c.h, sw = Math.min(img.width - sx, c.w * 1.3), sh = Math.min(img.height - sy, c.h * 0.95);
+    const found = findChips({ data: pixels.data, width: img.width, height: img.height, channels: 4 });
+    // On a specs page only a real grid counts (three or more chips): a lone patch is a photo or a frame.
+    if (l.role === "specs" && found.length < 3) continue;
+    for (const c of found) {
+      // The code sits right under the chip, sometimes with a name under it ("Off White"); or above it,
+      // inside the top of a framed card.
+      const above = l.chipLabels === "above";
+      const sx = Math.max(0, c.x - c.w * 0.15), sw = Math.min(img.width - sx, c.w * 1.3);
+      const sy = above ? Math.max(0, c.y - c.h * 0.12) : c.y + c.h;
+      const sh = above ? Math.min(img.height - sy, c.h * 0.34) : Math.min(img.height - sy, c.h * 0.95);
       const strip = document.createElement("canvas");
       strip.width = 240;
       strip.height = Math.max(1, Math.round((240 * sh) / Math.max(1, sw)));
@@ -133,6 +149,28 @@ async function chipsOf(pages: Page[], layout: PageLayout[]): Promise<FoundChip[]
     }
   }
   return out;
+}
+
+/** An image's pixels, at most `maxSide` px on its longest side (never enlarged). */
+async function pixelsOf(url: string, maxSide: number): Promise<Pixels> {
+  const img = await loadImage(url);
+  const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(img.width * scale));
+  canvas.height = Math.max(1, Math.round(img.height * scale));
+  const ctx = canvas.getContext("2d")!;
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const d = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  return { data: d.data, width: d.width, height: d.height, channels: 4 };
+}
+
+/** Recoloured pixels as a JPEG data URL. */
+function jpegOf(p: { data: Uint8ClampedArray; width: number; height: number }) {
+  const canvas = document.createElement("canvas");
+  canvas.width = p.width;
+  canvas.height = p.height;
+  canvas.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(p.data), p.width, p.height), 0, 0);
+  return canvas.toDataURL("image/jpeg", 0.85);
 }
 
 /** One image of numbered cells, each the strip under one chip, for the reader to read the codes from. */
@@ -240,6 +278,25 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
   /** Catalogs picked together, read one after the other. */
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [batchAt, setBatchAt] = useState<number | null>(null);
+  /** Which earlier catalogs to list: all, those with drafts to review, or those done. */
+  const [listFilter, setListFilter] = useState<"all" | "pending" | "done">("all");
+  // Selling defaults, kept per supplier in this browser (a convenience; every draft still shows them).
+  const defaultsKey = `venduo-sales-defaults-${supplierId}`;
+  const [defaults, setDefaults] = useState<SalesDefaults>({});
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(defaultsKey) ?? "null");
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- loading this supplier's saved defaults once
+      if (saved) setDefaults(saved);
+    } catch { /* none kept */ }
+  }, [defaultsKey]);
+  const setDefault = (change: Partial<SalesDefaults>) => setDefaults((d) => {
+    const next = { ...d, ...change };
+    try { localStorage.setItem(defaultsKey, JSON.stringify(next)); } catch { /* not kept */ }
+    return next;
+  });
+  /** The fabric just confirmed, said once when the next draft opens. */
+  const [justSaved, setJustSaved] = useState<string | null>(null);
 
   const refreshList = async () => setImports((await api<{ imports: ImportRow[] }>(`/api/venduo/suppliers/${supplierId}/imports`)).imports);
   const reload = async (id: number) => setCurrent(await api<ImportFull>(`/api/venduo/imports/${id}`));
@@ -253,17 +310,26 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
     setProgress({ step: "reading", done: 0, total: 3 });
     const thumbs = await Promise.all(list.map(async (p) => ({ mime: "image/jpeg" as const, data: await shrinkPage(p.thumb, 300, 0.6) })));
     const { layout } = await api<{ layout: PageLayout[] }>(`/api/venduo/imports/${id}/layout`, { body: { thumbs } });
-    setProgress({ step: "reading", done: 1, total: 3 });
     const chips = await chipsOf(list, layout);
+    // A price list picked with the catalogs: read it as one.
+    if (!chips.length && layout.some((p) => p.role === "price_list")) return "price_list" as const;
     if (!chips.length) return false;
-    setProgress({ step: "reading", done: 2, total: 3 });
     // The cover and details pages, and always the first two pages unless they are colour pages:
     // catalogs put their details first, and the page reading sometimes calls them something else.
-    const forSpecs = layout.filter((p) => p.role === "cover" || p.role === "specs" || (p.page <= 2 && p.role !== "colors" && p.role !== "limited_colors"));
-    const specPages = await Promise.all(forSpecs.slice(0, 4)
-      .map(async (p) => ({ mime: "image/jpeg" as const, data: await shrinkPage(list[p.page - 1].thumb, 1080, 0.8), text: list[p.page - 1].text.slice(0, 20000) || undefined, page: p.page })));
+    const forSpecs = layout.filter((p) => p.role === "cover" || p.role === "specs" || p.role === "fabric_sheet" || (p.page <= 2 && p.role !== "colors" && p.role !== "limited_colors"));
+    // Every one of them, 4 pages per request: a catalog with a fabric on each page keeps all its fabrics,
+    // and each request stays small and focused.
+    const batches = Array.from({ length: Math.ceil(forSpecs.length / SPEC_BATCH) }, (_, i) => forSpecs.slice(i * SPEC_BATCH, (i + 1) * SPEC_BATCH));
+    const total = batches.length + 2;
+    const specs: unknown[] = [];
+    for (const [i, batch] of batches.entries()) {
+      setProgress({ step: "reading", done: i + 1, total });
+      const pages = await Promise.all(batch.map(async (p) => ({ mime: "image/jpeg" as const, data: await shrinkPage(list[p.page - 1].thumb, 1080, 0.8), text: list[p.page - 1].text.slice(0, 20000) || undefined, page: p.page })));
+      specs.push(...(await api<{ fabrics: unknown[] }>(`/api/venduo/imports/${id}/specs`, { body: { pages } })).fabrics);
+    }
+    setProgress({ step: "reading", done: total - 1, total });
     const res = await api<ImportFull>(`/api/venduo/imports/${id}/scan`, {
-      body: { layout, specPages, chips: chips.map(({ page, box, hex }) => ({ page, box, hex })), codeSheet: { mime: "image/jpeg", data: codeSheet(chips) } },
+      body: { layout, specs, chips: chips.map(({ page, box, hex }) => ({ page, box, hex })), codeSheet: { mime: "image/jpeg", data: codeSheet(chips) } },
     });
     setCurrent(res);
     return true;
@@ -273,13 +339,57 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
   async function read(id: number, list: Page[], from = 0) {
     if (from === 0) {
       try {
-        if (await scan(id, list)) return;
+        const done = await scan(id, list);
+        if (done === "price_list") { await readPrices(id, list); return; }
+        if (done) return;
       } catch (err) {
         if (/limit|quota/i.test(message(err))) throw err;
         // Anything else: the page-by-page reading below still has a chance.
       }
     }
     await readPages(id, list, from);
+  }
+
+  /** Reads a price list, two pages per request (dense tables read best at full size, a few at a time). */
+  async function readPrices(id: number, list: Page[]) {
+    const batches = Math.ceil(list.length / 2);
+    for (let b = 0; b < batches; b++) {
+      setProgress({ step: "reading", done: b, total: batches });
+      const pages = await Promise.all(list.slice(b * 2, b * 2 + 2).map(async (p, k) => ({ mime: "image/jpeg" as const, data: await shrinkPage(p.thumb, 1600, 0.85), text: p.text.slice(0, 20000) || undefined, page: b * 2 + k + 1 })));
+      setCurrent(await api<ImportFull>(`/api/venduo/imports/${id}/read-prices`, { body: { pages, first: b * 2 + 1, total: list.length } }));
+    }
+  }
+
+  /** A supplier price list: uploaded and kept like a catalog, its pages drawn larger, then read as a table. */
+  async function uploadPriceList(file: File) {
+    setError(null);
+    setJustSaved(null);
+    setCurrent(null);
+    setOpen(null);
+    setQueue([]);
+    if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) return setError(t("pdf.notPdf"));
+    if (file.size > MAX_BYTES) return setError(t("pdf.tooBig"));
+    setProgress({ step: "checking" });
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-") { setProgress(null); return setError(t("pdf.notPdf")); }
+    let id: number | null = null;
+    try {
+      const { pages: list, pageCount } = await renderPdf(bytes.slice(), (done, total) => setProgress({ step: "rendering", done, total }), 1600);
+      setPages(list);
+      id = (await api<{ id: number }>(`/api/venduo/suppliers/${supplierId}/imports`, { body: { fileName: file.name, fileBytes: file.size } })).id;
+      const parts = Math.ceil(bytes.length / PART_BYTES);
+      for (let i = 0; i < parts; i++) {
+        setProgress({ step: "uploading", done: i, total: parts });
+        await api(`/api/venduo/imports/${id}/parts`, { body: { index: i, data: base64Of(bytes.subarray(i * PART_BYTES, (i + 1) * PART_BYTES)) } });
+      }
+      await api(`/api/venduo/imports/${id}/finish`, { body: { pageCount } });
+      await readPrices(id, list);
+    } catch (err) {
+      setError(message(err));
+      if (id) await reload(id).catch(() => undefined);
+    }
+    setProgress(null);
+    refreshList().catch(() => undefined);
   }
 
   /** Reads the pages a few at a time, from page `from + 1` (to carry on a reading that stopped). */
@@ -306,6 +416,7 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
    */
   async function upload(file: File, inBatch = false): Promise<number | null> {
     setError(null);
+    setJustSaved(null);
     setCurrent(null);
     setOpen(null);
     const fail = (text: string) => { if (inBatch) throw new Error(text); setError(text); return null; };
@@ -344,7 +455,7 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
   /** Several catalogs, one after the other: each its own import, reviewed later from the list. */
   async function uploadMany(files: File[]) {
     if (files.length === 1) { setQueue([]); await upload(files[0]); return; }
-    const items: QueueItem[] = files.map((f) => ({ name: f.name, status: "waiting" }));
+    const items: QueueItem[] = files.map((f) => ({ name: f.name, status: "waiting", file: f }));
     setQueue(items);
     const mark = (i: number, change: Partial<QueueItem>) => setQueue((all) => all.map((q, j) => (j === i ? { ...q, ...change } : q)));
     for (const [i, file] of files.entries()) {
@@ -372,6 +483,7 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
   /** Opens an earlier import: its drafts, and its pages rendered again from the kept PDF. */
   async function openImport(id: number) {
     setError(null);
+    setJustSaved(null);
     setOpen(null);
     setProgress({ step: "loading" });
     try {
@@ -430,9 +542,18 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
         row={row}
         pages={pages}
         lists={lists}
-        onClose={() => setOpen(null)}
+        notice={justSaved ? t("pdf.savedNext").replace("{name}", justSaved) : null}
+        defaults={defaults}
+        onClose={() => { setOpen(null); setJustSaved(null); }}
         onRemove={() => setRemoved(row, true)}
-        onSaved={async () => { await reload(current.id); setOpen(null); }}
+        onSaved={async () => {
+          const imp = await api<ImportFull>(`/api/venduo/imports/${current.id}`);
+          setCurrent(imp);
+          // Straight on to the next draft waiting in this catalog, if any.
+          const next = imp.drafts.find((d) => d.status === "draft" && !d.draft.updatesFabricId && d.id !== row.id);
+          setJustSaved(row.draft.input.nameAr || row.draft.input.nameEn);
+          setOpen(next ? next.id : null);
+        }}
       />
     );
   }
@@ -447,6 +568,11 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
         <input id="pdf-file" type="file" accept="application/pdf,.pdf" multiple disabled={!enabled || !!progress || batchAt !== null} onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ""; if (fs.length) uploadMany(fs); }} />
         <span className="muted small">{t("pdf.fileHint")}</span>
       </div>
+      <div className="field">
+        <label htmlFor="price-file">{t("prices.file")}</label>
+        <input id="price-file" type="file" accept="application/pdf,.pdf" disabled={!enabled || !!progress || batchAt !== null} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) uploadPriceList(f); }} />
+        <span className="muted small">{t("prices.fileHint")}</span>
+      </div>
       {progress && (
         <div className="pdf-progress" role="status">
           <span>{batchAt !== null && <b className="ltr">{batchAt + 1}/{queue.length} · {queue[batchAt]?.name} · </b>}{progressText}</span>
@@ -454,6 +580,7 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
         </div>
       )}
       {error && <div className="error-text" role="alert">{error}</div>}
+      {justSaved && open === null && <div className="pdf-notice" role="status">✓ {t("pdf.savedLast").replace("{name}", justSaved)}</div>}
       {queue.length > 0 && (
         <div className="stack pdf-queue">
           {queue.map((q, i) => (
@@ -468,6 +595,9 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
               {q.importId && batchAt === null && <button type="button" className="btn small" disabled={!!progress} onClick={() => openImport(q.importId!)}>{t("pdf.open")}</button>}
             </div>
           ))}
+          {batchAt === null && queue.some((q) => q.status === "failed" && q.file) && (
+            <div><button type="button" className="btn small" disabled={!!progress} onClick={() => uploadMany(queue.filter((q) => q.status === "failed" && q.file).map((q) => q.file!))}>{t("pdf.retryFailed")}</button></div>
+          )}
         </div>
       )}
 
@@ -484,6 +614,9 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
             </span>
           </div>
           {(current.pageCount ?? 0) > MAX_PAGES && <span className="muted small">{t("pdf.firstPages")}</span>}
+          {current.kind === "price_list" && current.priceList && (
+            <PriceListReview key={`${current.id}-${current.priceList.rows.length}`} importId={current.id} list={current.priceList} matches={current.matches} onApplied={async () => { await reload(current.id); refreshList().catch(() => undefined); }} />
+          )}
           {current.status === "failed" && <span className="error-text">{t("pdf.failed")}: {current.error}</span>}
           {pages.length > 0 && <div className="pdf-pages">{pages.map((p, k) => <img key={k} src={p.thumb} alt={`${t("pdf.page")} ${k + 1}`} />)}</div>}
           {current.status === "ready" && !current.drafts.length && <span className="muted">{t("pdf.none")}</span>}
@@ -516,18 +649,58 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
         </div>
       )}
 
-      {imports.length > 0 && (
-        <div className="stack" style={{ borderTop: "1px solid var(--line, #e5e5e5)", paddingTop: 12 }}>
-          <h3>{t("pdf.earlier")}</h3>
-          {imports.map((imp) => (
-            <div key={imp.id} className="draft-card">
-              <span>
-                <b className="ltr">{imp.fileName}</b>{" "}
-                <span className="muted small">{new Date(imp.createdAt).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB")} · {t(`pdf.status.${imp.status}`)}</span>
-              </span>
-              <button type="button" className="btn small" disabled={!!progress} onClick={() => openImport(imp.id)}>{t("pdf.open")}</button>
+      <details className="stack" style={{ borderTop: "1px solid var(--line, #e5e5e5)", paddingTop: 12 }}>
+        <summary><b>{t("pdf.defaults")}</b> <span className="muted small">{t("pdf.defaultsHint")}</span></summary>
+        <div className="pdf-defaults">
+          <div className="field">
+            <label htmlFor="d-availability" className="small">{t("fform.availability")}</label>
+            <select id="d-availability" className="select" value={defaults.availability ?? ""} onChange={(e) => setDefault({ availability: (e.target.value || null) as SalesDefaults["availability"] })}>
+              <option value="">—</option>
+              {(["in_stock", "made_to_order", "out_of_stock"] as const).map((x) => <option key={x} value={x}>{t(`availability.${x}`)}</option>)}
+            </select>
+          </div>
+          {([["d-stock", "stockQty", "fform.stock"], ["d-moq", "moq", "fform.moq"], ["d-lead-min", "leadDaysMin", "fform.leadMin"], ["d-lead-max", "leadDaysMax", "fform.leadMax"]] as const).map(([id, k, label]) => (
+            <div key={id} className="field">
+              <label htmlFor={id} className="small">{t(label)}</label>
+              <input id={id} className="input" inputMode="decimal" value={defaults[k] ?? ""} onChange={(e) => setDefault({ [k]: e.target.value.trim() === "" ? null : Number(e.target.value) })} />
             </div>
           ))}
+          <div className="field">
+            <label htmlFor="d-supply" className="small">{t("fform.supply")}</label>
+            <select id="d-supply" className="select" value={defaults.repeatSupply ?? ""} onChange={(e) => setDefault({ repeatSupply: (e.target.value || null) as SalesDefaults["repeatSupply"] })}>
+              <option value="">—</option>
+              {(["regular", "limited", "leftover"] as const).map((x) => <option key={x} value={x}>{t(`supply.${x}`)}</option>)}
+            </select>
+          </div>
+          <button type="button" className="btn ghost small" onClick={() => { setDefaults({}); try { localStorage.removeItem(defaultsKey); } catch { /* fine */ } }}>{t("pdf.defaultsClear")}</button>
+        </div>
+      </details>
+
+      {imports.length > 0 && (
+        <div className="stack" style={{ borderTop: "1px solid var(--line, #e5e5e5)", paddingTop: 12 }}>
+          <div className="between">
+            <h3>{t("pdf.earlier")} <span className="muted small">({imports.length})</span></h3>
+            <span className="row" role="group" aria-label={t("pdf.filter")}>
+              {(["all", "pending", "done"] as const).map((f) => (
+                <button key={f} type="button" className={`btn small${listFilter === f ? " primary" : " ghost"}`} aria-pressed={listFilter === f} onClick={() => setListFilter(f)}>{t(`pdf.filter.${f}`)}</button>
+              ))}
+            </span>
+          </div>
+          {imports
+            .filter((imp) => listFilter === "all" || (listFilter === "pending" ? (imp.pendingDrafts ?? 0) > 0 || imp.status !== "ready" : imp.status === "ready" && !(imp.pendingDrafts ?? 0)))
+            .map((imp) => (
+              <div key={imp.id} className="draft-card">
+                <span>
+                  <b className="ltr">{imp.fileName}</b>{" "}
+                  <span className="muted small">
+                    {new Date(imp.createdAt).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB")} · {t(`pdf.status.${imp.status}`)}
+                    {(imp.pendingDrafts ?? 0) > 0 && <> · <b>{t("pdf.pendingCount").replace("{n}", String(imp.pendingDrafts))}</b></>}
+                    {(imp.savedDrafts ?? 0) > 0 && <> · {t("pdf.savedCount").replace("{n}", String(imp.savedDrafts))}</>}
+                  </span>
+                </span>
+                <button type="button" className="btn small" disabled={!!progress} onClick={() => openImport(imp.id)}>{t("pdf.open")}</button>
+              </div>
+            ))}
         </div>
       )}
     </section>
@@ -535,18 +708,35 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
 }
 
 /** One draft: its pages, catalog photos, colours with previews, and the form that confirms it. */
-function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemove, onSaved }: {
+function DraftReview({ importId, supplierId, row, pages, lists, notice, defaults, onClose, onRemove, onSaved }: {
   importId: number;
   supplierId: number;
   row: DraftRow;
   pages: Page[];
   lists: FormLists;
+  /** Said at the top when this draft opened right after the one before was saved. */
+  notice?: string | null;
+  defaults: SalesDefaults;
   onClose: () => void;
   onRemove: () => void;
   onSaved: () => Promise<void>;
 }) {
   const { t, lang } = useI18n();
-  const draft = row.draft;
+  // The draft with the supplier's selling defaults in its empty fields, and which fields they filled.
+  const [{ draft, prefilled }] = useState(() => {
+    const offer = { ...row.draft.input.offer };
+    const filled: string[] = [];
+    const fill = <K extends keyof typeof offer>(k: K, v: (typeof offer)[K] | null | undefined, id: string, empty: boolean) => {
+      if (v !== null && v !== undefined && empty) { offer[k] = v; filled.push(id); }
+    };
+    fill("availability", defaults.availability ?? null, "f-availability", !offer.availability);
+    fill("stockQty", defaults.stockQty ?? null, "f-stock", offer.stockQty === null || offer.stockQty === undefined);
+    fill("moq", defaults.moq ?? null, "f-moq", true);
+    fill("repeatSupply", defaults.repeatSupply ?? null, "f-supply", offer.repeatSupply === "regular");
+    fill("leadDaysMin", defaults.leadDaysMin ?? null, "f-lead-min", offer.leadDaysMin === null || offer.leadDaysMin === undefined);
+    fill("leadDaysMax", defaults.leadDaysMax ?? null, "f-lead-max", offer.leadDaysMax === null || offer.leadDaysMax === undefined);
+    return { draft: { ...row.draft, input: { ...row.draft.input, offer } }, prefilled: filled };
+  });
   const shown = (draft.pages?.length ? draft.pages : pages.map((_, i) => i + 1)).filter((n) => pages[n - 1]);
   const [bigPage, setBigPage] = useState<number | null>(null);
   const [crops, setCrops] = useState<Crop[]>([]);
@@ -600,14 +790,6 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Previews are made as soon as the photo and colours are ready; the team only checks them.
-  useEffect(() => {
-    if (autoDone.current || !colours.length || !sources.length) return;
-    autoDone.current = true;
-    generateAll(sources, realOf);
-    // Once, when the cut-outs are ready.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [colours.length, sources.length]);
 
   const update = (i: number, change: Partial<ColourRow> | ((c: ColourRow) => Partial<ColourRow>)) =>
     setColours((all) => all.map((c, j) => (j === i ? { ...c, ...(typeof change === "function" ? change(c) : change) } : c)));
@@ -627,20 +809,73 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
   }
 
   /** The previews of one colour, from the given source photos (all of them by default). */
+  // Each source photo is read for recolouring once, then reused for every colour.
+  const prepared = useRef(new Map<number, PreparedSource>());
+  // The latest photos, for work that spans renders (a split, then its previews).
+  const cropsRef = useRef(crops);
+  useEffect(() => { cropsRef.current = crops; }, [crops]);
+  const preparedOf = async (k: number) => {
+    let p = prepared.current.get(k);
+    // 900 px is more than any place a preview is shown, and half the pixels of 1200.
+    if (!p) { p = prepareSource(await pixelsOf(cropsRef.current[k].url, 900)); prepared.current.set(k, p); }
+    return p;
+  };
+
+  /**
+   * Splits a photo into its left and right halves (a catalog often shows the back and the face side by
+   * side), leaving out a thin strip at the seam. The left half takes the photo's place and the right
+   * half is added; if the photo made previews, both halves do.
+   */
+  async function splitPhoto(k: number) {
+    const c = cropsRef.current[k];
+    const img = await loadImage(c.url);
+    const half = (from: number) => {
+      const canvas = document.createElement("canvas");
+      const w = Math.round(img.width * 0.48);
+      canvas.width = w;
+      canvas.height = img.height;
+      canvas.getContext("2d")!.drawImage(img, Math.round(img.width * from), 0, w, img.height, 0, 0, w, img.height);
+      return canvas.toDataURL("image/jpeg", 0.9);
+    };
+    const left = { ...c, url: half(0), whole: false }, right = { ...c, url: half(0.52), whole: false };
+    const next = [...cropsRef.current];
+    next[k] = left;
+    next.push(right);
+    const r = next.length - 1;
+    cropsRef.current = next;
+    prepared.current.delete(k);
+    setCrops(next);
+    setPicked((p) => [...p, p[k] ?? true]);
+    if (!sources.includes(k)) return;
+    // Both halves make previews; which colour each half shows itself is worked out again.
+    setColours((all) => all.map((row) => { const previews = { ...row.previews }; delete previews[k]; return { ...row, previews }; }));
+    const realLeft = await rowOfPhoto(left.url, colours).catch(() => null);
+    const realRight = await rowOfPhoto(right.url, colours).catch(() => null);
+    const nextReal = { ...realOf, [k]: realLeft, [r]: realRight };
+    setSources([...sources, r]);
+    setRealOf(nextReal);
+    await generateAll([k, r], nextReal);
+  }
+
   async function generate(i: number, from: number[] = sources, real: Record<number, number | null> = realOf) {
     const c = colours[i];
     if (!from.length) return update(i, { error: t("pdf.noTexture") });
     if (!c.manualHex && !c.chip && !c.hex) return update(i, { error: t("pdf.noTarget") });
     update(i, { busy: true, error: null });
     for (const k of from) {
-      if (real[k] === i || !crops[k]) continue;
+      if (real[k] === i || !cropsRef.current[k]) continue;
       try {
-        const body = c.manualHex ? { source: b64(crops[k].url), hex: c.manualHex } : c.chip ? { source: b64(crops[k].url), swatch: b64(c.chip) } : { source: b64(crops[k].url), hex: c.hex };
-        const res = await api<{ data: string; hex: string; flags: string[] }>("/api/venduo/recolor", { body });
+        // Made here in the browser (the same arithmetic as the server's), from the photo read once.
+        const src = await preparedOf(k);
+        const target = targetOf(c.manualHex ? { hex: c.manualHex } : c.chip ? { swatch: await pixelsOf(c.chip, 200) } : { hex: c.hex });
+        const res = recolorPrepared(src, target.lab, target.flags);
         // A colour picked by hand is a person's choice, not a reading to double-check.
         const flags = c.manualHex ? res.flags.filter((f) => f !== "noSwatch") : res.flags;
+        const url = jpegOf(res);
+        // Let the page breathe between colours.
+        await new Promise((r) => setTimeout(r, 0));
         update(i, (cur) => {
-          const previews = { ...cur.previews, [k]: { url: `data:image/jpeg;base64,${res.data}`, hex: res.hex, flags } };
+          const previews = { ...cur.previews, [k]: { url, hex: res.hex, flags } };
           return { previews, usePreview: Object.values(previews).every((p) => !p.flags.length) };
         });
       } catch (err) {
@@ -652,6 +887,15 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
   async function generateAll(from: number[] = sources, real: Record<number, number | null> = realOf) {
     for (const [i, c] of colours.entries()) if (c.kept && c.colorKey) await generate(i, from, real);
   }
+
+  // Previews are made as soon as the photo and colours are ready; the team only checks them.
+  useEffect(() => {
+    if (autoDone.current || !colours.length || !sources.length) return;
+    autoDone.current = true;
+    generateAll(sources, realOf);
+    // Once, when the cut-outs are ready.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [colours.length, sources.length]);
 
   /** Marks (or unmarks) a source photo as showing this colour itself. */
   const setReal = (k: number, i: number | null) => {
@@ -703,11 +947,21 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
         });
       }
     }
-    // A few at a time, to stay under the request size limit.
-    for (let i = 0; i < images.length; i += 5) {
-      setSaving(`${t("pdf.savingPhotos")} ${Math.min(i + 5, images.length)}/${images.length}`);
-      await api(`/api/venduo/fabrics/${fabricId}/media`, { body: { images: images.slice(i, i + 5) } });
-    }
+    // Five per request (under the request size limit). The first batch (the fabric's own photos, the
+    // swatch first) goes alone so it stays first; the rest go three requests at a time.
+    const batches = Array.from({ length: Math.ceil(images.length / 5) }, (_, i) => images.slice(i * 5, i * 5 + 5));
+    let sent = 0;
+    const send = async (batch: Img[]) => {
+      await api(`/api/venduo/fabrics/${fabricId}/media`, { body: { images: batch } });
+      sent += batch.length;
+      setSaving(`${t("pdf.savingPhotos")} ${sent}/${images.length}`);
+    };
+    setSaving(`${t("pdf.savingPhotos")} 0/${images.length}`);
+    if (batches.length) await send(batches[0]);
+    const rest = batches.slice(1);
+    await Promise.all(Array.from({ length: Math.min(3, rest.length) }, async () => {
+      for (let b = rest.shift(); b; b = rest.shift()) await send(b);
+    }));
   }
 
   /** After the fabric is saved: its photos, chips and previews, then back to the list. */
@@ -729,6 +983,7 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
 
   return (
     <div className="stack-lg">
+      {notice && <div className="pdf-notice" role="status">✓ {notice}</div>}
       <div className="between">
         <h2>{draft.input.nameAr || draft.input.nameEn}</h2>
         <span className="row">
@@ -759,6 +1014,7 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
                 <label className="check"><input type="checkbox" checked={!!picked[i]} onChange={() => setPicked(picked.map((v, j) => (j === i ? !v : v)))} />{t(`pdf.kind.${c.kind}`)}</label>
                 <img src={c.url} alt="" />
                 <label className="check small"><input type="checkbox" checked={sources.includes(i)} onChange={() => toggleSource(i)} />{t("pdf.useForPreviews")}</label>
+                {c.kind !== "model" && <button type="button" className="link small" disabled={colours.some((x) => x.busy)} onClick={() => splitPhoto(i)}>{t("pdf.splitPhoto")}</button>}
               </div>
             ))}
           </div>
@@ -841,6 +1097,7 @@ function DraftReview({ importId, supplierId, row, pages, lists, onClose, onRemov
         initial={draft.input}
         lists={lists}
         confirmDraftId={row.id}
+        prefilled={prefilled}
         notes={{ missing: draft.missing, warnings: draft.warnings, typeCandidates: draft.typeCandidates, uses: draft.uses }}
         prepare={prepare}
         onCancel={onClose}

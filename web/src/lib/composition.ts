@@ -10,13 +10,14 @@ export type FiberShare = { fiber: string; pct: number; recycled: boolean };
 // Checked in order: nylon and elastane before polyester ("polyamide", "poly"), and polyester
 // before viscose so "poly-viscose" counts both.
 const MATCHERS: [string, RegExp][] = [
-  ["elastane", /elastane|spandex|lycra|ليكرا|اسبندكس|إيلاستان|ايلاستان/],
+  // Mill abbreviations too: "98% COT – 2% EL", "75% COT-23%PES-2%EL", "CV" for viscose.
+  ["elastane", /elastane|spandex|lycra|ليكرا|اسبندكس|إيلاستان|ايلاستان|\bel\b|\bea\b|\bpu\b/],
   ["nylon", /nylon|polyamide|نايلون|بولي ?أميد/],
-  ["polyester", /polyester|\bpoly\b|بوليستر/],
-  ["viscose", /viscose|rayon|فسكوز|فيسكوز|رايون/],
+  ["polyester", /polyester|\bpoly\b|\bpes\b|\bpet\b|بوليستر/],
+  ["viscose", /viscose|rayon|\bvis\b|\bcv\b|فسكوز|فيسكوز|رايون/],
   ["modal", /modal|مودال/],
   ["lyocell", /lyocell|tencel|ليوسل|تنسل/],
-  ["cotton", /cotton|قطن|كوتون/],
+  ["cotton", /cotton|\bcot\b|\bco\b|قطن|كوتون/],
   ["linen", /linen|flax|كتان|تيل/],
   ["wool", /wool|merino|صوف/],
   ["silk", /silk|حرير/],
@@ -91,7 +92,8 @@ export function blendIfSeveral<T extends { main?: boolean; min?: number }>(conds
 
 /** "98% cotton, 2% elastane", "قطن 95% ليكرا 5%", "92% recycled polyester, 8% elastane" → shares. */
 export function parseFibers(text: string): FiberShare[] {
-  const t = text.toLowerCase().replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+  // Arabic-Indic digits and the Arabic percent sign ("٣٥٪ بوليستر") read like their Latin forms.
+  const t = text.toLowerCase().replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/٪/g, "%");
   // Split around percentages: ["", "98%", " cotton, ", "2%", " elastane"].
   const parts = t.split(/(\d+(?:\.\d+)?\s*%)/);
   // "قطن 98%" names the fibre before each number; "98% cotton" after it.

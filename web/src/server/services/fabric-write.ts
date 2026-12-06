@@ -160,6 +160,7 @@ export async function readFabricInput(exec: Exec, id: number): Promise<{ supplie
         customColorMoq: offer?.customColorMoq ?? null,
         stockQty: offer?.stockQty ?? null,
         availability: offer?.availability ?? null,
+        pricingMeta: (offer?.pricingMeta ?? {}) as Record<string, unknown>,
         prices: tiers,
       },
       samples: sampleRows.map((s) => s.kind),
