@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, inArray, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { SECTIONS } from "@/db/reference-data";
+import { COLOR_FAMILIES, COLOR_FAMILY_OF, EXTRA_COLORS, SECTIONS } from "@/db/reference-data";
 import { facetsOf } from "@/lib/catalog-facets";
 import type { Catalog, CatalogFabric, CatalogSection } from "@/lib/catalog-types";
 import { summarize, type FiberShare } from "@/lib/composition";
@@ -15,8 +15,13 @@ import { searchWords } from "@/lib/search-words";
 const {
   fabrics, suppliers, colors, garments, requests, requestItems, sections, sectionTypes, fabricMedia,
   fabricTypes, fabricFibers, fabricVariants, fabricEndUses, fabricPerformance, fabricOffers, offerPriceTiers, sampleOptions,
-  fibers, constructions, structures, finishStates, patternTypes, performanceProperties, countries, synonyms,
+  fibers, constructions, structures, finishStates, patternTypes, performanceProperties, countries, synonyms, colorFamilies,
 } = schema;
+
+const FALLBACK_FAMILY_OF: Record<string, string> = {
+  ...COLOR_FAMILY_OF,
+  ...Object.fromEntries(EXTRA_COLORS.map(([key, , , , family]) => [key, family])),
+};
 
 /** The v2 classification fields every catalog fabric carries, from its fibres and stated values. */
 export function classification(shares: FiberShare[], stated: { stretch: CatalogFabric["stretch"] | null }) {
@@ -170,7 +175,7 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
       verified: s.verified,
       logo: s.logo,
     })),
-    colors: cols.map(({ id, key, nameEn, nameAr, swatch }) => ({ id, key, nameEn, nameAr, swatch })),
+    colors: cols.map(({ id, key, nameEn, nameAr, swatch, familyKey }) => ({ id, key, nameEn, nameAr, swatch, familyKey: familyKey ?? FALLBACK_FAMILY_OF[key] ?? null })),
     garments: gars.map(({ key, nameEn, nameAr }) => ({ key, nameEn, nameAr })),
     synonyms: searchWords(),
     popular: popular.filter((id) => list.some((f) => f.id === id)),
@@ -198,7 +203,7 @@ export function catalogSections(
 
 /** The catalog v2 reference lists, in the shape the screens use. */
 export async function referenceLists() {
-  const [fib, cons, strs, types, fin, pat, perf, ctry, syn] = await Promise.all([
+  const [fib, cons, strs, types, fin, pat, perf, ctry, syn, fams] = await Promise.all([
     db.select().from(fibers).orderBy(asc(fibers.sort)),
     db.select().from(constructions).orderBy(asc(constructions.sort)),
     db.select().from(structures).orderBy(asc(structures.sort)),
@@ -208,9 +213,14 @@ export async function referenceLists() {
     db.select().from(performanceProperties).orderBy(asc(performanceProperties.sort)),
     db.select().from(countries).orderBy(asc(countries.sort)),
     db.select().from(synonyms).where(eq(synonyms.entity, "fabric_type")),
+    db.select().from(colorFamilies).orderBy(asc(colorFamilies.sort)),
   ]);
   const ref = (r: { key: string; nameEn: string; nameAr: string }) => ({ key: r.key, nameEn: r.nameEn, nameAr: r.nameAr });
+  const colorFamilyList = fams.length
+    ? fams.map((f) => ({ ...ref(f), swatch: f.swatch ?? "#8a8f99" }))
+    : COLOR_FAMILIES.map(([key, nameEn, nameAr, swatch]) => ({ key, nameEn, nameAr, swatch }));
   return {
+    colorFamilies: colorFamilyList,
     fibers: fib.map((f) => ({ ...ref(f), class: f.class })),
     constructions: cons.map(ref),
     structures: strs.map((s) => ({ ...ref(s), construction: s.constructionKey })),

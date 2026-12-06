@@ -55,6 +55,12 @@ export class CatalogIndex {
   supplier(slug: string) { return this.c.suppliers.find((s) => s.slug === slug)!; }
   section(id: string) { return this.c.sections.find((x) => x.id === id)!; }
   color(key: string) { return this.c.colors.find((x) => x.key === key); }
+  colorFamily(key: string) { return this.c.colorFamilies.find((x) => x.key === key); }
+  colorFamilyOf(colorKey: string) { return this.color(colorKey)?.familyKey ?? null; }
+  colorsInFamily(key: string) {
+    const members = this.c.colors.filter((x) => x.familyKey === key).map((x) => x.key);
+    return members.length ? members : [key];
+  }
   garment(key: string) { return this.c.garments.find((x) => x.key === key); }
   fiber(key: string) { return this.c.fibers.find((x) => x.key === key); }
   fabricType(key: string | null) { return key ? this.c.fabricTypes.find((x) => x.key === key) : undefined; }
@@ -196,7 +202,7 @@ export function passes(ctx: Ctx, f: CatalogFabric, skip?: string) {
   if (skip !== "w" && S.wmax !== "" && wv > +S.wmax) return false;
   if (skip !== "shr" && S.shr !== "any" && f.shr > +S.shr) return false;
   if (skip !== "sanf" && S.sanf && !f.sanf) return false;
-  if (skip !== "col" && S.col.length && !S.col.some((c) => f.col.includes(c))) return false;
+  if (skip !== "col" && S.col.length && !f.col.some((c) => { const fam = idx.colorFamilyOf(c); return S.col.includes(c) || (fam !== null && S.col.includes(fam)); })) return false;
   if (skip !== "fiber" && S.fiber.length && !S.fiber.includes(f.composition.mainFiber ?? "")) return false;
   if (skip !== "width" && S.width.length && !S.width.includes(widthBand(f.w))) return false;
   if (skip !== "sample" && S.sample && !f.sample) return false;

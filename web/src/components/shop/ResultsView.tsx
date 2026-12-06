@@ -148,7 +148,8 @@ export function ResultsView({ params }: { params: ResultsParams & { rm?: string 
   const prices = sc.map((f) => f.p[0]?.price).filter((p): p is number => p != null);
   const pLo = prices.length ? Math.min(...prices) : 0;
   const pHi = prices.length ? Math.max(...prices) : 0;
-  const colsIn = [...new Set(sc.flatMap((f) => f.col))];
+  const famsInSet = new Set(sc.flatMap((f) => f.col.map((c) => idx.colorFamilyOf(c)).filter((x): x is string => Boolean(x))));
+  const famsIn = idx.c.colorFamilies.filter((fam) => famsInSet.has(fam.key) || S.col.includes(fam.key));
 
   const priceGroup = group("Price", (
     <>
@@ -160,18 +161,15 @@ export function ResultsView({ params }: { params: ResultsParams & { rm?: string 
     </>
   ), q ? "at your quantity" : undefined, `${t("EGP")} / ${t(u)}`);
 
-  const colourGroup = group("Colour", (
+  const colourGroup = famsIn.length ? group("Colour", (
     <div className="swatches">
-      {colsIn.map((c) => {
-        const col = idx.color(c);
-        return (
-          <button key={c} type="button" className="swb" aria-pressed={S.col.includes(c)} onClick={() => update((s) => { s.col = toggleIn(s.col, c); })}>
-            <i style={{ background: col?.swatch }} />{col ? pick(lang, col) : c}
-          </button>
-        );
-      })}
+      {famsIn.map((fam) => (
+        <button key={fam.key} type="button" className="swb" aria-pressed={S.col.includes(fam.key)} onClick={() => update((s) => { s.col = toggleIn(s.col, fam.key); })}>
+          <i style={{ background: fam.swatch }} />{pick(lang, fam)}
+        </button>
+      ))}
     </div>
-  ));
+  )) : null;
 
   const moqOpts: [string, string][] = [["any", "Any"], ["0", "No minimum"], ["50", `Up to 1 roll (${isKnit ? "25 kg" : "50 m"})`], ["100", `Up to ${isKnit ? "50 kg" : "100 m"}`]];
   const bands = cat?.weightBands ?? [];
@@ -236,7 +234,7 @@ export function ResultsView({ params }: { params: ResultsParams & { rm?: string 
   if (S.wmax !== "") chips.push(["wmax", t(`≤ ${S.wmax} ${S.wUnit}`), () => update((s) => { s.wmax = ""; })]);
   if (S.shr !== "any") chips.push(["shr", t(`Shrink ≤ ${S.shr}%`), () => update((s) => { s.shr = "any"; })]);
   if (S.sanf) chips.push(["sanf", t("Pre-shrunk"), () => update((s) => { s.sanf = false; })]);
-  S.col.forEach((v) => { const c = idx.color(v); chips.push(["col:" + v, c ? pick(lang, c) : v, () => update((s) => { s.col = s.col.filter((x) => x !== v); })]); });
+  S.col.forEach((v) => { const c = idx.colorFamily(v) ?? idx.color(v); chips.push(["col:" + v, c ? pick(lang, c) : v, () => update((s) => { s.col = s.col.filter((x) => x !== v); })]); });
   S.fiber.forEach((v) => { const c = idx.fiber(v); chips.push(["fiber:" + v, c ? pick(lang, c) : v, () => update((s) => { s.fiber = s.fiber.filter((x) => x !== v); })]); });
   S.width.forEach((v) => chips.push(["width:" + v, t(WBAND[v as keyof typeof WBAND]), () => update((s) => { s.width = s.width.filter((x) => x !== v); })]));
   S.sups.forEach((v) => chips.push(["sups:" + v, pick(lang, idx.supplier(v)), () => update((s) => { s.sups = s.sups.filter((x) => x !== v); })]));
@@ -280,7 +278,7 @@ export function ResultsView({ params }: { params: ResultsParams & { rm?: string 
     });
     results = sections;
   } else {
-    results = list.map((f) => <ResultCard key={f.id} f={f} note={scope.reason?.(f)} showSupplier={!scope.sup} colors={[...S.col, ...(scope.search?.active.filter((c) => c.type === "col").map((c) => String(c.val)) ?? [])]} />);
+    results = list.map((f) => <ResultCard key={f.id} f={f} note={scope.reason?.(f)} showSupplier={!scope.sup} colors={[...S.col.flatMap((v) => idx.colorsInFamily(v)), ...(scope.search?.active.filter((c) => c.type === "col").map((c) => String(c.val)) ?? [])]} />);
   }
 
   const category = scope.fixedCat && scope.cat && !scope.search ? idx.section(scope.cat) : null;
