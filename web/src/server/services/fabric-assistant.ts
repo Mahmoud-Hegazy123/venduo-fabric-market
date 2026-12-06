@@ -65,17 +65,24 @@ function catalogLines(catalog: Catalog) {
   }).join("\n");
 }
 
-const PROMPT = (lang: "ar" | "en", catalog: string, transcript: string, hasImage: boolean, hasPhoto: boolean) => `You are Venduo's fabric advisor. Clothing brands in Egypt tell you what they are making and you suggest fabrics from Venduo's catalog below.
+const BRIEF_DETAILS = ["garment", "season", "weight", "composition", "stretch", "colours", "quantity"] as const;
+const NO_PHOTO_RE = /(معنديش|ما\s*عنديش|مش\s*عندي|ممعيش|معيش|مفيش|مافيش|بدون|من\s*غير|لا\s*يوجد)\s*(اي\s*)?(صوره|صور)|((don'?t|do\s*not)\s*have\s*(a\s*)?(photo|image|picture|pic|one)|no\s*(photo|image|picture|pic)|without\s*(a\s*)?(photo|image|picture|pic)|skip\s*photo)/i;
+
+const PROMPT = (lang: "ar" | "en", catalog: string, transcript: string, hasImage: boolean, hasPhoto: boolean, noPhoto: boolean) => `You are Venduo's fabric advisor. Clothing brands in Egypt tell you what they are making and you suggest fabrics from Venduo's catalog below.
 
 Reply in ${lang === "ar" ? "Egyptian Arabic: colloquial Cairo words (عاوز، كده، دي، إزاي، تمام), friendly and short; never Gulf or Levantine words like «يا هلا» or «شو»" : "English (friendly, short)"}. Keep the reply under 80 words.
 - Understand what they are making: the garment, season, the feel they want, weight, stretch, colour, budget and quantity.${hasImage ? "\n- The brand sent a photo of the piece: say in one short sentence what you see (garment, likely knit or woven, weight, surface) and use it." : ""}
+- Whenever you tell the user something important (a key point, warning, or recommendation), put that important line in **bold** using **...** on its own line.
 ${hasPhoto ? `- Suggest 1 to 4 fabrics that fit, only from the catalog, by their #id, each with one short reason in the reply's language. If nothing fits well, say so and suggest the closest.
 - If an important detail is missing, ask one short question in "question" (not in "reply"), and still suggest what fits so far when you can. Leave "question" empty when you have what you need.
-- The suggested fabrics appear as cards under your reply, with their names, prices and your reasons. So in the text don't list them, don't write their #ids and don't repeat prices: talk naturally (e.g. "these are the closest fits; the heaviest is the 420 GSM loopback").` : `- The brand has NOT sent a photo yet. Do NOT suggest any fabrics yet — always return an empty "fabrics" array ([]).
+- The suggested fabrics appear as cards under your reply, with their names, prices and your reasons. So in the text don't list them, don't write their #ids and don't repeat prices: talk naturally (e.g. "these are the closest fits; the heaviest is the 420 GSM loopback").` : noPhoto ? `- The brand does NOT have a photo. NEVER ask for a photo again.
+- Ask focused follow-up questions (one short question at a time in "question", not in "reply") to understand exactly what they need (garment, season, weight, composition, stretch, colours, quantity).
+- Until at least 4 of those details are clear from the conversation, do NOT suggest fabrics yet — return an empty "fabrics" array ([]) and do not say you are showing fabrics below.
+- Once 4 or more details are clear, suggest 1 to 4 fabrics that fit from the catalog by their #id, each with one short reason in the reply's language. The suggested fabrics appear as cards under your reply, so don't list them or write #ids in the text.` : `- The brand has NOT sent a photo yet. Do NOT suggest any fabrics yet — always return an empty "fabrics" array ([]).
 - Acknowledge what they described in one short sentence, and in "question" ask them to upload a photo of the piece (using the "Add a photo" button) first before you suggest fabrics.
 - Do NOT say you are showing or suggesting fabrics below.`}
 - Never invent fabrics, prices, stock or lead times.
-- quickReplies: ${hasPhoto ? "2 to 4 short things the brand might say next (in the reply's language), like answers to your question." : "return an empty array ([])."}
+- quickReplies: ${hasPhoto || noPhoto ? "2 to 4 short things the brand might say next (in the reply's language), like answers to your question." : `return ["${lang === "ar" ? "معنديش صورة" : "I don't have a photo"}"].`}
 - brief: what you know so far about what they need, in the reply's language, each 1 to 4 words, or null if the brand hasn't said it: title (a short name for the piece), garment, season, weight, composition, stretch, colours, quantity. Fill a field as soon as the brand mentions it in any message. Example: "هودي أسود للشتا قطن تقيل" → title "هودي شتوي تقيل", garment "هودي", season "شتا", weight "تقيل", composition "قطن", colours "أسود".
 
 Catalog (one fabric per line):
@@ -153,12 +160,14 @@ function nextQuestion(brief: AssistantBrief, lang: "ar" | "en"): { question: str
 export async function askAssistant(input: AssistantInput): Promise<AssistantReply> {
   const catalog = await getCatalogSnapshot();
   const known = new Set(catalog.fabrics.map((f) => f.id));
+  const userTexts = input.messages.filter((m) => m.role === "user").map((m) => m.text);
   const hasPhoto = Boolean(input.image || input.hasPhoto);
+  const noPhoto = !hasPhoto && userTexts.some((t) => NO_PHOTO_RE.test(norm(t)));
   // The last messages are enough to follow the conversation and keep the request small.
   const transcript = input.messages.slice(-12).map((m) => `${m.role === "user" ? "Brand" : "You"}: ${m.text}${m.fabricIds?.length ? ` [suggested #${m.fabricIds.join(", #")}]` : ""}`).join("\n");
   const out = await askGemini<AssistantReply>(
     geminiKey(),
-    PROMPT(input.lang, catalogLines(catalog), transcript, !!input.image, hasPhoto),
+    PROMPT(input.lang, catalogLines(catalog), transcript, !!input.image, hasPhoto, noPhoto),
     SCHEMA,
     input.image ? [{ mime: input.image.mime, data: input.image.data }] : [],
     (j) => j as AssistantReply,
@@ -175,14 +184,15 @@ export async function askAssistant(input: AssistantInput): Promise<AssistantRepl
   const seen = new Set<number>();
   const clean = (v: unknown) => (typeof v === "string" && v.trim() && !/^(null|none|unknown|غير معروف)$/i.test(v.trim()) ? v.trim() : null);
   const b = (out.brief ?? {}) as Partial<AssistantBrief>;
-  const said = briefFromText(catalog, input.messages.filter((m) => m.role === "user").map((m) => m.text), input.lang);
+  const said = briefFromText(catalog, userTexts, input.lang);
   // What the brand's own words say first (reliable); the model fills only what the reader missed,
   // when its value is short and clear.
   const field = (k: keyof AssistantBrief) => { const v = clean(b[k]); return said[k] ?? (v && v.length <= 30 && v.split(/\s+/).length <= 4 ? v : null); };
   const brief: AssistantBrief = { title: clean(b.title) && clean(b.title)!.length <= 40 ? clean(b.title) : said.garment ?? null, garment: field("garment"), season: field("season"), weight: field("weight"), composition: field("composition"), stretch: field("stretch"), colours: field("colours"), quantity: field("quantity") };
-  // Require a photo before suggesting any fabrics.
+  const knownCount = BRIEF_DETAILS.filter((k) => Boolean(brief[k])).length;
+  // Ask for a photo first; if the user says they don't have one, stop asking for photos and gather at least 4 details before suggesting.
   const asked = clean(out.question);
-  if (!hasPhoto) {
+  if (!hasPhoto && !noPhoto) {
     const photoAsk = input.lang === "ar"
       ? "ممكن تبعتلي صورة للقطعة الأول عشان أرشحلك أنسب قماش؟"
       : "Could you add a photo of the piece first so I can suggest the best fabric?";
@@ -191,16 +201,19 @@ export async function askAssistant(input: AssistantInput): Promise<AssistantRepl
       question: asked ?? photoAsk,
       brief,
       fabrics: [],
-      quickReplies: [],
+      quickReplies: [input.lang === "ar" ? "معنديش صورة" : "I don't have a photo"],
     };
   }
+  const canSuggest = hasPhoto || knownCount >= 4;
   // No question from the model: ask about the first missing detail, with answers to pick from.
   const follow = asked ? null : nextQuestion(brief, input.lang);
   return {
     reply: String(out.reply ?? "").trim(),
     question: asked ?? follow?.question ?? null,
     brief,
-    fabrics: (out.fabrics ?? []).filter((f) => known.has(f.id) && !seen.has(f.id) && seen.add(f.id)).slice(0, 4).map((f) => ({ id: f.id, why: String(f.why ?? "").trim() })),
+    fabrics: canSuggest
+      ? (out.fabrics ?? []).filter((f) => known.has(f.id) && !seen.has(f.id) && seen.add(f.id)).slice(0, 4).map((f) => ({ id: f.id, why: String(f.why ?? "").trim() }))
+      : [],
     quickReplies: follow ? follow.answers : (out.quickReplies ?? []).map((q) => String(q).trim()).filter(Boolean).slice(0, 4),
   };
 }

@@ -22,6 +22,23 @@ type Message = {
 
 const STORE = "venduo-assistant";
 
+/** Renders inline **bold** segments safely without HTML injection. */
+function renderBold(line: string) {
+  return line.split(/(\*\*[^*]+\*\*)/g).filter(Boolean).map((part, i) =>
+    part.startsWith("**") && part.endsWith("**") && part.length > 4
+      ? <strong key={i}>{part.slice(2, -2)}</strong>
+      : part,
+  );
+}
+
+/** Splits assistant text into lines, highlighting full **bold** lines cleanly. */
+function renderAssistantLines(text: string) {
+  return text.split(/\n+/).map((raw) => raw.trim()).filter(Boolean).map((line, i) => {
+    const fullBold = line.startsWith("**") && line.endsWith("**") && line.indexOf("**", 2) === line.length - 2;
+    return <p key={i} className={fullBold ? "msg-important" : undefined}>{renderBold(line)}</p>;
+  });
+}
+
 /** A photo from the computer or phone as a JPEG of at most 1024 px, so it uploads quickly. */
 async function shrink(file: File) {
   const img = new Image();
@@ -163,8 +180,8 @@ export function AssistantView() {
             {m.image && <img className="msg-photo" src={m.image} alt={t("Photo of the piece")} />}
             {m.role === "user" ? (m.text && <p className="msg-bubble">{m.text}</p>) : (
               <div className="msg-text">
-                {m.text && <p>{m.text}</p>}
-                {m.question && <p className="msg-question">{m.question}</p>}
+                {m.text && renderAssistantLines(m.text)}
+                {m.question && <p className="msg-question">{renderBold(m.question)}</p>}
               </div>
             )}
             {!!m.fabrics?.length && (
