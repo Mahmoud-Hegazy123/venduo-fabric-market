@@ -249,7 +249,7 @@ export function inferFabric(x: Extracted, lists: InferenceLists): Draft {
   // Selling terms are rarely in a catalog: sensible defaults, listed as missing.
   const unit = knit || mpk ? "kg" : "m";
   sources.unit = "inferred";
-  missing.push("price", "minimumOrder", "stock", "availability", "rollSize");
+  missing.push("price", "minimumOrder", "availability", "rollSize");
   const shrinkagePct = set("shrinkagePct", x.shrinkagePct, "supplier") ?? set("shrinkagePct", usualShrinkage(fibers), "inferred");
   if (shrinkagePct === null) missing.push("shrinkage");
 

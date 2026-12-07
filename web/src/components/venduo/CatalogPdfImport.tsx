@@ -12,6 +12,7 @@ import type { FormLists } from "@/server/services/catalog";
 import type { PageLayout } from "@/server/services/catalog-pdf";
 import { useI18n } from "../I18nProvider";
 import { FabricForm } from "./FabricForm";
+import { ImportPanel } from "./ImportPanel";
 import { PriceListReview, type Match, type PriceList } from "./PriceListReview";
 
 /*
@@ -32,10 +33,10 @@ const READ_BUDGET = 3_600_000;
 type Page = { thumb: string; text: string };
 type ImportDraft = Draft & { updatesFabricId: number | null };
 type DraftRow = { id: number; status: "draft" | "saved" | "removed"; fabricId: number | null; draft: ImportDraft };
-type ImportRow = { id: number; fileName: string; status: "uploading" | "reading" | "ready" | "failed"; pageCount: number | null; error: string | null; createdAt: string; pendingDrafts?: number; savedDrafts?: number };
+type ImportRow = { id: number; fileName: string; kind?: string; status: "uploading" | "reading" | "ready" | "failed"; pageCount: number | null; error: string | null; createdAt: string; pendingDrafts?: number; savedDrafts?: number };
 type ImportFull = ImportRow & { pdfUrl: string | null; pagesRead: number; kind: "catalog" | "price_list"; priceList: PriceList | null; matches: Match[]; drafts: DraftRow[] };
 /** Selling terms the team enters once per supplier, filled into each draft it opens (when empty). */
-type SalesDefaults = { availability?: "in_stock" | "made_to_order" | "out_of_stock" | null; stockQty?: number | null; moq?: number | null; repeatSupply?: "regular" | "limited" | "leftover" | null; leadDaysMin?: number | null; leadDaysMax?: number | null };
+type SalesDefaults = { availability?: "in_stock" | "made_to_order" | "out_of_stock" | null; moq?: number | null; repeatSupply?: "regular" | "limited" | "leftover" | null; leadDaysMin?: number | null; leadDaysMax?: number | null };
 
 type QueueItem = { name: string; status: "waiting" | "working" | "done" | "failed"; error?: string; importId?: number; drafts?: number; file?: File };
 type Progress = { step: "checking" | "uploading" | "rendering" | "reading" | "loading"; done?: number; total?: number };
@@ -278,6 +279,11 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
   /** Catalogs picked together, read one after the other. */
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [batchAt, setBatchAt] = useState<number | null>(null);
+  const [tab, setTab] = useState<"catalog" | "prices" | "excel">("catalog");
+  const [dragging, setDragging] = useState(false);
+  const catalogInputRef = useRef<HTMLInputElement>(null);
+  const priceInputRef = useRef<HTMLInputElement>(null);
+  const reviewRef = useRef<HTMLDivElement>(null);
   /** Which earlier catalogs to list: all, those with drafts to review, or those done. */
   const [listFilter, setListFilter] = useState<"all" | "pending" | "done">("all");
   // Selling defaults, kept per supplier in this browser (a convenience; every draft still shows them).
@@ -490,6 +496,7 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
       const imp = await api<ImportFull>(`/api/venduo/imports/${id}`);
       setCurrent(imp);
       setPages([]);
+      reviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       if (imp.pdfUrl) {
         const res = await fetch(imp.pdfUrl);
         if (!res.ok) throw new Error(t("pdf.pdfMissing"));
@@ -558,100 +565,284 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
     );
   }
 
+  const busy = !!progress || batchAt !== null;
+  const pdfDisabled = !enabled || busy;
+  const defaultsCount = [defaults.availability, defaults.moq, defaults.repeatSupply, defaults.leadDaysMin, defaults.leadDaysMax].filter((x) => x !== null && x !== undefined).length;
+  const pendingReview = current ? current.drafts.filter((d) => d.status === "draft" && !d.draft.updatesFabricId) : [];
+  const pendingImportsCount = imports.filter((imp) => (imp.pendingDrafts ?? 0) > 0 || imp.status !== "ready").length;
+  const doneImportsCount = imports.filter((imp) => imp.status === "ready" && !(imp.pendingDrafts ?? 0)).length;
+  const filteredImports = imports.filter((imp) => listFilter === "all" || (listFilter === "pending" ? (imp.pendingDrafts ?? 0) > 0 || imp.status !== "ready" : imp.status === "ready" && !(imp.pendingDrafts ?? 0)));
+
+  const handleDrop = (e: React.DragEvent, kind: "catalog" | "prices") => {
+    e.preventDefault();
+    setDragging(false);
+    if (pdfDisabled) return;
+    const files = [...(e.dataTransfer.files ?? [])];
+    if (!files.length) return;
+    if (kind === "prices") uploadPriceList(files[0]);
+    else uploadMany(files);
+  };
+
   return (
-    <section className="panel section">
-      <h2>{t("pdf.title")}</h2>
-      <p className="muted">{t("pdf.intro")}</p>
-      {!enabled && <div className="error-text" role="alert">{t("pdf.notSetUp")}</div>}
-      <div className="field">
-        <label htmlFor="pdf-file">{t("pdf.file")}</label>
-        <input id="pdf-file" type="file" accept="application/pdf,.pdf" multiple disabled={!enabled || !!progress || batchAt !== null} onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ""; if (fs.length) uploadMany(fs); }} />
-        <span className="muted small">{t("pdf.fileHint")}</span>
-      </div>
-      <div className="field">
-        <label htmlFor="price-file">{t("prices.file")}</label>
-        <input id="price-file" type="file" accept="application/pdf,.pdf" disabled={!enabled || !!progress || batchAt !== null} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) uploadPriceList(f); }} />
-        <span className="muted small">{t("prices.fileHint")}</span>
-      </div>
-      {progress && (
-        <div className="pdf-progress" role="status">
-          <span>{batchAt !== null && <b className="ltr">{batchAt + 1}/{queue.length} · {queue[batchAt]?.name} · </b>}{progressText}</span>
-          {progress.total ? <progress max={progress.total} value={progress.done ?? 0} /> : <progress />}
-        </div>
-      )}
-      {error && <div className="error-text" role="alert">{error}</div>}
-      {justSaved && open === null && <div className="pdf-notice" role="status">✓ {t("pdf.savedLast").replace("{name}", justSaved)}</div>}
-      {queue.length > 0 && (
-        <div className="stack pdf-queue">
-          {queue.map((q, i) => (
-            <div key={i} className={`draft-card queue-${q.status}`}>
-              <span>
-                <b className="ltr">{q.name}</b>{" "}
-                <span className={q.status === "failed" ? "error-text small" : "muted small"}>
-                  {q.status === "done" ? t("pdf.queue.done").replace("{n}", String(q.drafts ?? 0)) : t(`pdf.queue.${q.status}`)}
-                  {q.error ? `: ${q.error}` : ""}
-                </span>
-              </span>
-              {q.importId && batchAt === null && <button type="button" className="btn small" disabled={!!progress} onClick={() => openImport(q.importId!)}>{t("pdf.open")}</button>}
-            </div>
-          ))}
-          {batchAt === null && queue.some((q) => q.status === "failed" && q.file) && (
-            <div><button type="button" className="btn small" disabled={!!progress} onClick={() => uploadMany(queue.filter((q) => q.status === "failed" && q.file).map((q) => q.file!))}>{t("pdf.retryFailed")}</button></div>
-          )}
-        </div>
-      )}
-
-      {current && (
-        <div className="stack" style={{ borderTop: "1px solid var(--line, #e5e5e5)", paddingTop: 12 }}>
-          <div className="between">
-            <b className="ltr">{current.fileName}</b>
-            <span className="row">
-              {current.pdfUrl && <a className="btn small" href={current.pdfUrl} target="_blank" rel="noreferrer">{t("pdf.original")}</a>}
-              {current.pdfUrl && pages.length > 0 && !progress && current.status !== "ready" && current.pagesRead > 0 && current.pagesRead < pages.length && (
-                <button type="button" className="btn primary small" onClick={() => readAgain(current.pagesRead)}>{t("pdf.carryOn").replace("{page}", String(current.pagesRead + 1))}</button>
-              )}
-              {current.pdfUrl && pages.length > 0 && !progress && <button type="button" className="btn small" onClick={() => readAgain(0)}>{t("pdf.readAgain")}</button>}
+    <div className="stack-lg">
+      <ol className="upload-steps">
+        <li>
+          <button type="button" className={`upload-step${tab === "catalog" ? " on" : ""}`} onClick={() => setTab("catalog")}>
+            <span className="upload-step-num">1</span>
+            <span className="upload-step-body">
+              <strong>{t("pdf.step1.title")}</strong>
+              <span className="muted small">{t("pdf.step1.desc")}</span>
             </span>
-          </div>
-          {(current.pageCount ?? 0) > MAX_PAGES && <span className="muted small">{t("pdf.firstPages")}</span>}
-          {current.kind === "price_list" && current.priceList && (
-            <PriceListReview key={`${current.id}-${current.priceList.rows.length}`} importId={current.id} list={current.priceList} matches={current.matches} onApplied={async () => { await reload(current.id); refreshList().catch(() => undefined); }} />
-          )}
-          {current.status === "failed" && <span className="error-text">{t("pdf.failed")}: {current.error}</span>}
-          {pages.length > 0 && <div className="pdf-pages">{pages.map((p, k) => <img key={k} src={p.thumb} alt={`${t("pdf.page")} ${k + 1}`} />)}</div>}
-          {current.status === "ready" && !current.drafts.length && <span className="muted">{t("pdf.none")}</span>}
-          {current.drafts.map((d) => {
-            const type = lists.fabricTypes.find((x) => x.key === d.draft.input.fabricTypeKey);
-            return (
-              <div key={d.id} className={`draft-card${d.status === "removed" ? " removed" : ""}`}>
-                <div>
-                  <b>{d.draft.input.nameAr || d.draft.input.nameEn}</b>{" "}
-                  <span className="muted">
-                    {type ? loc(lang, type, "name") : "—"} · {d.draft.input.gsm ?? "—"} {t("fform.gsm")} · {d.draft.swatches?.length ?? d.draft.input.colorKeys.length} {t("fform.colours")}
-                  </span>
-                  {d.status === "draft" && d.draft.missing.length > 0 && <div className="muted small">{t("pdf.missing")}: {d.draft.missing.map((m) => t(`missing.${m}` as never)).join("، ")}</div>}
-                </div>
-                {d.status === "saved" && d.fabricId ? (
-                  <Link className="btn small" href={`/venduo/fabrics/${d.fabricId}`}>✓ {t("pdf.saved")}</Link>
-                ) : d.status === "removed" ? (
-                  <span className="row"><span className="muted">{t("pdf.removed")}</span><button type="button" className="btn small" onClick={() => setRemoved(d, false)}>{t("pdf.restore")}</button></span>
-                ) : d.draft.updatesFabricId ? (
-                  <span className="row"><span className="muted">{t("pdf.exists")}</span><Link className="btn small" href={`/venduo/fabrics/${d.draft.updatesFabricId}`}>{t("pdf.openExisting")}</Link><button type="button" className="btn ghost small" onClick={() => setRemoved(d, true)}>{t("pdf.remove")}</button></span>
-                ) : (
-                  <span className="row">
-                    <button type="button" className="btn primary small" disabled={!pages.length} onClick={() => setOpen(d.id)}>{t("pdf.review")}</button>
-                    <button type="button" className="btn ghost small" onClick={() => setRemoved(d, true)}>{t("pdf.remove")}</button>
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
+          </button>
+        </li>
+        <li>
+          <button type="button" className={`upload-step${tab === "prices" ? " on" : ""}`} onClick={() => setTab("prices")}>
+            <span className="upload-step-num">2</span>
+            <span className="upload-step-body">
+              <strong>{t("pdf.step2.title")}</strong>
+              <span className="muted small">{t("pdf.step2.desc")}</span>
+            </span>
+          </button>
+        </li>
+        <li>
+          <button
+            type="button"
+            className={`upload-step${current || pendingImportsCount > 0 ? " ready" : ""}`}
+            onClick={() => {
+              if (!current && pendingImportsCount > 0) setListFilter("pending");
+              reviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
+          >
+            <span className="upload-step-num">3</span>
+            <span className="upload-step-body">
+              <strong>{t("pdf.step3.title")}</strong>
+              <span className="muted small">{t("pdf.step3.desc")}</span>
+            </span>
+          </button>
+        </li>
+      </ol>
 
-      <details className="stack" style={{ borderTop: "1px solid var(--line, #e5e5e5)", paddingTop: 12 }}>
-        <summary><b>{t("pdf.defaults")}</b> <span className="muted small">{t("pdf.defaultsHint")}</span></summary>
-        <div className="pdf-defaults">
+      <section className="panel section">
+        <div className="between">
+          <div className="tabs upload-tabs" role="tablist" aria-label={t("import.title")}>
+            <button type="button" role="tab" aria-selected={tab === "catalog"} onClick={() => { setTab("catalog"); setError(null); }}>{t("pdf.tab.catalog")}</button>
+            <button type="button" role="tab" aria-selected={tab === "prices"} onClick={() => { setTab("prices"); setError(null); }}>{t("pdf.tab.prices")}</button>
+            <button type="button" role="tab" aria-selected={tab === "excel"} onClick={() => { setTab("excel"); setError(null); }}>{t("pdf.tab.excel")}</button>
+          </div>
+        </div>
+
+        {tab !== "excel" && !enabled && <div className="error-text" role="alert">{t("pdf.notSetUp")}</div>}
+
+        {tab === "catalog" && (
+          <div className="stack">
+            <div
+              className={`upload-dropzone${dragging ? " dragging" : ""}${pdfDisabled ? " disabled" : ""}`}
+              onDragOver={(e) => { e.preventDefault(); if (!pdfDisabled) setDragging(true); }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => handleDrop(e, "catalog")}
+              onClick={() => { if (!pdfDisabled) catalogInputRef.current?.click(); }}
+              role="button"
+              tabIndex={pdfDisabled ? -1 : 0}
+              onKeyDown={(e) => { if (!pdfDisabled && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); catalogInputRef.current?.click(); } }}
+            >
+              <input
+                ref={catalogInputRef}
+                id="pdf-file"
+                type="file"
+                accept="application/pdf,.pdf"
+                multiple
+                hidden
+                disabled={pdfDisabled}
+                onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ""; if (fs.length) uploadMany(fs); }}
+              />
+              <span className="upload-dropzone-icon" aria-hidden="true">📄</span>
+              <strong className="upload-dropzone-title">{dragging ? t("pdf.drop.release") : t("pdf.drop.catalogTitle")}</strong>
+              <span className="muted small">{t("pdf.fileHint")}</span>
+              <span className="btn primary small">{t("pdf.drop.catalogBtn")}</span>
+            </div>
+          </div>
+        )}
+
+        {tab === "prices" && (
+          <div className="stack">
+            <div className="notice">{t("pdf.priceTip")}</div>
+            <div
+              className={`upload-dropzone${dragging ? " dragging" : ""}${pdfDisabled ? " disabled" : ""}`}
+              onDragOver={(e) => { e.preventDefault(); if (!pdfDisabled) setDragging(true); }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => handleDrop(e, "prices")}
+              onClick={() => { if (!pdfDisabled) priceInputRef.current?.click(); }}
+              role="button"
+              tabIndex={pdfDisabled ? -1 : 0}
+              onKeyDown={(e) => { if (!pdfDisabled && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); priceInputRef.current?.click(); } }}
+            >
+              <input
+                ref={priceInputRef}
+                id="price-file"
+                type="file"
+                accept="application/pdf,.pdf"
+                hidden
+                disabled={pdfDisabled}
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) uploadPriceList(f); }}
+              />
+              <span className="upload-dropzone-icon" aria-hidden="true">🏷️</span>
+              <strong className="upload-dropzone-title">{dragging ? t("pdf.drop.release") : t("pdf.drop.priceTitle")}</strong>
+              <span className="muted small">{t("prices.fileHint")}</span>
+              <span className="btn primary small">{t("pdf.drop.priceBtn")}</span>
+            </div>
+          </div>
+        )}
+
+        {tab === "excel" && <ImportPanel supplierId={supplierId} embedded />}
+
+        {progress && (
+          <div className="pdf-progress upload-status" role="status">
+            <span>{batchAt !== null && <b className="ltr">{batchAt + 1}/{queue.length} · {queue[batchAt]?.name} · </b>}{progressText}</span>
+            {progress.total ? <progress max={progress.total} value={progress.done ?? 0} /> : <progress />}
+          </div>
+        )}
+        {error && <div className="error-text" role="alert">{error}</div>}
+        {justSaved && open === null && <div className="pdf-notice" role="status">✓ {t("pdf.savedLast").replace("{name}", justSaved)}</div>}
+        {queue.length > 0 && (
+          <div className="stack pdf-queue">
+            {queue.map((q, i) => (
+              <div key={i} className={`draft-card import-row queue-${q.status}`}>
+                <span>
+                  <b className="ltr">{q.name}</b>{" "}
+                  <span className={q.status === "failed" ? "error-text small" : "muted small"}>
+                    {q.status === "done" ? t("pdf.queue.done").replace("{n}", String(q.drafts ?? 0)) : t(`pdf.queue.${q.status}`)}
+                    {q.error ? `: ${q.error}` : ""}
+                  </span>
+                </span>
+                {q.importId && batchAt === null && <button type="button" className="btn small" disabled={!!progress} onClick={() => openImport(q.importId!)}>{t("pdf.open")}</button>}
+              </div>
+            ))}
+            {batchAt === null && queue.some((q) => q.status === "failed" && q.file) && (
+              <div><button type="button" className="btn small" disabled={!!progress} onClick={() => uploadMany(queue.filter((q) => q.status === "failed" && q.file).map((q) => q.file!))}>{t("pdf.retryFailed")}</button></div>
+            )}
+          </div>
+        )}
+      </section>
+
+      <div ref={reviewRef} className="stack-lg">
+        {current && (
+          <section className="panel section">
+            <div className="between">
+              <div className="row">
+                <span className={`pill ${current.kind === "price_list" ? "progress" : "muted"}`}>{t(current.kind === "price_list" ? "pdf.kind.price_list" : "pdf.kind.catalog")}</span>
+                <b className="ltr">{current.fileName}</b>
+              </div>
+              <span className="row">
+                {pendingReview.length > 0 && pages.length > 0 && (
+                  <button type="button" className="btn primary small" onClick={() => setOpen(pendingReview[0].id)}>
+                    {t("pdf.startReview").replace("{n}", String(pendingReview.length))}
+                  </button>
+                )}
+                {current.pdfUrl && <a className="btn small" href={current.pdfUrl} target="_blank" rel="noreferrer">{t("pdf.original")}</a>}
+                {current.pdfUrl && pages.length > 0 && !progress && current.status !== "ready" && current.pagesRead > 0 && current.pagesRead < pages.length && (
+                  <button type="button" className="btn primary small" onClick={() => readAgain(current.pagesRead)}>{t("pdf.carryOn").replace("{page}", String(current.pagesRead + 1))}</button>
+                )}
+                {current.pdfUrl && pages.length > 0 && !progress && <button type="button" className="btn ghost small" onClick={() => readAgain(0)}>{t("pdf.readAgain")}</button>}
+              </span>
+            </div>
+            {(current.pageCount ?? 0) > MAX_PAGES && <span className="muted small">{t("pdf.firstPages")}</span>}
+            {current.kind === "price_list" && current.priceList && (
+              <PriceListReview key={`${current.id}-${current.priceList.rows.length}`} importId={current.id} list={current.priceList} matches={current.matches} onApplied={async () => { await reload(current.id); refreshList().catch(() => undefined); }} />
+            )}
+            {current.status === "failed" && <span className="error-text">{t("pdf.failed")}: {current.error}</span>}
+            {current.status === "ready" && !current.drafts.length && current.kind !== "price_list" && <span className="muted">{t("pdf.none")}</span>}
+            {current.drafts.length > 0 && (
+              <div className="stack">
+                {current.drafts.map((d) => {
+                  const type = lists.fabricTypes.find((x) => x.key === d.draft.input.fabricTypeKey);
+                  return (
+                    <div key={d.id} className={`draft-card import-row${d.status === "removed" ? " removed" : ""}`}>
+                      <div>
+                        <b>{d.draft.input.nameAr || d.draft.input.nameEn}</b>{" "}
+                        <span className="muted">
+                          {type ? loc(lang, type, "name") : "—"} · {d.draft.input.gsm ?? "—"} {t("fform.gsm")} · {d.draft.swatches?.length ?? d.draft.input.colorKeys.length} {t("fform.colours")}
+                        </span>
+                        {d.status === "draft" && d.draft.missing.length > 0 && <div className="muted small">{t("pdf.missing")}: {d.draft.missing.map((m) => t(`missing.${m}` as never)).join("، ")}</div>}
+                      </div>
+                      {d.status === "saved" && d.fabricId ? (
+                        <Link className="btn small" href={`/venduo/fabrics/${d.fabricId}`}>✓ {t("pdf.saved")}</Link>
+                      ) : d.status === "removed" ? (
+                        <span className="row"><span className="muted">{t("pdf.removed")}</span><button type="button" className="btn small" onClick={() => setRemoved(d, false)}>{t("pdf.restore")}</button></span>
+                      ) : d.draft.updatesFabricId ? (
+                        <span className="row"><span className="muted">{t("pdf.exists")}</span><Link className="btn small" href={`/venduo/fabrics/${d.draft.updatesFabricId}`}>{t("pdf.openExisting")}</Link><button type="button" className="btn ghost small" onClick={() => setRemoved(d, true)}>{t("pdf.remove")}</button></span>
+                      ) : (
+                        <span className="row">
+                          <button type="button" className="btn primary small" disabled={!pages.length} onClick={() => setOpen(d.id)}>{t("pdf.review")}</button>
+                          <button type="button" className="btn ghost small" onClick={() => setRemoved(d, true)}>{t("pdf.remove")}</button>
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {pages.length > 0 && (
+              <details className="pdf-pages-disclosure">
+                <summary className="small muted">{t("pdf.showPages").replace("{n}", String(pages.length))}</summary>
+                <div className="pdf-pages" style={{ marginTop: 10 }}>{pages.map((p, k) => <img key={k} src={p.thumb} alt={`${t("pdf.page")} ${k + 1}`} />)}</div>
+              </details>
+            )}
+          </section>
+        )}
+
+        {imports.length > 0 && (
+          <section className="panel section">
+            <div className="between">
+              <h3>{t("pdf.earlier")} <span className="muted small">({imports.length})</span></h3>
+              <span className="row" role="group" aria-label={t("pdf.filter")}>
+                {(["all", "pending", "done"] as const).map((f) => {
+                  const count = f === "all" ? imports.length : f === "pending" ? pendingImportsCount : doneImportsCount;
+                  return (
+                    <button key={f} type="button" className={`btn small${listFilter === f ? " primary" : " ghost"}`} aria-pressed={listFilter === f} onClick={() => setListFilter(f)}>
+                      {t(`pdf.filter.${f}`)} ({count})
+                    </button>
+                  );
+                })}
+              </span>
+            </div>
+            {filteredImports.length === 0 ? (
+              <p className="muted small">{t("pdf.emptyFilter")}</p>
+            ) : (
+              <div className="stack">
+                {filteredImports.map((imp) => {
+                  const hasPending = (imp.pendingDrafts ?? 0) > 0;
+                  return (
+                    <div key={imp.id} className={`draft-card import-row${current?.id === imp.id ? " active" : ""}`}>
+                      <div className="row">
+                        <span className={`pill ${imp.kind === "price_list" ? "progress" : "muted"}`}>{t(imp.kind === "price_list" ? "pdf.kind.price_list" : "pdf.kind.catalog")}</span>
+                        <div>
+                          <b className="ltr">{imp.fileName}</b>
+                          <div className="muted small">
+                            {new Date(imp.createdAt).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB")} · {t(`pdf.status.${imp.status}`)}
+                            {hasPending && <> · <b style={{ color: "var(--ink)" }}>{t("pdf.pendingCount").replace("{n}", String(imp.pendingDrafts))}</b></>}
+                            {(imp.savedDrafts ?? 0) > 0 && <> · {t("pdf.savedCount").replace("{n}", String(imp.savedDrafts))}</>}
+                          </div>
+                        </div>
+                      </div>
+                      <button type="button" className={`btn small${hasPending ? " primary" : ""}`} disabled={!!progress} onClick={() => openImport(imp.id)}>{t("pdf.open")}</button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+      </div>
+
+      <details className="panel">
+        <summary className="upload-summary">
+          <span className="row">
+            <b>{t("pdf.defaults")}</b>
+            {defaultsCount > 0 && <span className="pill progress">{t("pdf.defaultsActive").replace("{n}", String(defaultsCount))}</span>}
+          </span>
+          <span className="muted small">{t("pdf.defaultsHint")}</span>
+        </summary>
+        <div className="pdf-defaults" style={{ marginTop: 14 }}>
           <div className="field">
             <label htmlFor="d-availability" className="small">{t("fform.availability")}</label>
             <select id="d-availability" className="select" value={defaults.availability ?? ""} onChange={(e) => setDefault({ availability: (e.target.value || null) as SalesDefaults["availability"] })}>
@@ -659,7 +850,7 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
               {(["in_stock", "made_to_order", "out_of_stock"] as const).map((x) => <option key={x} value={x}>{t(`availability.${x}`)}</option>)}
             </select>
           </div>
-          {([["d-stock", "stockQty", "fform.stock"], ["d-moq", "moq", "fform.moq"], ["d-lead-min", "leadDaysMin", "fform.leadMin"], ["d-lead-max", "leadDaysMax", "fform.leadMax"]] as const).map(([id, k, label]) => (
+          {([["d-moq", "moq", "fform.moq"], ["d-lead-min", "leadDaysMin", "fform.leadMin"], ["d-lead-max", "leadDaysMax", "fform.leadMax"]] as const).map(([id, k, label]) => (
             <div key={id} className="field">
               <label htmlFor={id} className="small">{t(label)}</label>
               <input id={id} className="input" inputMode="decimal" value={defaults[k] ?? ""} onChange={(e) => setDefault({ [k]: e.target.value.trim() === "" ? null : Number(e.target.value) })} />
@@ -675,35 +866,7 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
           <button type="button" className="btn ghost small" onClick={() => { setDefaults({}); try { localStorage.removeItem(defaultsKey); } catch { /* fine */ } }}>{t("pdf.defaultsClear")}</button>
         </div>
       </details>
-
-      {imports.length > 0 && (
-        <div className="stack" style={{ borderTop: "1px solid var(--line, #e5e5e5)", paddingTop: 12 }}>
-          <div className="between">
-            <h3>{t("pdf.earlier")} <span className="muted small">({imports.length})</span></h3>
-            <span className="row" role="group" aria-label={t("pdf.filter")}>
-              {(["all", "pending", "done"] as const).map((f) => (
-                <button key={f} type="button" className={`btn small${listFilter === f ? " primary" : " ghost"}`} aria-pressed={listFilter === f} onClick={() => setListFilter(f)}>{t(`pdf.filter.${f}`)}</button>
-              ))}
-            </span>
-          </div>
-          {imports
-            .filter((imp) => listFilter === "all" || (listFilter === "pending" ? (imp.pendingDrafts ?? 0) > 0 || imp.status !== "ready" : imp.status === "ready" && !(imp.pendingDrafts ?? 0)))
-            .map((imp) => (
-              <div key={imp.id} className="draft-card">
-                <span>
-                  <b className="ltr">{imp.fileName}</b>{" "}
-                  <span className="muted small">
-                    {new Date(imp.createdAt).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB")} · {t(`pdf.status.${imp.status}`)}
-                    {(imp.pendingDrafts ?? 0) > 0 && <> · <b>{t("pdf.pendingCount").replace("{n}", String(imp.pendingDrafts))}</b></>}
-                    {(imp.savedDrafts ?? 0) > 0 && <> · {t("pdf.savedCount").replace("{n}", String(imp.savedDrafts))}</>}
-                  </span>
-                </span>
-                <button type="button" className="btn small" disabled={!!progress} onClick={() => openImport(imp.id)}>{t("pdf.open")}</button>
-              </div>
-            ))}
-        </div>
-      )}
-    </section>
+    </div>
   );
 }
 
@@ -730,7 +893,6 @@ function DraftReview({ importId, supplierId, row, pages, lists, notice, defaults
       if (v !== null && v !== undefined && empty) { offer[k] = v; filled.push(id); }
     };
     fill("availability", defaults.availability ?? null, "f-availability", !offer.availability);
-    fill("stockQty", defaults.stockQty ?? null, "f-stock", offer.stockQty === null || offer.stockQty === undefined);
     fill("moq", defaults.moq ?? null, "f-moq", true);
     fill("repeatSupply", defaults.repeatSupply ?? null, "f-supply", offer.repeatSupply === "regular");
     fill("leadDaysMin", defaults.leadDaysMin ?? null, "f-lead-min", offer.leadDaysMin === null || offer.leadDaysMin === undefined);
@@ -747,6 +909,8 @@ function DraftReview({ importId, supplierId, row, pages, lists, notice, defaults
   const [realOf, setRealOf] = useState<Record<number, number | null>>({});
   const autoDone = useRef(false);
   const [colours, setColours] = useState<ColourRow[]>([]);
+  const [showPhotoOpts, setShowPhotoOpts] = useState(false);
+  const [editingColour, setEditingColour] = useState<number | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   /** Set once the fabric is saved but its photos still need uploading. */
@@ -980,41 +1144,66 @@ function DraftReview({ importId, supplierId, row, pages, lists, notice, defaults
   }
 
   const colourName = (key: string | null) => { const c = lists.colors.find((x) => x.key === key); return c ? loc(lang, c, "name") : "—"; };
+  const keptPhotosCount = picked.filter(Boolean).length;
+  const keptColoursCount = colours.filter((c) => c.kept && c.colorKey).length;
+  const flaggedCount = colours.filter((c) => c.kept && (Object.values(c.previews).some((p) => p.flags.length > 0) || !c.colorKey || !!c.error)).length;
 
   return (
     <div className="stack-lg">
       {notice && <div className="pdf-notice" role="status">✓ {notice}</div>}
       <div className="between">
-        <h2>{draft.input.nameAr || draft.input.nameEn}</h2>
+        <div>
+          <h2>{draft.input.nameAr || draft.input.nameEn}</h2>
+          <p className="muted small">
+            {t("pdf.reviewSummary").replace("{photos}", String(keptPhotosCount)).replace("{colours}", String(keptColoursCount))}
+          </p>
+        </div>
         <span className="row">
           <button type="button" className="btn ghost" onClick={onRemove}>{t("pdf.remove")}</button>
           <button type="button" className="btn" onClick={onClose}>{t("pdf.close")}</button>
         </span>
       </div>
 
-      <section className="panel section">
-        <h2>{t("pdf.pages")}</h2>
-        <div className="pdf-pages">
-          {shown.map((n) => (
-            <button key={n} type="button" className="pdf-page-btn" aria-pressed={bigPage === n} onClick={() => setBigPage(bigPage === n ? null : n)}>
-              <img src={pages[n - 1].thumb} alt={`${t("pdf.page")} ${n}`} />
-            </button>
-          ))}
-        </div>
-        {bigPage !== null && pages[bigPage - 1] && <img className="pdf-page-big" src={pages[bigPage - 1].thumb} alt={`${t("pdf.page")} ${bigPage}`} />}
-      </section>
+      {shown.length > 0 && (
+        <details className="panel">
+          <summary className="upload-summary">
+            <b>{t("pdf.showPages").replace("{n}", String(shown.length))}</b>
+          </summary>
+          <div className="stack" style={{ marginTop: 12 }}>
+            <div className="pdf-pages">
+              {shown.map((n) => (
+                <button key={n} type="button" className="pdf-page-btn" aria-pressed={bigPage === n} onClick={() => setBigPage(bigPage === n ? null : n)}>
+                  <img src={pages[n - 1].thumb} alt={`${t("pdf.page")} ${n}`} />
+                </button>
+              ))}
+            </div>
+            {bigPage !== null && pages[bigPage - 1] && <img className="pdf-page-big" src={pages[bigPage - 1].thumb} alt={`${t("pdf.page")} ${bigPage}`} />}
+          </div>
+        </details>
+      )}
 
       {crops.length > 0 && (
         <section className="panel section">
-          <h2>{t("pdf.photos")}</h2>
-          <p className="muted small">{t("pdf.photosHint")}</p>
+          <div className="between">
+            <div>
+              <h2>{t("pdf.photos")}</h2>
+              <p className="muted small">{t("pdf.photosHint")}</p>
+            </div>
+            <button type="button" className="btn ghost small" onClick={() => setShowPhotoOpts((v) => !v)}>
+              {t(showPhotoOpts ? "pdf.hideAdvanced" : "pdf.advancedPhotos")}
+            </button>
+          </div>
           <div className="pdf-crops">
             {crops.map((c, i) => (
               <div key={i} className={`pdf-crop${picked[i] ? " on" : ""}`}>
                 <label className="check"><input type="checkbox" checked={!!picked[i]} onChange={() => setPicked(picked.map((v, j) => (j === i ? !v : v)))} />{t(`pdf.kind.${c.kind}`)}</label>
                 <img src={c.url} alt="" />
-                <label className="check small"><input type="checkbox" checked={sources.includes(i)} onChange={() => toggleSource(i)} />{t("pdf.useForPreviews")}</label>
-                {c.kind !== "model" && <button type="button" className="link small" disabled={colours.some((x) => x.busy)} onClick={() => splitPhoto(i)}>{t("pdf.splitPhoto")}</button>}
+                {showPhotoOpts && (
+                  <>
+                    <label className="check small"><input type="checkbox" checked={sources.includes(i)} onChange={() => toggleSource(i)} />{t("pdf.useForPreviews")}</label>
+                    {c.kind !== "model" && <button type="button" className="link small" disabled={colours.some((x) => x.busy)} onClick={() => splitPhoto(i)}>{t("pdf.splitPhoto")}</button>}
+                  </>
+                )}
               </div>
             ))}
           </div>
@@ -1024,59 +1213,114 @@ function DraftReview({ importId, supplierId, row, pages, lists, notice, defaults
       {colours.length > 0 && (
         <section className="panel section">
           <div className="between">
-            <h2>{t("pdf.colours")}</h2>
+            <div className="row">
+              <h2>{t("pdf.colours")} <span className="muted small">({keptColoursCount}/{colours.length})</span></h2>
+              {flaggedCount > 0 && <span className="pill wait">{t("pdf.coloursNeedCheck").replace("{n}", String(flaggedCount))}</span>}
+            </div>
             <button type="button" className="btn small" disabled={!sources.length || colours.some((c) => c.busy)} onClick={() => generateAll()}>{t("pdf.generateAll")}</button>
           </div>
-          <p className="muted small">{t("pdf.coloursHint")}</p>
+          <p className="muted small">{t("pdf.coloursShort")}</p>
           {!sources.length && <p className="error-text small">{t("pdf.noTexture")}</p>}
-          <div className="colour-table">
+          <div className="colour-cards">
             {colours.map((c, i) => {
               const flags = [...new Set(Object.values(c.previews).flatMap((p) => p.flags))];
               const hasPreview = Object.keys(c.previews).length > 0;
+              const isEditing = editingColour === i;
+              const needsCheck = c.kept && (flags.length > 0 || !c.colorKey || !!c.error);
+              const firstSource = sources[0];
+              const isRealFirst = firstSource !== undefined && realOf[firstSource] === i && crops[firstSource];
+              const mainImg = isRealFirst ? crops[firstSource].url : (firstSource !== undefined ? c.previews[firstSource]?.url : undefined) ?? Object.values(c.previews)[0]?.url ?? null;
               return (
-                <div key={i} className={`colour-row${c.kept ? "" : " removed"}`}>
-                  <div className="colour-chip">
-                    {c.chip ? <img src={c.chip} alt={`${t("pdf.chip")} ${c.code ?? ""}`} /> : <span className="colour-hex" style={{ background: c.hex ?? "transparent" }} title={t("pdf.noChip")} />}
-                    <span className="small"><b className="ltr">{c.code ?? "—"}</b>{c.name ? ` · ${c.name}` : ""}{c.limited ? ` · ${t("pdf.limited")}` : ""}</span>
+                <div key={i} className={`colour-card${c.kept ? "" : " removed"}${needsCheck ? " warn" : ""}`}>
+                  <div className="colour-card-media">
+                    {mainImg ? (
+                      <img className="colour-card-img" src={mainImg} alt={`${t("pdf.preview")} ${colourName(c.colorKey)}`} />
+                    ) : (
+                      <div className="colour-card-placeholder" style={{ background: c.manualHex ?? c.hex ?? "var(--paper)" }}>
+                        <span className="small">{c.busy ? t("pdf.generating") : t("pdf.noPreview")}</span>
+                      </div>
+                    )}
+                    {c.chip ? (
+                      <img className="colour-card-chip" src={c.chip} alt={`${t("pdf.chip")} ${c.code ?? ""}`} />
+                    ) : (
+                      <span className="colour-card-chip" style={{ background: c.manualHex ?? c.hex ?? "transparent" }} title={t("pdf.noChip")} />
+                    )}
+                    {isRealFirst && <span className="pill done colour-card-badge">{t("pdf.realPhoto")}</span>}
                   </div>
-                  <div className="field">
-                    <label htmlFor={`col-${i}`} className="small">{t("pdf.ourColour")}</label>
-                    <select id={`col-${i}`} className="select" value={c.colorKey ?? ""} disabled={!c.kept} onChange={(e) => update(i, { colorKey: e.target.value || null })}>
-                      <option value="">—</option>
+
+                  <div className="colour-card-body">
+                    <div className="small">
+                      <b className="ltr">{c.code ?? "—"}</b>
+                      {c.name ? ` · ${c.name}` : ""}
+                      {c.limited ? ` · ${t("pdf.limited")}` : ""}
+                    </div>
+                    <select id={`col-${i}`} className="select" aria-label={t("pdf.ourColour")} value={c.colorKey ?? ""} disabled={!c.kept} onChange={(e) => update(i, { colorKey: e.target.value || null })}>
+                      <option value="">{t("pdf.ourColour")} —</option>
                       {lists.colors.map((x) => <option key={x.key} value={x.key}>{loc(lang, x, "name")}</option>)}
                     </select>
-                    <label className="small check">
-                      <input type="checkbox" checked={!!c.manualHex} disabled={!c.kept} onChange={(e) => update(i, { manualHex: e.target.checked ? c.hex ?? "#808080" : null, previews: {}, usePreview: false })} />
-                      {t("pdf.pickByHand")}
-                    </label>
-                    {c.manualHex && <input type="color" aria-label={t("pdf.pickByHand")} value={c.manualHex} onChange={(e) => update(i, { manualHex: e.target.value, previews: {}, usePreview: false })} />}
-                  </div>
-                  <div className="colour-previews">
-                    {sources.map((k) => (
-                      <div key={k} className="colour-preview">
-                        {realOf[k] === i && crops[k] ? (
-                          <>
-                            <img src={crops[k].url} alt={`${t("pdf.realPhoto")} ${colourName(c.colorKey)}`} />
-                            <span className="small"><b>{t("pdf.realPhoto")}</b></span>
-                            <button type="button" className="link small" onClick={() => { setReal(k, null); generate(i, [k], { ...realOf, [k]: null }); }}>{t("pdf.notThisColour")}</button>
-                          </>
-                        ) : (
-                          <>
-                            {c.previews[k] ? <img src={c.previews[k].url} alt={`${t("pdf.preview")} ${colourName(c.colorKey)}`} /> : <span className="muted small">{c.busy ? t("pdf.generating") : t("pdf.noPreview")}</span>}
-                            {c.kept && c.colorKey && <button type="button" className="link small" onClick={() => setReal(k, i)}>{t("pdf.isThisColour")}</button>}
-                          </>
+
+                    {flags.length > 0 && (
+                      <div className="colour-card-warn">
+                        <ul className="flags small">{flags.map((f) => <li key={f}>{t(`recolor.${f}` as never)}</li>)}</ul>
+                        {hasPreview && (
+                          <label className="check small">
+                            <input type="checkbox" checked={c.usePreview} onChange={(e) => update(i, { usePreview: e.target.checked })} />
+                            {t("pdf.usePreviewChecked")}
+                          </label>
                         )}
                       </div>
-                    ))}
-                    {flags.length > 0 && <ul className="flags small">{flags.map((f) => <li key={f}>{t(`recolor.${f}` as never)}</li>)}</ul>}
-                    {c.error && <span className="error-text small">{c.error}</span>}
-                  </div>
-                  <div className="stack">
-                    <button type="button" className="btn small" disabled={!c.kept || !c.colorKey || c.busy || !sources.length} onClick={() => generate(i)}>{t(hasPreview ? "pdf.regenerate" : "pdf.generate")}</button>
-                    {hasPreview && (
-                      <label className="check small"><input type="checkbox" checked={c.usePreview} onChange={(e) => update(i, { usePreview: e.target.checked })} />{t(flags.length ? "pdf.usePreviewChecked" : "pdf.usePreview")}</label>
                     )}
-                    <button type="button" className="btn ghost small" onClick={() => update(i, { kept: !c.kept, usePreview: false })}>{t(c.kept ? "pdf.removeColour" : "pdf.restore")}</button>
+                    {c.error && <span className="error-text small">{c.error}</span>}
+
+                    {isEditing && (
+                      <div className="colour-card-advanced">
+                        {sources.length > 1 && (
+                          <div className="colour-card-thumbs">
+                            {sources.map((k) => (
+                              <div key={k} className="colour-card-thumb">
+                                {realOf[k] === i && crops[k] ? (
+                                  <img src={crops[k].url} alt={t("pdf.realPhoto")} />
+                                ) : c.previews[k] ? (
+                                  <img src={c.previews[k].url} alt={t("pdf.preview")} />
+                                ) : (
+                                  <span className="muted small">{t("pdf.noPreview")}</span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        <label className="small check">
+                          <input type="checkbox" checked={!!c.manualHex} disabled={!c.kept} onChange={(e) => update(i, { manualHex: e.target.checked ? c.hex ?? "#808080" : null, previews: {}, usePreview: false })} />
+                          {t("pdf.pickByHand")}
+                        </label>
+                        {c.manualHex && <input type="color" aria-label={t("pdf.pickByHand")} value={c.manualHex} onChange={(e) => update(i, { manualHex: e.target.value, previews: {}, usePreview: false })} />}
+                        {hasPreview && flags.length === 0 && (
+                          <label className="check small">
+                            <input type="checkbox" checked={c.usePreview} onChange={(e) => update(i, { usePreview: e.target.checked })} />
+                            {t("pdf.usePreview")}
+                          </label>
+                        )}
+                        {sources.map((k) => (
+                          realOf[k] === i ? (
+                            <button key={k} type="button" className="link small" onClick={() => { setReal(k, null); generate(i, [k], { ...realOf, [k]: null }); }}>{t("pdf.notThisColour")}</button>
+                          ) : c.kept && c.colorKey ? (
+                            <button key={k} type="button" className="link small" onClick={() => setReal(k, i)}>{t("pdf.isThisColour")}</button>
+                          ) : null
+                        ))}
+                        <button type="button" className="btn small" disabled={!c.kept || !c.colorKey || c.busy || !sources.length} onClick={() => generate(i)}>
+                          {t(hasPreview ? "pdf.regenerate" : "pdf.generate")}
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="between colour-card-actions">
+                      <button type="button" className="btn ghost small" onClick={() => setEditingColour(isEditing ? null : i)}>
+                        {t(isEditing ? "pdf.close" : "common.edit")}
+                      </button>
+                      <button type="button" className="btn ghost small" onClick={() => update(i, { kept: !c.kept, usePreview: false })}>
+                        {t(c.kept ? "pdf.remove" : "pdf.restore")}
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
@@ -1098,6 +1342,7 @@ function DraftReview({ importId, supplierId, row, pages, lists, notice, defaults
         lists={lists}
         confirmDraftId={row.id}
         prefilled={prefilled}
+        hideColours={colours.length > 0}
         notes={{ missing: draft.missing, warnings: draft.warnings, typeCandidates: draft.typeCandidates, uses: draft.uses }}
         prepare={prepare}
         onCancel={onClose}
