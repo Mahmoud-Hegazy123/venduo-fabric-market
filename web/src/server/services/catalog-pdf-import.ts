@@ -304,12 +304,11 @@ export async function setDraftRemoved(user: CurrentUser, draftId: number, remove
 }
 
 /**
- * What a person must fill in before an imported fabric is saved: none of it is ever guessed. The price
- * may stay empty ("ask for price"), as for any fabric.
+ * What a person must fill in before an imported fabric is saved: none of it is ever guessed. Stock and
+ * price may stay empty, as traders rarely share stock counts and prices may be "ask for price".
  */
 export function salesProblems(input: FabricInput) {
   const problems: string[] = [];
-  if (input.offer.stockQty === null || input.offer.stockQty === undefined) problems.push("Enter the stock on hand");
   if (!input.offer.availability) problems.push("Choose the availability");
   return problems;
 }

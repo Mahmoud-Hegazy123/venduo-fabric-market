@@ -30,7 +30,7 @@ const FIELD_OF: Record<string, string> = {
 };
 
 /** Add or edit a fabric: what it is (type, fibres, look) and how it is sold (unit, minimum, prices, samples). */
-export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSaved, confirmDraftId, onCancel, prepare, prefilled = [] }: {
+export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSaved, confirmDraftId, onCancel, prepare, prefilled = [], hideColours = false }: {
   supplierId: number;
   fabricId?: number;
   initial?: FabricInput;
@@ -41,7 +41,7 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
   onSaved?: (id: number) => void | Promise<void>;
   /**
    * Saving a draft read from a catalog: it goes through the draft's confirm route, and the minimum
-   * order, stock and availability must be typed in (they are never guessed). Price may stay empty.
+   * order and availability must be filled in (they are never guessed). Price and stock may stay empty.
    */
   confirmDraftId?: number;
   onCancel?: () => void;
@@ -49,6 +49,8 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
   prepare?: (body: FabricInput) => FabricInput;
   /** Field ids filled from the supplier's selling defaults: marked so nobody confirms them unseen. */
   prefilled?: string[];
+  /** Hide the form's colour picker when the review screen manages colours separately. */
+  hideColours?: boolean;
 }) {
   const { t, lang } = useI18n();
   const router = useRouter();
@@ -135,6 +137,240 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
   );
   const named = (list: { key: string; nameEn: string; nameAr: string }[]) => list.map((x) => ({ value: x.key, label: name(x) }));
 
+  const basicsPrimary = (
+    <div className="form-grid">
+      {input("f-name-ar", t("fform.nameAr"), v.nameAr, (s) => set("nameAr", s), { required: true, dir: "rtl" })}
+      {input("f-name-en", t("fform.nameEn"), v.nameEn, (s) => set("nameEn", s), { required: true, dir: "ltr" })}
+      {input("f-ref", t("fform.ref"), v.supplierRef, (s) => set("supplierRef", s), { required: true, dir: "ltr" })}
+      <div className="field">
+        <label htmlFor="f-type">{t("fform.type")} {badge("fabricTypeKey")}</label>
+        <select id="f-type" className="select" required value={v.fabricTypeKey} onChange={(e) => setV((s) => ({ ...s, fabricTypeKey: e.target.value, structureKey: null, attributes: {} }))}>
+          {lists.constructions.map((c) => {
+            const group = lists.fabricTypes.filter((x) => x.construction === c.key);
+            return group.length ? (
+              <optgroup key={c.key} label={name(c)}>
+                {group.map((x) => <option key={x.key} value={x.key}>{name(x)}</option>)}
+              </optgroup>
+            ) : null;
+          })}
+        </select>
+        <span className="muted small">{t("fform.typeHint")}</span>
+      </div>
+      {input("f-gsm", t("fform.gsm"), v.gsm, (s) => set("gsm", numOrNull(s)), { numeric: true })}
+      {input("f-width", t("fform.width"), v.widthCm, (s) => set("widthCm", numOrNull(s)), { numeric: true })}
+    </div>
+  );
+
+  const basicsExtra = (
+    <>
+      <div className="form-grid">
+        {select("f-structure", t("fform.structure"), v.structureKey, (s) => set("structureKey", s),
+          named(lists.structures.filter((x) => x.construction === type?.construction && x.key !== type?.structure)),
+          usualStructure ? t("fform.structureUsual", { name: name(usualStructure) }) : t("fform.structureNone"))}
+        {input("f-season", t("fform.season"), v.season, (s) => set("season", s || null))}
+        {knit
+          ? select("f-form", t("fform.widthForm"), v.widthForm, (s) => set("widthForm", s as FabricInput["widthForm"]), [{ value: "open", label: t("fform.open") }, { value: "tubular", label: t("fform.tubular") }])
+          : input("f-glm", t("fform.glm"), v.glm, (s) => set("glm", numOrNull(s)), { numeric: true })}
+      </div>
+      <div className="row">
+        <label className="check"><input type="checkbox" checked={v.isActive} onChange={(e) => set("isActive", e.target.checked)} />{t("fform.active")}</label>
+      </div>
+    </>
+  );
+
+  const compositionSection = (
+    <section className="panel section">
+      <h2>{t("fform.composition")} {badge("fibers")}</h2>
+      {fibers.map((f, i) => (
+        <div key={i} className="row">
+          <select className="select" style={{ maxWidth: 200 }} aria-label={t("fform.fiber")} value={f.fiber} onChange={(e) => setFibers(fibers.map((x, j) => (j === i ? { ...x, fiber: e.target.value } : x)))}>
+            {lists.fibers.map((x) => <option key={x.key} value={x.key}>{name(x)}</option>)}
+          </select>
+          <input className="input" style={{ maxWidth: 110 }} inputMode="decimal" required aria-label={t("fform.pct")} value={f.pct} onChange={(e) => setFibers(fibers.map((x, j) => (j === i ? { ...x, pct: e.target.value } : x)))} />
+          <span className="muted">%</span>
+          <label className="check"><input type="checkbox" checked={f.recycled} onChange={(e) => setFibers(fibers.map((x, j) => (j === i ? { ...x, recycled: e.target.checked } : x)))} />{t("fform.recycled")}</label>
+          {fibers.length > 1 && <button type="button" className="btn ghost small" aria-label="✕" onClick={() => setFibers(fibers.filter((_, j) => j !== i))}>✕</button>}
+        </div>
+      ))}
+      <div className="row">
+        <button type="button" className="btn small" onClick={() => setFibers([...fibers, { fiber: "elastane", pct: "", recycled: false }])}>{t("fform.addFiber")}</button>
+        <span className={Math.abs(total - 100) <= 0.5 ? "muted" : "error-text"}>{Math.abs(total - 100) <= 0.5 ? t("fform.total", { n: String(+total.toFixed(1)) }) : `${t("fform.total", { n: String(+total.toFixed(1)) })} · ${t("fform.totalOff")}`}</span>
+      </div>
+      {strict ? (
+        <details className="form-disclosure">
+          <summary className="small muted">{t("pdf.customCompText")}</summary>
+          <div className="form-grid" style={{ marginTop: 10 }}>
+            {input("f-comp-en", `${t("fform.compText")} (EN)`, v.compositionEn, (s) => set("compositionEn", s), { dir: "ltr", hint: t("fform.compTextHint") })}
+            {input("f-comp-ar", `${t("fform.compText")} (AR)`, v.compositionAr, (s) => set("compositionAr", s), { dir: "rtl" })}
+          </div>
+        </details>
+      ) : (
+        <div className="form-grid">
+          {input("f-comp-en", `${t("fform.compText")} (EN)`, v.compositionEn, (s) => set("compositionEn", s), { dir: "ltr", hint: t("fform.compTextHint") })}
+          {input("f-comp-ar", `${t("fform.compText")} (AR)`, v.compositionAr, (s) => set("compositionAr", s), { dir: "rtl" })}
+        </div>
+      )}
+    </section>
+  );
+
+  const lookFields = (
+    <>
+      <div className="form-grid">
+        {select("f-stretch", t("fform.stretch"), v.stretch, (s) => set("stretch", s as FabricInput["stretch"]),
+          [{ value: "none", label: t("fform.stretchNone") }, { value: "two_way", label: t("fform.stretch2") }, { value: "four_way", label: t("fform.stretch4") }], t("fform.stretchUnset"))}
+        {v.stretch && v.stretch !== "none" && input("f-stretch-pct", t("fform.stretchPct"), v.stretchPct, (s) => set("stretchPct", numOrNull(s)), { numeric: true })}
+        {select("f-finish", t("fform.finish"), v.finishStateKey, (s) => set("finishStateKey", s), named(lists.finishStates))}
+        {select("f-pattern", t("fform.pattern"), v.patternTypeKey, (s) => set("patternTypeKey", s), named(lists.patternTypes))}
+        {v.patternTypeKey && v.patternTypeKey !== "solid" && select("f-pattern-method", t("fform.patternMethod"), v.patternMethodKey, (s) => set("patternMethodKey", s), named(lists.patternMethods))}
+        {select("f-opacity", t("fform.opacity"), v.opacity, (s) => set("opacity", s as FabricInput["opacity"]),
+          [{ value: "sheer", label: t("fform.sheer") }, { value: "semi_opaque", label: t("fform.semi") }, { value: "opaque", label: t("fform.opaque") }])}
+        {select("f-drape", t("fform.drape"), v.drape, (s) => set("drape", s as FabricInput["drape"]),
+          [{ value: "high", label: t("fform.drapeHigh") }, { value: "medium", label: t("fform.drapeMed") }, { value: "low", label: t("fform.drapeLow") }])}
+        {input("f-shrinkage", t("fform.shrinkage"), v.shrinkagePct, (s) => set("shrinkagePct", numOrNull(s)), { numeric: true })}
+        {select("f-origin", t("fform.origin"), v.originCountry, (s) => set("originCountry", s), named(lists.countries))}
+        {input("f-care", t("fform.care"), v.careInstructions, (s) => set("careInstructions", s || null))}
+      </div>
+      <div className="row">
+        <label className="check"><input type="checkbox" checked={v.sanforized} onChange={(e) => set("sanforized", e.target.checked)} />{t("fform.sanforized")}</label>
+      </div>
+    </>
+  );
+
+  const sellingExtra = (
+    <div className="stack" style={{ marginTop: 12 }}>
+      <div className="form-grid">
+        {v.offer.unit !== "roll" && input("f-roll", t("fform.roll"), v.offer.rollSize, (s) => setOffer("rollSize", numOrNull(s)), { numeric: true })}
+        {input("f-stock", `${t("fform.stock")} (${unitLabel})`, v.offer.stockQty, (s) => setOffer("stockQty", numOrNull(s)), { numeric: true })}
+        {input("f-lead-min", t("fform.leadMin"), v.offer.leadDaysMin, (s) => setOffer("leadDaysMin", numOrNull(s)), { numeric: true })}
+        {input("f-lead-max", t("fform.leadMax"), v.offer.leadDaysMax, (s) => setOffer("leadDaysMax", numOrNull(s)), { numeric: true })}
+        {v.offer.customColor && input("f-custom-moq", t("fform.customColorMoq"), v.offer.customColorMoq, (s) => setOffer("customColorMoq", numOrNull(s)), { numeric: true })}
+      </div>
+      <div className="row">
+        <label className="check"><input type="checkbox" checked={v.offer.customColor} onChange={(e) => setOffer("customColor", e.target.checked)} />{t("fform.customColor")}</label>
+      </div>
+      <h3>{t("fform.samples")}</h3>
+      <div className="row">
+        {SAMPLE_KINDS.map((k) => (
+          <label key={k} className="check">
+            <input type="checkbox" checked={v.samples.includes(k)} onChange={() => set("samples", v.samples.includes(k) ? v.samples.filter((x) => x !== k) : [...v.samples, k])} />
+            {t(`fform.sample.${k}`)}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+
+  const sellingSection = (
+    <section className="panel section">
+      <h2>{t("fform.selling")}</h2>
+      <div className="form-grid">
+        <div className="field">
+          <label htmlFor="f-availability">{t("fform.availability")} {fromDefaults("f-availability")}</label>
+          <select id="f-availability" className="select" required={strict} value={v.offer.availability ?? ""} onChange={(e) => setOffer("availability", (e.target.value || null) as FabricInput["offer"]["availability"])}>
+            <option value="">—</option>
+            {(["in_stock", "made_to_order", "out_of_stock"] as const).map((x) => <option key={x} value={x}>{t(`availability.${x}`)}</option>)}
+          </select>
+        </div>
+        {input("f-moq", `${t("fform.moq")} (${unitLabel})`, moq, (s) => { setMoq(s); setOffer("moq", Number(s) || 0); }, { numeric: true, required: strict, hint: strict ? t("fform.moqHint") : undefined })}
+        {select("f-unit", t("fform.unit"), v.offer.unit, (s) => setOffer("unit", (s ?? "m") as FabricInput["offer"]["unit"]),
+          [{ value: "m", label: t("unit.m") }, { value: "kg", label: t("unit.kg") }, { value: "roll", label: t("fform.unitRoll") }], null)}
+        {select("f-supply", t("fform.supply"), v.offer.repeatSupply, (s) => setOffer("repeatSupply", (s ?? "regular") as FabricInput["offer"]["repeatSupply"]),
+          (["regular", "limited", "leftover"] as const).map((x) => ({ value: x, label: t(`supply.${x}`) })), null)}
+        {v.offer.unit === "roll" && input("f-roll", t("fform.roll"), v.offer.rollSize, (s) => setOffer("rollSize", numOrNull(s)), { numeric: true, required: true })}
+        {v.offer.unit === "roll" && select("f-roll-unit", t("fform.rollUnit"), v.offer.rollSizeUnit, (s) => setOffer("rollSizeUnit", s as "m" | "kg" | null),
+          [{ value: "m", label: t("unit.m") }, { value: "kg", label: t("unit.kg") }])}
+      </div>
+      <h3>{t("fform.prices")}</h3>
+      {tiers.map((tier, i) => (
+        <div key={i} className="row">
+          <input className="input" style={{ maxWidth: 160 }} inputMode="decimal" required placeholder={t("fform.tierMin")} aria-label={t("fform.tierMin")} value={tier.minQty} onChange={(e) => setTiers(tiers.map((x, j) => (j === i ? { ...x, minQty: e.target.value } : x)))} />
+          <span className="muted">{unitLabel} →</span>
+          <input className="input" style={{ maxWidth: 220 }} inputMode="decimal" placeholder={t("fform.tierPrice")} aria-label={t("fform.tierPrice")} value={tier.price} onChange={(e) => setTiers(tiers.map((x, j) => (j === i ? { ...x, price: e.target.value } : x)))} />
+          <span className="muted">{t("common.egp")}</span>
+          {tiers.length > 1 && <button type="button" className="btn ghost small" aria-label="✕" onClick={() => setTiers(tiers.filter((_, j) => j !== i))}>✕</button>}
+        </div>
+      ))}
+      <div><button type="button" className="btn small" onClick={() => setTiers([...tiers, { minQty: "", price: "" }])}>{t("fform.addTier")}</button></div>
+      {strict ? (
+        <details className="form-disclosure">
+          <summary className="small muted">{t("pdf.moreSelling")}</summary>
+          {sellingExtra}
+        </details>
+      ) : sellingExtra}
+    </section>
+  );
+
+  const tagsFields = (
+    <>
+      {!hideColours && (
+        <>
+          <h3>{t("fform.colours")} {badge("colorKeys")}</h3>
+          <div className="row">
+            {lists.colors.map((c) => (
+              <button type="button" key={c.key} className={`chip${v.colorKeys.includes(c.key) ? " on" : ""}`} onClick={() => toggle("colorKeys", c.key)} aria-pressed={v.colorKeys.includes(c.key)}>
+                <span className="swatch" style={{ background: c.swatch }} />
+                {name(c)}
+                {v.colorKeys.includes(c.key) && v.colorCodes[c.key] && <span className="muted small ltr"> · {v.colorCodes[c.key]}</span>}
+                {v.limitedColors.includes(c.key) && <span className="muted small"> · Limited</span>}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <h3>{t("fform.garments")} {badge("endUses")}</h3>
+      <div className="row">
+        {lists.garments.map((g) => (
+          <button type="button" key={g.key} className={`chip${v.endUses.includes(g.key) ? " on" : ""}`} onClick={() => toggle("endUses", g.key)} aria-pressed={v.endUses.includes(g.key)}>
+            {name(g)}
+          </button>
+        ))}
+      </div>
+      <h3>{t("fform.performance")}</h3>
+      <div className="row">
+        {lists.performance.map((p) => (
+          <button type="button" key={p.key} className={`chip${v.performance.includes(p.key) ? " on" : ""}`} onClick={() => toggle("performance", p.key)} aria-pressed={v.performance.includes(p.key)}>
+            {name(p)}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+
+  const detailsFields = details.length > 0 && (
+    <div className="form-grid">
+      {details.map((f) => {
+        const value = v.attributes[f.key];
+        if (f.type === "bool") {
+          return (
+            <label key={f.key} className="check">
+              <input type="checkbox" checked={value === true} onChange={(e) => setAttr(f.key, e.target.checked ? true : undefined)} />
+              {f.options[0] ? loc(lang, f.options[0], "label") : loc(lang, f, "label")}
+            </label>
+          );
+        }
+        if (f.type === "yesno") {
+          return select(`f-d-${f.key}`, loc(lang, f, "label"), value === true ? "yes" : value === false ? "no" : null, (s) => setAttr(f.key, s === null ? undefined : s === "yes"),
+            [{ value: "yes", label: t("common.yes") }, { value: "no", label: t("common.no") }]);
+        }
+        if (f.type === "one") {
+          return <div key={f.key}>{select(`f-d-${f.key}`, loc(lang, f, "label"), typeof value === "string" ? value : null, (s) => setAttr(f.key, s ?? undefined), f.options.map((o) => ({ value: o.value, label: loc(lang, o, "label") })))}</div>;
+        }
+        const picked = Array.isArray(value) ? value : [];
+        return (
+          <fieldset key={f.key} className="field" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="label">{loc(lang, f, "label")}</legend>
+            {f.options.map((o) => (
+              <label key={o.value} className="check">
+                <input type="checkbox" checked={picked.includes(o.value)} onChange={() => setAttr(f.key, picked.includes(o.value) ? picked.filter((x) => x !== o.value) : [...picked, o.value])} />
+                {loc(lang, o, "label")}
+              </label>
+            ))}
+          </fieldset>
+        );
+      })}
+    </div>
+  );
+
   return (
     <form className="stack-lg" onSubmit={submit}>
       {notes && (notes.missing.length > 0 || notes.warnings.length > 0 || notes.typeCandidates.length > 1 || !!notes.uses?.suggested.length) && (
@@ -155,206 +391,54 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
           )}
         </section>
       )}
+
       <section className="panel section">
         <h2>{t("fform.basics")}</h2>
-        <div className="form-grid">
-          {input("f-name-en", t("fform.nameEn"), v.nameEn, (s) => set("nameEn", s), { required: true, dir: "ltr" })}
-          {input("f-name-ar", t("fform.nameAr"), v.nameAr, (s) => set("nameAr", s), { required: true, dir: "rtl" })}
-          {input("f-ref", t("fform.ref"), v.supplierRef, (s) => set("supplierRef", s), { required: true, dir: "ltr" })}
-          <div className="field">
-            <label htmlFor="f-type">{t("fform.type")} {badge("fabricTypeKey")}</label>
-            <select id="f-type" className="select" required value={v.fabricTypeKey} onChange={(e) => setV((s) => ({ ...s, fabricTypeKey: e.target.value, structureKey: null, attributes: {} }))}>
-              {lists.constructions.map((c) => {
-                const group = lists.fabricTypes.filter((x) => x.construction === c.key);
-                return group.length ? (
-                  <optgroup key={c.key} label={name(c)}>
-                    {group.map((x) => <option key={x.key} value={x.key}>{name(x)}</option>)}
-                  </optgroup>
-                ) : null;
-              })}
-            </select>
-            <span className="muted small">{t("fform.typeHint")}</span>
-          </div>
-          {select("f-structure", t("fform.structure"), v.structureKey, (s) => set("structureKey", s),
-            named(lists.structures.filter((x) => x.construction === type?.construction && x.key !== type?.structure)),
-            usualStructure ? t("fform.structureUsual", { name: name(usualStructure) }) : t("fform.structureNone"))}
-          {input("f-gsm", t("fform.gsm"), v.gsm, (s) => set("gsm", numOrNull(s)), { numeric: true })}
-          {input("f-width", t("fform.width"), v.widthCm, (s) => set("widthCm", numOrNull(s)), { numeric: true })}
-          {input("f-season", t("fform.season"), v.season, (s) => set("season", s || null))}
-          {knit
-            ? select("f-form", t("fform.widthForm"), v.widthForm, (s) => set("widthForm", s as FabricInput["widthForm"]), [{ value: "open", label: t("fform.open") }, { value: "tubular", label: t("fform.tubular") }])
-            : input("f-glm", t("fform.glm"), v.glm, (s) => set("glm", numOrNull(s)), { numeric: true })}
-        </div>
-        <div className="row">
-          <label className="check"><input type="checkbox" checked={v.isActive} onChange={(e) => set("isActive", e.target.checked)} />{t("fform.active")}</label>
-        </div>
+        {basicsPrimary}
+        {!strict && basicsExtra}
       </section>
 
-      <section className="panel section">
-        <h2>{t("fform.composition")} {badge("fibers")}</h2>
-        {fibers.map((f, i) => (
-          <div key={i} className="row">
-            <select className="select" style={{ maxWidth: 200 }} aria-label={t("fform.fiber")} value={f.fiber} onChange={(e) => setFibers(fibers.map((x, j) => (j === i ? { ...x, fiber: e.target.value } : x)))}>
-              {lists.fibers.map((x) => <option key={x.key} value={x.key}>{name(x)}</option>)}
-            </select>
-            <input className="input" style={{ maxWidth: 110 }} inputMode="decimal" required aria-label={t("fform.pct")} value={f.pct} onChange={(e) => setFibers(fibers.map((x, j) => (j === i ? { ...x, pct: e.target.value } : x)))} />
-            <span className="muted">%</span>
-            <label className="check"><input type="checkbox" checked={f.recycled} onChange={(e) => setFibers(fibers.map((x, j) => (j === i ? { ...x, recycled: e.target.checked } : x)))} />{t("fform.recycled")}</label>
-            {fibers.length > 1 && <button type="button" className="btn ghost small" aria-label="✕" onClick={() => setFibers(fibers.filter((_, j) => j !== i))}>✕</button>}
-          </div>
-        ))}
-        <div className="row">
-          <button type="button" className="btn small" onClick={() => setFibers([...fibers, { fiber: "elastane", pct: "", recycled: false }])}>{t("fform.addFiber")}</button>
-          <span className={Math.abs(total - 100) <= 0.5 ? "muted" : "error-text"}>{Math.abs(total - 100) <= 0.5 ? t("fform.total", { n: String(+total.toFixed(1)) }) : `${t("fform.total", { n: String(+total.toFixed(1)) })} · ${t("fform.totalOff")}`}</span>
-        </div>
-        <div className="form-grid">
-          {input("f-comp-en", `${t("fform.compText")} (EN)`, v.compositionEn, (s) => set("compositionEn", s), { dir: "ltr", hint: t("fform.compTextHint") })}
-          {input("f-comp-ar", `${t("fform.compText")} (AR)`, v.compositionAr, (s) => set("compositionAr", s), { dir: "rtl" })}
-        </div>
-      </section>
-
-      <section className="panel section">
-        <h2>{t("fform.look")}</h2>
-        <div className="form-grid">
-          {select("f-stretch", t("fform.stretch"), v.stretch, (s) => set("stretch", s as FabricInput["stretch"]),
-            [{ value: "none", label: t("fform.stretchNone") }, { value: "two_way", label: t("fform.stretch2") }, { value: "four_way", label: t("fform.stretch4") }], t("fform.stretchUnset"))}
-          {v.stretch && v.stretch !== "none" && input("f-stretch-pct", t("fform.stretchPct"), v.stretchPct, (s) => set("stretchPct", numOrNull(s)), { numeric: true })}
-          {select("f-finish", t("fform.finish"), v.finishStateKey, (s) => set("finishStateKey", s), named(lists.finishStates))}
-          {select("f-pattern", t("fform.pattern"), v.patternTypeKey, (s) => set("patternTypeKey", s), named(lists.patternTypes))}
-          {v.patternTypeKey && v.patternTypeKey !== "solid" && select("f-pattern-method", t("fform.patternMethod"), v.patternMethodKey, (s) => set("patternMethodKey", s), named(lists.patternMethods))}
-          {select("f-opacity", t("fform.opacity"), v.opacity, (s) => set("opacity", s as FabricInput["opacity"]),
-            [{ value: "sheer", label: t("fform.sheer") }, { value: "semi_opaque", label: t("fform.semi") }, { value: "opaque", label: t("fform.opaque") }])}
-          {select("f-drape", t("fform.drape"), v.drape, (s) => set("drape", s as FabricInput["drape"]),
-            [{ value: "high", label: t("fform.drapeHigh") }, { value: "medium", label: t("fform.drapeMed") }, { value: "low", label: t("fform.drapeLow") }])}
-          {input("f-shrinkage", t("fform.shrinkage"), v.shrinkagePct, (s) => set("shrinkagePct", numOrNull(s)), { numeric: true })}
-          {select("f-origin", t("fform.origin"), v.originCountry, (s) => set("originCountry", s), named(lists.countries))}
-          {input("f-care", t("fform.care"), v.careInstructions, (s) => set("careInstructions", s || null))}
-        </div>
-        <div className="row">
-          <label className="check"><input type="checkbox" checked={v.sanforized} onChange={(e) => set("sanforized", e.target.checked)} />{t("fform.sanforized")}</label>
-        </div>
-      </section>
-
-      <section className="panel section">
-        <h2>{t("fform.selling")}</h2>
-        <div className="form-grid">
-          {select("f-unit", t("fform.unit"), v.offer.unit, (s) => setOffer("unit", (s ?? "m") as FabricInput["offer"]["unit"]),
-            [{ value: "m", label: t("unit.m") }, { value: "kg", label: t("unit.kg") }, { value: "roll", label: t("fform.unitRoll") }], null)}
-          {input("f-roll", t("fform.roll"), v.offer.rollSize, (s) => setOffer("rollSize", numOrNull(s)), { numeric: true, required: v.offer.unit === "roll" })}
-          {v.offer.unit === "roll" && select("f-roll-unit", t("fform.rollUnit"), v.offer.rollSizeUnit, (s) => setOffer("rollSizeUnit", s as "m" | "kg" | null),
-            [{ value: "m", label: t("unit.m") }, { value: "kg", label: t("unit.kg") }])}
-          {input("f-moq", `${t("fform.moq")} (${unitLabel})`, moq, (s) => { setMoq(s); setOffer("moq", Number(s) || 0); }, { numeric: true, required: strict, hint: strict ? t("fform.moqHint") : undefined })}
-          {input("f-stock", `${t("fform.stock")} (${unitLabel})`, v.offer.stockQty, (s) => setOffer("stockQty", numOrNull(s)), { numeric: true, required: strict })}
-          <div className="field">
-            <label htmlFor="f-availability">{t("fform.availability")} {fromDefaults("f-availability")}</label>
-            <select id="f-availability" className="select" required={strict} value={v.offer.availability ?? ""} onChange={(e) => setOffer("availability", (e.target.value || null) as FabricInput["offer"]["availability"])}>
-              <option value="">—</option>
-              {(["in_stock", "made_to_order", "out_of_stock"] as const).map((x) => <option key={x} value={x}>{t(`availability.${x}`)}</option>)}
-            </select>
-          </div>
-          {select("f-supply", t("fform.supply"), v.offer.repeatSupply, (s) => setOffer("repeatSupply", (s ?? "regular") as FabricInput["offer"]["repeatSupply"]),
-            (["regular", "limited", "leftover"] as const).map((x) => ({ value: x, label: t(`supply.${x}`) })), null)}
-          {input("f-lead-min", t("fform.leadMin"), v.offer.leadDaysMin, (s) => setOffer("leadDaysMin", numOrNull(s)), { numeric: true })}
-          {input("f-lead-max", t("fform.leadMax"), v.offer.leadDaysMax, (s) => setOffer("leadDaysMax", numOrNull(s)), { numeric: true })}
-          {v.offer.customColor && input("f-custom-moq", t("fform.customColorMoq"), v.offer.customColorMoq, (s) => setOffer("customColorMoq", numOrNull(s)), { numeric: true })}
-        </div>
-        <div className="row">
-          <label className="check"><input type="checkbox" checked={v.offer.customColor} onChange={(e) => setOffer("customColor", e.target.checked)} />{t("fform.customColor")}</label>
-        </div>
-        <h3>{t("fform.prices")}</h3>
-        {tiers.map((tier, i) => (
-          <div key={i} className="row">
-            <input className="input" style={{ maxWidth: 160 }} inputMode="decimal" required placeholder={t("fform.tierMin")} aria-label={t("fform.tierMin")} value={tier.minQty} onChange={(e) => setTiers(tiers.map((x, j) => (j === i ? { ...x, minQty: e.target.value } : x)))} />
-            <span className="muted">{unitLabel} →</span>
-            <input className="input" style={{ maxWidth: 220 }} inputMode="decimal" placeholder={t("fform.tierPrice")} aria-label={t("fform.tierPrice")} value={tier.price} onChange={(e) => setTiers(tiers.map((x, j) => (j === i ? { ...x, price: e.target.value } : x)))} />
-            <span className="muted">{t("common.egp")}</span>
-            {tiers.length > 1 && <button type="button" className="btn ghost small" aria-label="✕" onClick={() => setTiers(tiers.filter((_, j) => j !== i))}>✕</button>}
-          </div>
-        ))}
-        <div><button type="button" className="btn small" onClick={() => setTiers([...tiers, { minQty: "", price: "" }])}>{t("fform.addTier")}</button></div>
-        <h3>{t("fform.samples")}</h3>
-        <div className="row">
-          {SAMPLE_KINDS.map((k) => (
-            <label key={k} className="check">
-              <input type="checkbox" checked={v.samples.includes(k)} onChange={() => set("samples", v.samples.includes(k) ? v.samples.filter((x) => x !== k) : [...v.samples, k])} />
-              {t(`fform.sample.${k}`)}
-            </label>
-          ))}
-        </div>
-      </section>
-
-      <section className="panel section">
-        <h2>{t("fform.colours")} {badge("colorKeys")}</h2>
-        <div className="row">
-          {lists.colors.map((c) => (
-            <button type="button" key={c.key} className={`chip${v.colorKeys.includes(c.key) ? " on" : ""}`} onClick={() => toggle("colorKeys", c.key)} aria-pressed={v.colorKeys.includes(c.key)}>
-              <span className="swatch" style={{ background: c.swatch }} />
-              {name(c)}
-              {v.colorKeys.includes(c.key) && v.colorCodes[c.key] && <span className="muted small ltr"> · {v.colorCodes[c.key]}</span>}
-              {v.limitedColors.includes(c.key) && <span className="muted small"> · Limited</span>}
-            </button>
-          ))}
-        </div>
-        <h2>{t("fform.garments")} {badge("endUses")}</h2>
-        <div className="row">
-          {lists.garments.map((g) => (
-            <button type="button" key={g.key} className={`chip${v.endUses.includes(g.key) ? " on" : ""}`} onClick={() => toggle("endUses", g.key)} aria-pressed={v.endUses.includes(g.key)}>
-              {name(g)}
-            </button>
-          ))}
-        </div>
-        <h2>{t("fform.performance")}</h2>
-        <div className="row">
-          {lists.performance.map((p) => (
-            <button type="button" key={p.key} className={`chip${v.performance.includes(p.key) ? " on" : ""}`} onClick={() => toggle("performance", p.key)} aria-pressed={v.performance.includes(p.key)}>
-              {name(p)}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {details.length > 0 && (
-        <section className="panel section">
-          <h2>{t("fform.details")}</h2>
-          <div className="form-grid">
-            {details.map((f) => {
-              const value = v.attributes[f.key];
-              if (f.type === "bool") {
-                return (
-                  <label key={f.key} className="check">
-                    <input type="checkbox" checked={value === true} onChange={(e) => setAttr(f.key, e.target.checked ? true : undefined)} />
-                    {f.options[0] ? loc(lang, f.options[0], "label") : loc(lang, f, "label")}
-                  </label>
-                );
-              }
-              if (f.type === "yesno") {
-                return select(`f-d-${f.key}`, loc(lang, f, "label"), value === true ? "yes" : value === false ? "no" : null, (s) => setAttr(f.key, s === null ? undefined : s === "yes"),
-                  [{ value: "yes", label: t("common.yes") }, { value: "no", label: t("common.no") }]);
-              }
-              if (f.type === "one") {
-                return <div key={f.key}>{select(`f-d-${f.key}`, loc(lang, f, "label"), typeof value === "string" ? value : null, (s) => setAttr(f.key, s ?? undefined), f.options.map((o) => ({ value: o.value, label: loc(lang, o, "label") })))}</div>;
-              }
-              const picked = Array.isArray(value) ? value : [];
-              return (
-                <fieldset key={f.key} className="field" style={{ border: 0, padding: 0, margin: 0 }}>
-                  <legend className="label">{loc(lang, f, "label")}</legend>
-                  {f.options.map((o) => (
-                    <label key={o.value} className="check">
-                      <input type="checkbox" checked={picked.includes(o.value)} onChange={() => setAttr(f.key, picked.includes(o.value) ? picked.filter((x) => x !== o.value) : [...picked, o.value])} />
-                      {loc(lang, o, "label")}
-                    </label>
-                  ))}
-                </fieldset>
-              );
-            })}
-          </div>
-        </section>
+      {strict ? (
+        <>
+          {sellingSection}
+          {compositionSection}
+          <details className="panel">
+            <summary className="upload-summary">
+              <b>{t("pdf.moreSpecs")}</b>
+              <span className="muted small">{t("pdf.moreSpecsHint")}</span>
+            </summary>
+            <div className="stack-lg" style={{ marginTop: 16 }}>
+              <div className="section">{basicsExtra}</div>
+              <div className="section"><h3>{t("fform.look")}</h3>{lookFields}</div>
+              <div className="section">{tagsFields}</div>
+              {detailsFields && <div className="section"><h3>{t("fform.details")}</h3>{detailsFields}</div>}
+            </div>
+          </details>
+        </>
+      ) : (
+        <>
+          {compositionSection}
+          <section className="panel section">
+            <h2>{t("fform.look")}</h2>
+            {lookFields}
+          </section>
+          {sellingSection}
+          <section className="panel section">{tagsFields}</section>
+          {detailsFields && (
+            <section className="panel section">
+              <h2>{t("fform.details")}</h2>
+              {detailsFields}
+            </section>
+          )}
+        </>
       )}
 
-      {error && <div className="error-text" role="alert">{error}</div>}
-      <div className="row">
-        <button className="btn primary" disabled={busy}>{busy ? t("common.saving") : t(strict ? "pdf.confirm" : "common.save")}</button>
-        <button type="button" className="btn" onClick={() => (onCancel ? onCancel() : router.back())}>{t("common.cancel")}</button>
+      <div className={strict ? "draft-save-bar" : "stack"}>
+        {error && <div className="error-text" role="alert">{error}</div>}
+        <div className="row">
+          <button className="btn primary" disabled={busy}>{busy ? t("common.saving") : t(strict ? "pdf.confirm" : "common.save")}</button>
+          <button type="button" className="btn" onClick={() => (onCancel ? onCancel() : router.back())}>{t("common.cancel")}</button>
+        </div>
       </div>
     </form>
   );

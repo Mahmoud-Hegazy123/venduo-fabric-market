@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { CatalogPdfImport } from "@/components/venduo/CatalogPdfImport";
-import { ImportPanel } from "@/components/venduo/ImportPanel";
 import { loc } from "@/lib/i18n";
 import { getT } from "@/server/i18n";
 import { formLists, getSupplier } from "@/server/services/catalog";
@@ -20,7 +19,6 @@ export default async function ImportPage({ params }: PageProps<"/venduo/supplier
       </nav>
       <h1>{t("import.title")} · {loc(lang, supplier, "name")}</h1>
       <CatalogPdfImport supplierId={supplier.id} lists={lists} enabled={geminiConfigured()} imports={imports.map((i) => ({ ...i, createdAt: i.createdAt.toISOString() }))} />
-      <ImportPanel supplierId={supplier.id} />
     </div>
   );
 }

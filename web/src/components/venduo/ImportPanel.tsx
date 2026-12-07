@@ -1,19 +1,27 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api-client";
 import type { ImportResult } from "@/server/services/catalog-import";
 import { useI18n } from "../I18nProvider";
 
 /** Excel catalog upload: preview first, then save the valid rows. */
-export function ImportPanel({ supplierId }: { supplierId: number }) {
+export function ImportPanel({ supplierId, embedded = false }: { supplierId: number; embedded?: boolean }) {
   const { t } = useI18n();
   const router = useRouter();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function pick(f: File | null) {
+    setFile(f);
+    setResult(null);
+    setError(null);
+  }
 
   async function send(commit: boolean) {
     if (!file) return;
@@ -36,17 +44,45 @@ export function ImportPanel({ supplierId }: { supplierId: number }) {
 
   return (
     <div className="stack-lg">
-      <div className="panel section">
-        <p className="muted">{t("import.steps")}</p>
-        <div><a className="btn" href="/api/venduo/import-template" download>{t("import.template")}</a></div>
-        <div className="field">
-          <label htmlFor="imp-file">{t("import.choose")}</label>
-          <input id="imp-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setResult(null); }} />
+      <div className={embedded ? "section" : "panel section"}>
+        <div className="between">
+          <p className="muted small">{t("import.steps")}</p>
+          <a className="btn small" href="/api/venduo/import-template" download>{t("import.template")}</a>
+        </div>
+        <div
+          className={`upload-dropzone${dragging ? " dragging" : ""}${busy ? " disabled" : ""}`}
+          onDragOver={(e) => { e.preventDefault(); if (!busy) setDragging(true); }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            if (busy) return;
+            const dropped = e.dataTransfer.files?.[0];
+            if (dropped) pick(dropped);
+          }}
+          onClick={() => { if (!busy) inputRef.current?.click(); }}
+          role="button"
+          tabIndex={busy ? -1 : 0}
+          onKeyDown={(e) => { if (!busy && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); inputRef.current?.click(); } }}
+        >
+          <input
+            ref={inputRef}
+            id="imp-file"
+            type="file"
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            hidden
+            disabled={busy}
+            onChange={(e) => { pick(e.target.files?.[0] ?? null); e.target.value = ""; }}
+          />
+          <span className="upload-dropzone-icon" aria-hidden="true">📊</span>
+          <strong className="upload-dropzone-title">{dragging ? t("pdf.drop.release") : file ? file.name : t("pdf.drop.excelTitle")}</strong>
+          <span className="muted small">{t("import.choose")}</span>
+          <span className="btn small">{t("pdf.drop.excelBtn")}</span>
         </div>
         <div className="row">
-          <button className="btn" disabled={!file || busy} onClick={() => send(false)}>{t("import.preview")}</button>
+          <button type="button" className="btn" disabled={!file || busy} onClick={() => send(false)}>{t("import.preview")}</button>
           {result && !result.committed && valid > 0 && (
-            <button className="btn primary" disabled={busy} onClick={() => send(true)}>{t("import.commit", { n: valid })}</button>
+            <button type="button" className="btn primary" disabled={busy} onClick={() => send(true)}>{t("import.commit", { n: valid })}</button>
           )}
         </div>
         {error && <div className="error-text" role="alert">{error}</div>}
