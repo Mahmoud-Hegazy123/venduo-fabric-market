@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, ApiError } from "@/lib/api-client";
-import type { SupplierInput } from "@/lib/catalog-input";
+import { slugify, type SupplierInput } from "@/lib/catalog-input";
 import { useI18n } from "../I18nProvider";
 
 const EMPTY: SupplierInput = {
@@ -18,14 +18,33 @@ export function SupplierForm({ supplierId, initial }: { supplierId?: number; ini
   const [v, setV] = useState<SupplierInput>(initial ?? EMPTY);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const set = <K extends keyof SupplierInput>(k: K, value: SupplierInput[K]) => setV((s) => ({ ...s, [k]: value }));
+  const set = <K extends keyof SupplierInput>(k: K, value: SupplierInput[K]) => setV((s) => ({
+    ...s,
+    [k]: value,
+    // A new supplier's link follows its English name until the link is typed by hand.
+    ...(k === "nameEn" && !supplierId && s.slug === slugify(s.nameEn) ? { slug: slugify(String(value)) } : {}),
+  }));
   const text = (k: "slug" | "nameEn" | "nameAr" | "areaEn" | "areaAr" | "specialtyEn" | "specialtyAr", label: string, required = false, dir?: "ltr" | "rtl") => (
     <div className="field">
       <label htmlFor={`s-${k}`}>{label}</label>
       <input id={`s-${k}`} className="input" dir={dir} required={required} value={v[k]} onChange={(e) => set(k, e.target.value)} />
     </div>
   );
-  const intOrNull = (s: string) => (s === "" ? null : Math.round(Number(s)));
+  const intOrNull = (s: string) => {
+    const n = Number(s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).trim());
+    return s.trim() === "" || !Number.isFinite(n) ? null : Math.round(n);
+  };
+  const labels: Record<string, string> = {
+    slug: t("sform.slug"), nameEn: t("sform.nameEn"), nameAr: t("sform.nameAr"), type: t("sform.type"), foundedYear: t("sform.founded"),
+    replyHours: t("sform.reply"), logo: t("sform.logo"),
+  };
+  /** The server's message, naming the fields it refused. */
+  const errorText = (err: unknown) => {
+    if (!(err instanceof ApiError)) return t("common.error");
+    const fields = (err.details as { fieldErrors?: Record<string, string[]> } | undefined)?.fieldErrors ?? {};
+    const parts = Object.entries(fields).map(([k, msgs]) => `${labels[k] ?? k}: ${msgs[0]}`);
+    return parts.length ? parts.join(" · ") : err.message;
+  };
   const [logoBusy, setLogoBusy] = useState(false);
   /** A logo picked from the computer: made square-ish and small (512 px), stored, and its address kept. */
   async function uploadLogo(file: File) {
@@ -65,7 +84,7 @@ export function SupplierForm({ supplierId, initial }: { supplierId?: number; ini
         router.push(`/venduo/suppliers/${supplier.id}`);
       }
     } catch (err) {
-      setMessage({ ok: false, text: err instanceof ApiError ? err.message : t("common.error") });
+      setMessage({ ok: false, text: errorText(err) });
     } finally {
       setBusy(false);
     }

@@ -4,8 +4,14 @@ import { z } from "zod";
 
 const optionalNumber = z.number().finite().nonnegative().nullable().optional();
 
+/** A link-safe form of a name: lowercase English letters, numbers and single dashes. */
+export function slugify(s: string) {
+  return s.trim().toLowerCase().replace(/[\s_]+/g, "-").replace(/[^a-z0-9-]/g, "").replace(/-+/g, "-").replace(/^-|-$/g, "");
+}
+
 export const supplierInput = z.object({
-  slug: z.string().trim().regex(/^[a-z0-9-]+$/, "Use lowercase letters, numbers and dashes").min(2),
+  // Typed freely ("Alwan Textiles") and kept as an address part ("alwan-textiles").
+  slug: z.string().transform(slugify).pipe(z.string().min(2, "Use at least two English letters or numbers")),
   nameEn: z.string().trim().min(1),
   nameAr: z.string().trim().min(1),
   type: z.enum(["mill", "trader"]),
