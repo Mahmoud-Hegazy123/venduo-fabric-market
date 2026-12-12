@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { FabricActiveToggle } from "@/components/venduo/FabricActiveToggle";
 import { FabricDeleteButton } from "@/components/venduo/FabricDeleteButton";
 import { SupplierForm } from "@/components/venduo/SupplierForm";
+import { SupplierTerms } from "@/components/venduo/SupplierTerms";
 import { formatDate, formatNumber, loc } from "@/lib/i18n";
 import { NotFoundError } from "@/server/errors";
 import { getT } from "@/server/i18n";
@@ -36,6 +37,13 @@ export default async function SupplierPage({ params }: PageProps<"/venduo/suppli
           <Link href={`/venduo/suppliers/${id}/fabrics/new`} className="btn primary">{t("suppliers.addFabric")}</Link>
         </div>
       </div>
+
+      <SupplierTerms
+        supplierId={id}
+        count={fabrics.length}
+        // The unit most of the range is sold in, for the field labels.
+        unitLabel={fabrics.filter((f) => f.unit === "m").length > fabrics.length / 2 ? t("unit.m") : t("unit.kg")}
+      />
 
       <section className="section">
         <h2>{t("suppliers.catalog")} · {t("suppliers.fabrics", { n: fabrics.length })}</h2>

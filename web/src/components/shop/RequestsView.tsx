@@ -82,6 +82,7 @@ export function RequestsView({ requests }: { requests: BrandRequestCard[] }) {
             return (
               <span key={it.fabricId} className="ritem" role="link" tabIndex={0} style={{ cursor: "pointer" }} onClick={() => router.push(`/brand/fabrics/${it.fabricId}`)}>
                 <span className={`sw ${f?.sw ?? ""}`} />{pick(lang, it)}{it.color ? ` · ${pick(lang, it.color)}${it.colorCode ? ` ${it.colorCode}` : ""}` : ""}
+                {it.trimOf ? ` · ${fmt(it.quantity ?? 0)} ${t(it.unit)} · ${t("Same colour as the fabric")}` : ""}
               </span>
             );
           })}

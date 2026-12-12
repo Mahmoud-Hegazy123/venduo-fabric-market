@@ -1,6 +1,7 @@
 import { eq, notInArray, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
 import * as REF from "@/db/reference-data";
+import { relinkTrims } from "./fabric-write";
 
 /*
  * The platform reference lists (fibres, fabric types, structures, finishes, sections…) are kept in
@@ -77,5 +78,9 @@ export async function syncReferenceData(tx: Exec) {
 }
 
 export async function syncReference() {
-  await db.transaction((tx) => syncReferenceData(tx));
+  await db.transaction(async (tx) => {
+    await syncReferenceData(tx);
+    // Trim rules live in code (lib/trims), so stored links follow them after every deploy.
+    for (const { id } of await tx.select({ id: S.suppliers.id }).from(S.suppliers)) await relinkTrims(tx, id);
+  });
 }

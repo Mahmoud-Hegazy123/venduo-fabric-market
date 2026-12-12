@@ -7,6 +7,7 @@ import type { FabricInput } from "@/lib/catalog-input";
 import { loc } from "@/lib/i18n";
 import type { Source, Warning } from "@/lib/fabric-inference";
 import type { FormLists } from "@/server/services/catalog";
+import { TRIM_TYPES } from "@/lib/trims";
 import { useI18n } from "../I18nProvider";
 
 /** Section filter keys that are fabric fields (set elsewhere in the form), not type details. */
@@ -92,6 +93,8 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
   const usualStructure = lists.structures.find((x) => x.key === type?.structure);
   const details = (lists.sections.find((x) => x.types.includes(v.fabricTypeKey))?.filters ?? []).filter((f) => !FIELD_KEYS.has(f.key));
   const total = fibers.reduce((sum, f) => sum + (Number(f.pct) || 0), 0);
+  // A trim (rib, derby, collars and cuffs) can be saved before its supplier states the composition.
+  const trim = TRIM_TYPES.includes(v.fabricTypeKey);
   const unitLabel = v.offer.unit === "roll" ? t("fform.unitRoll") : t(v.offer.unit === "kg" ? "unit.kg" : "unit.m");
   const name = (x: { nameEn: string; nameAr: string }) => loc(lang, x, "name");
 
@@ -194,7 +197,11 @@ export function FabricForm({ supplierId, fabricId, initial, lists, notes, onSave
       ))}
       <div className="row">
         <button type="button" className="btn small" onClick={() => setFibers([...fibers, { fiber: "elastane", pct: "", recycled: false }])}>{t("fform.addFiber")}</button>
-        <span className={Math.abs(total - 100) <= 0.5 ? "muted" : "error-text"}>{Math.abs(total - 100) <= 0.5 ? t("fform.total", { n: String(+total.toFixed(1)) }) : `${t("fform.total", { n: String(+total.toFixed(1)) })} · ${t("fform.totalOff")}`}</span>
+        {trim && !fibers.some((f) => f.pct !== "") ? (
+          <span className="muted">{t("fform.trimComposition")}</span>
+        ) : (
+          <span className={Math.abs(total - 100) <= 0.5 ? "muted" : "error-text"}>{Math.abs(total - 100) <= 0.5 ? t("fform.total", { n: String(+total.toFixed(1)) }) : `${t("fform.total", { n: String(+total.toFixed(1)) })} · ${t("fform.totalOff")}`}</span>
+        )}
       </div>
       {strict ? (
         <details className="form-disclosure">

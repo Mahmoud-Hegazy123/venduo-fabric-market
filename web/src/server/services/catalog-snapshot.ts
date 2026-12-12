@@ -36,7 +36,7 @@ export function classification(shares: FiberShare[], stated: { stretch: CatalogF
 }
 
 export async function getCatalogSnapshot(): Promise<Catalog> {
-  const [fabricRows, offerRows, tierRows, variantRows, fiberRows, endUseRows, perfRows, sampleRows, secs, secTypes, sups, cols, gars, popular, ref, mediaRows] = await Promise.all([
+  const [fabricRows, offerRows, tierRows, variantRows, fiberRows, endUseRows, perfRows, sampleRows, secs, secTypes, sups, cols, gars, popular, ref, mediaRows, trimRows] = await Promise.all([
     db
       .select({ f: fabrics, sup: suppliers.slug, construction: fabricTypes.constructionKey, typeStructure: fabricTypes.structureKey })
       .from(fabrics)
@@ -70,7 +70,12 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
       .leftJoin(fabricVariants, eq(fabricVariants.id, fabricMedia.variantId))
       .leftJoin(colors, eq(colors.id, fabricVariants.colorId))
       .orderBy(asc(fabricMedia.sort), asc(fabricMedia.id)),
+    db.select({ fabricId: schema.fabricTrims.fabricId, trimId: schema.fabricTrims.trimId }).from(schema.fabricTrims).orderBy(asc(schema.fabricTrims.trimId)),
   ]);
+  const listed = new Set(fabricRows.map((r) => r.f.id));
+  const trimsOf = new Map<number, number[]>();
+  // Only trims brands can see: active, from an active supplier.
+  for (const t of trimRows) if (listed.has(t.trimId)) trimsOf.set(t.fabricId, [...(trimsOf.get(t.fabricId) ?? []), t.trimId]);
 
   const now = Date.now();
   const group = <T extends { fabricId: number }>(rows: T[]) => {
@@ -110,8 +115,9 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
       gsm: f.gsm ?? 0,
       w: f.widthCm ?? 0,
       // The supplier's own wording when there is one; it can carry details like "combed".
-      compEn: f.compositionEn,
-      compAr: f.compositionAr,
+      // A trim may be listed before its supplier states the composition.
+      compEn: f.compositionEn || "The supplier confirms the composition",
+      compAr: f.compositionAr || "الخامة هيأكدها المورد",
       p: (tiersOf.get(offer.id) ?? []).map(({ minQty, price }) => ({ minQty, price })),
       moq: offer.moq,
       roll: offer.rollSize ?? (rollUnit === "kg" ? 25 : 50),
@@ -135,6 +141,8 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
         return acc;
       }, {}),
       previews: (mediaOf.get(f.id) ?? []).filter((m) => m.source === "generated").map((m) => m.url),
+      // Each supplier colour's chip cut from the catalog: shown for a colour that has no photo of its own.
+      chips: Object.fromEntries((mediaOf.get(f.id) ?? []).filter((m) => m.kind === "chip" && m.variantId).map((m) => [m.variantId!, m.url])),
       modelPhotos: (mediaOf.get(f.id) ?? []).filter((m) => !m.colorKey && m.kind === "model").map((m) => m.url),
       media: (mediaOf.get(f.id) ?? []).map((m) => ({ url: m.url, kind: m.kind, variantId: m.variantId, colorKey: m.colorKey, generated: m.source === "generated", supplierCode: m.code })),
       stock: offer.stockQty,
@@ -156,6 +164,7 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
       performance: (perfOf.get(f.id) ?? []).map((p) => p.propertyKey),
       offerId: offer.id,
       leadDays: [offer.leadDaysMin, offer.leadDaysMax] as [number | null, number | null],
+      trims: trimsOf.get(f.id) ?? [],
     };
     return [{ ...fabric, facets: facetsOf(fabric) }];
   });

@@ -148,3 +148,40 @@ export async function setFabricActive(user: CurrentUser, id: number, isActive: b
   await db.update(fabrics).set({ isActive }).where(eq(fabrics.id, id));
   return { id, isActive };
 }
+
+export type SupplierTerms = {
+  /** In each fabric's own sale unit; 0 = no minimum. Left out = unchanged. */
+  moq?: number;
+  /** What one roll holds, in each fabric's sale unit (kg or m). Null clears it. Left out = unchanged. */
+  rollSize?: number | null;
+  /** The sample kinds every fabric offers; [] = no samples. Left out = unchanged. */
+  samples?: ("swatch" | "hanger" | "metre" | "yardage")[];
+};
+
+/**
+ * Sets the same sales terms on every fabric of a supplier at once (its minimum order, roll size and
+ * samples), as a supplier states them for its whole range. Prices and colours are not touched.
+ */
+export async function applySupplierTerms(user: CurrentUser, supplierId: number, terms: SupplierTerms) {
+  assertCanManage(user, await getSupplier(supplierId));
+  const ids = (await db.select({ id: fabrics.id }).from(fabrics).where(eq(fabrics.supplierId, supplierId))).map((r) => r.id);
+  if (!ids.length) return { fabrics: 0 };
+  await db.transaction(async (tx) => {
+    const offers = and(inArray(fabricOffers.fabricId, ids), eq(fabricOffers.kind, "ready"));
+    if (terms.moq !== undefined) await tx.update(fabricOffers).set({ moq: terms.moq, updatedAt: new Date() }).where(offers);
+    if (terms.rollSize !== undefined) {
+      // A fabric sold by the roll keeps its unit; the roll's size is in the unit it is sold by otherwise.
+      await tx.update(fabricOffers).set({
+        rollSize: terms.rollSize,
+        rollSizeUnit: terms.rollSize === null ? null : sql`case when ${fabricOffers.unit} = 'roll' then ${fabricOffers.rollSizeUnit} else ${fabricOffers.unit}::text::fabric_unit end`,
+        updatedAt: new Date(),
+      }).where(and(offers, terms.rollSize === null ? sql`${fabricOffers.unit} <> 'roll'` : undefined));
+    }
+    if (terms.samples !== undefined) {
+      await tx.delete(schema.sampleOptions).where(inArray(schema.sampleOptions.fabricId, ids));
+      const kinds = [...new Set(terms.samples)];
+      if (kinds.length) await tx.insert(schema.sampleOptions).values(ids.flatMap((fabricId) => kinds.map((kind, sort) => ({ fabricId, kind, sort }))));
+    }
+  });
+  return { fabrics: ids.length };
+}

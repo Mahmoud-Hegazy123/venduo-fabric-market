@@ -76,6 +76,8 @@ export class CatalogIndex {
  */
 export function photoOf(idx: CatalogIndex, f: CatalogFabric, colors: string[] = []) {
   for (const c of colors) if (f.colorPhotos[c]?.length) return f.colorPhotos[c][0];
+  // A colour asked for without a photo: its catalog chip, which is that colour, before another colour's photo.
+  for (const c of colors) { const chip = f.variants.map((v) => v.key === c ? f.chips[v.id] : undefined).find(Boolean); if (chip) return chip; }
   return realColourPhotos(f)[0] || f.photos[0] || Object.values(f.colorPhotos)[0]?.[0] || (f.section && idx.section(f.section)?.image) || "/fabrics/cotton.webp";
 }
 
@@ -92,10 +94,13 @@ export function photosFor(f: CatalogFabric, color: string | null) {
 
 /**
  * Photos for one supplier colour: its own (a real photo or a colour preview), then the model photos.
- * A colour without photos of its own shows the fabric's general photos, never another shade's.
+ * A colour without photos of its own shows its catalog chip, else the fabric's general photos, never another shade's.
  */
 export function photosForVariant(f: CatalogFabric, variantId: number | null) {
   const own = variantId ? f.variantPhotos[variantId] ?? [] : [];
+  // No photo of its own: the colour's catalog chip, so the brand sees the colour it picked.
+  const chip = variantId ? f.chips[variantId] : undefined;
+  if (!own.length && chip) return [chip, ...f.modelPhotos];
   if (!own.length) return photosFor(f, null);
   return [...own, ...f.modelPhotos.filter((u) => !own.includes(u))];
 }

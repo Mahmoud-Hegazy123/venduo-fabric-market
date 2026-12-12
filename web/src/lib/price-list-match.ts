@@ -5,7 +5,7 @@
  */
 
 /** A fabric or draft a row can match. */
-export type MatchTarget = { kind: "fabric" | "draft"; id: number; nameAr: string; nameEn: string; supplierRef: string | null; gsm: number | null; widthCm: number | null; price: number | null };
+export type MatchTarget = { kind: "fabric" | "draft"; id: number; nameAr: string; nameEn: string; supplierRef: string | null; gsm: number | null; widthCm: number | null; price: number | null; isTrim?: boolean };
 export type RowMatch = { kind: "fabric" | "draft"; id: number; name: string; confidence: "exact" | "fuzzy"; score: number; currentPrice: number | null } | null;
 
 // Common Egyptian spellings of the same fabric word, read as one.

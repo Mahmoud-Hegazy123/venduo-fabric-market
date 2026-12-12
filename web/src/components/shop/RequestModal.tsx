@@ -42,6 +42,11 @@ export function RequestModal({
     const v = x.variants.find((y) => y.id === colours[x.id]);
     return { fabricId: x.id, colorId: v ? colorId(v.key) : null, variantId: v?.id ?? null };
   };
+  // Trims sold with the fabric in its colour (rib, derby, collars and cuffs): ticked ones go in the same
+  // request, in the colour picked for the fabric, each with its own quantity.
+  const trims = type === "sample" ? [] : f.trims.map((id) => idx.fabric(id)).filter((x): x is NonNullable<typeof x> => !!x);
+  const [trimQty, setTrimQty] = useState<Record<number, string>>({});
+  const [trimOn, setTrimOn] = useState<Record<number, boolean>>({});
   const [size, setSize] = useState(SIZES[0]);
   const [addr, setAddr] = useState(t("Nour Studio, Nasr City, Cairo"));
   const [qty, setQty] = useState(String(ctx.qty ?? (sharedQty || last?.quantity || "")));
@@ -87,7 +92,10 @@ export function RequestModal({
       body = { type, items, sampleSize: size, deliveryAddress: addr, note };
     } else {
       if (!(q > 0)) { toast(t("Enter a quantity")); return; }
-      body = { type, items: [itemOf(f)], quantity: q, neededBy: type === "quote" ? null : need || null, note, sourceRequestId: ctx.sourceRequestId ?? null };
+      const main = itemOf(f);
+      const extra = trims.filter((x) => trimOn[x.id]).map((x) => ({ fabricId: x.id, variantId: main.variantId, colorId: main.colorId, quantity: +trimQty[x.id] > 0 ? +trimQty[x.id] : null, trimOf: f.id }));
+      if (extra.some((x) => x.quantity === null)) { toast(t("Enter a quantity")); return; }
+      body = { type, items: [main, ...extra], quantity: q, neededBy: type === "quote" ? null : need || null, note, sourceRequestId: ctx.sourceRequestId ?? null };
     }
     setBusy(true);
     try {
@@ -164,6 +172,24 @@ export function RequestModal({
                 {colourSelect(f, { id: "rCol" })}
               </div>
             </div>
+            {trims.length > 0 && (
+              <div className="field">
+                <label>{t("Matching trims, same colour")}</label>
+                <div className="pick">
+                  {trims.map((x) => {
+                    const price = x.p[0]?.price;
+                    return (
+                      <label key={x.id} className="pickrow">
+                        <input type="checkbox" checked={!!trimOn[x.id]} onChange={(e) => setTrimOn({ ...trimOn, [x.id]: e.target.checked })} />
+                        <span className={`sw ${x.sw}`} />
+                        <span>{pick(lang, x)}<small>{t("Same colour as the fabric")}{price != null ? ` · ${t("EGP")} ${fmt(price)}/${t(x.unit)}` : ""}</small></span>
+                        <input type="number" min={1} aria-label={`${t("Quantity of this trim")} · ${pick(lang, x)}`} placeholder={t(x.unit)} disabled={!trimOn[x.id]} value={trimQty[x.id] ?? ""} onChange={(e) => setTrimQty({ ...trimQty, [x.id]: e.target.value })} style={{ width: 90 }} />
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             {type !== "quote" && (
               <div className="field">
                 <label htmlFor="rNeed">{t("Needed by")}</label>

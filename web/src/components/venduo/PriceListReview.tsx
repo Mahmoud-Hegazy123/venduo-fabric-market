@@ -18,8 +18,8 @@ export type Match = { kind: "fabric" | "draft"; id: number; name: string; confid
 type Action = "update_fabric" | "update_draft" | "create_draft" | "skip";
 type Result = { updatedFabrics: number[]; updatedDrafts: number[]; createdDrafts: number[]; skipped: number; errors: string[] };
 
-/** A row worth a new draft: a fabric (not a trim) with at least some details. */
-const hasSpecs = (r: Row) => !r.isAccessory && !!(r.compositionText || r.gsm || r.weightOz || r.widthCm);
+/** A row worth a new draft: a trim (rib, derby, collars and cuffs, sold beside the fabrics), or a fabric with at least some details. */
+const hasSpecs = (r: Row) => r.isAccessory || !!(r.compositionText || r.gsm || r.weightOz || r.widthCm);
 
 /**
  * Reviewing a supplier price list: the displayed column, the list's terms, and one row per item with
@@ -31,7 +31,7 @@ export function PriceListReview({ importId, list, matches, onApplied }: { import
   const [grade, setGrade] = useState(list.defaultGradeKey ?? list.columns[0]?.key ?? "regular");
   const actionOf = (i: number): Action => (matches[i]?.kind === "fabric" ? "update_fabric" : matches[i]?.kind === "draft" ? "update_draft" : hasSpecs(list.rows[i]) ? "create_draft" : "skip");
   const [rows, setRows] = useState<{ on: boolean; action: Action; price: number | null }[]>(() => list.rows.map((r, i) => ({
-    on: actionOf(i) !== "skip" && !r.isAccessory,
+    on: actionOf(i) !== "skip",
     action: actionOf(i),
     price: r.prices[grade] ?? Object.values(r.prices)[0] ?? null,
   })));

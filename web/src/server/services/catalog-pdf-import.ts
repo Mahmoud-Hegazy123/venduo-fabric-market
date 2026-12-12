@@ -8,6 +8,7 @@ import { deleteStored, readStored, saveFile } from "../storage";
 import { formLists, getSupplier } from "./catalog";
 import type { PricingMeta } from "@/db/schema";
 import { matchRow, type MatchTarget } from "@/lib/price-list-match";
+import { TRIM_TYPES, trimTypeFromName } from "@/lib/trims";
 import { readCatalogPages, readChipCodes, readLayout, readPriceList, readSpecs, type CatalogPage, type ExtractedPriceList, type PageLayout, type PriceListRow } from "./catalog-pdf";
 import { assertCanManage, checkFabricInput, writeFabric } from "./supplier-catalog";
 
@@ -338,7 +339,7 @@ type PriceListMeta = { priceList?: ExtractedPriceList };
 async function matchTargets(supplierId: number): Promise<MatchTarget[]> {
   const fabricRows = await db
     .select({
-      id: fabrics.id, nameAr: fabrics.nameAr, nameEn: fabrics.nameEn, supplierRef: fabrics.supplierRef, gsm: fabrics.gsm, widthCm: fabrics.widthCm,
+      id: fabrics.id, nameAr: fabrics.nameAr, nameEn: fabrics.nameEn, supplierRef: fabrics.supplierRef, gsm: fabrics.gsm, widthCm: fabrics.widthCm, fabricTypeKey: fabrics.fabricTypeKey,
       price: sql<number | null>`(select t.price::float from fabric_offers o join offer_price_tiers t on t.offer_id = o.id where o.fabric_id = "fabrics"."id" and o.kind = 'ready' order by t.min_qty limit 1)`,
     })
     .from(fabrics)
@@ -349,18 +350,18 @@ async function matchTargets(supplierId: number): Promise<MatchTarget[]> {
     .innerJoin(catalogImports, eq(catalogImports.id, catalogImportDrafts.importId))
     .where(and(eq(catalogImports.supplierId, supplierId), eq(catalogImportDrafts.status, "draft")));
   return [
-    ...fabricRows.map((f) => ({ kind: "fabric" as const, ...f })),
+    ...fabricRows.map(({ fabricTypeKey, ...f }) => ({ kind: "fabric" as const, ...f, isTrim: TRIM_TYPES.includes(fabricTypeKey ?? "") })),
     ...draftRows.map((d) => {
       const input = (d.data as unknown as ImportDraft).input;
-      return { kind: "draft" as const, id: d.id, nameAr: input.nameAr, nameEn: input.nameEn, supplierRef: input.supplierRef || null, gsm: input.gsm ?? null, widthCm: input.widthCm ?? null, price: input.offer.prices.find((p) => p.price !== null)?.price ?? null };
+      return { kind: "draft" as const, id: d.id, nameAr: input.nameAr, nameEn: input.nameEn, supplierRef: input.supplierRef || null, gsm: input.gsm ?? null, widthCm: input.widthCm ?? null, price: input.offer.prices.find((p) => p.price !== null)?.price ?? null, isTrim: TRIM_TYPES.includes(input.fabricTypeKey ?? "") };
     }),
   ];
 }
 
-/** Each row's best match among the supplier's fabrics and open drafts (worked out afresh each time). */
+/** Each row's best match among the supplier's fabrics and open drafts (worked out afresh each time). Trims match trims only. */
 export async function priceListMatches(supplierId: number, rows: PriceListRow[]) {
   const targets = await matchTargets(supplierId);
-  return rows.map((r) => (r.isAccessory ? null : matchRow(r, targets)));
+  return rows.map((r) => matchRow(r, targets.filter((t) => t.isTrim === r.isAccessory)));
 }
 
 /** Two lists read in parts become one: rows in order, columns and footnotes joined. */
@@ -486,10 +487,16 @@ export async function applyPriceList(user: CurrentUser, importId: number, input:
           season: null, pages: [r.page],
         }, lists);
         const unit = list.unitGuess ?? draft.input.offer.unit;
+        // A trim row (rib, derby, collars and cuffs) is filed under its trim type, named by the list itself.
+        const trimType = r.isAccessory ? trimTypeFromName(`${r.nameAr ?? ""} ${r.nameEn ?? ""}`) : null;
         const created: ImportDraft = {
           ...draft,
-          input: { ...draft.input, offer: { ...draft.input.offer, unit, prices: [{ minQty: 1, price }], pricingMeta: meta as Record<string, unknown> } },
-          sources: { ...draft.sources, ...(price !== null ? { price: "supplier" as const } : {}) },
+          input: {
+            ...draft.input,
+            ...(trimType ? { fabricTypeKey: trimType, fieldSources: { ...draft.input.fieldSources, fabricTypeKey: "supplier" as const } } : {}),
+            offer: { ...draft.input.offer, unit, prices: [{ minQty: 1, price }], pricingMeta: meta as Record<string, unknown> },
+          },
+          sources: { ...draft.sources, ...(price !== null ? { price: "supplier" as const } : {}), ...(trimType ? { fabricTypeKey: "supplier" as const } : {}) },
           missing: price !== null ? draft.missing.filter((m) => m !== "price") : draft.missing,
           updatesFabricId: null,
         };

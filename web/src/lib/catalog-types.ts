@@ -76,6 +76,10 @@ export type CatalogFabric = {
   performance: string[];
   offerId: number | null;
   leadDays: [number | null, number | null];
+  /** The catalog chip of each supplier colour, by variant id: the colour itself when it has no photo. */
+  chips: Record<number, string>;
+  /** Trims sold with this fabric in its colour (rib, derby, collars and cuffs): their fabric ids. */
+  trims: number[];
 };
 
 /** A platform reference value with its Arabic and English names. */

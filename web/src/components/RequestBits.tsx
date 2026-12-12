@@ -15,7 +15,11 @@ export function PublicSteps({ type, status }: { type: RequestType; status: Publi
   );
 }
 
-type Item = { fabricId: number; nameEn: string; nameAr: string; image: string | null; color: { nameEn: string; nameAr: string; swatch: string } | null; colorCode?: string | null };
+type Item = {
+  fabricId: number; nameEn: string; nameAr: string; image: string | null; color: { nameEn: string; nameAr: string; swatch: string } | null; colorCode?: string | null;
+  /** A trim line: its own quantity and unit, and the fabric whose colour it takes. */
+  quantity?: number | null; unit?: string; trimOf?: number | null;
+};
 
 export function RequestItems({ items, lang, linkBase }: { items: Item[]; lang: Lang; linkBase?: string }) {
   return (
@@ -30,6 +34,13 @@ export function RequestItems({ items, lang, linkBase }: { items: Item[]; lang: L
                 <span className="swatch" style={{ background: i.color.swatch }} />
                 {loc(lang, i.color, "name")}
                 {i.colorCode && <span className="ltr"> · {i.colorCode}</span>}
+              </div>
+            )}
+            {i.trimOf && (
+              <div className="row meta">
+                {translate(lang, "requests.trimLine")
+                  .replace("{name}", loc(lang, items.find((b) => b.fabricId === i.trimOf) ?? { nameEn: "", nameAr: "" }, "name"))
+                  .replace("{qty}", i.quantity ? `${formatNumber(lang, i.quantity)} ${translate(lang, i.unit === "kg" ? "unit.kg" : "unit.m")}` : "")}
               </div>
             )}
           </div>

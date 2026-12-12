@@ -105,7 +105,11 @@ export function FabricView({ id }: { id: number }) {
   const c = f.section ? idx.section(f.section) : null;
   const q = +qty;
   const all = idx.c.fabrics;
-  const matches = f.section === "rib"
+  // Trims sold with this fabric in its colour (rib, derby, collars and cuffs), or on a trim's page the
+  // fabrics it goes with. Without such links (older data), rib from the same supplier sharing a colour.
+  const trims = f.trims.map((id) => idx.fabric(id)).filter((x): x is NonNullable<typeof x> => !!x);
+  const goesWith = all.filter((b) => b.trims.includes(f.id));
+  const matches = trims.length || goesWith.length ? [] : f.section === "rib"
     ? all.filter((b) => (b.section === "tees" || b.section === "fleece") && b.sup === f.sup && b.col.some((x) => f.col.includes(x)))
     : ["fleece", "tees", "sport"].includes(f.section ?? "") ? all.filter((r) => r.section === "rib" && r.sup === f.sup && r.col.some((x) => f.col.includes(x))) : [];
   const similar = all.filter((x) => x.section === f.section && x.id !== f.id).sort((a, b) => Math.abs(a.gsm - f.gsm) - Math.abs(b.gsm - f.gsm)).slice(0, 4);
@@ -139,6 +143,7 @@ export function FabricView({ id }: { id: number }) {
             <div className="gmain gphoto">
               <img src={gallery[Math.min(photoAt, gallery.length - 1)]} alt={pick(lang, f)} />
               {f.previews.includes(gallery[Math.min(photoAt, gallery.length - 1)]) && <span className="gnote">{t("Colour preview made from another colour's photo, not a photo of this colour")}</span>}
+              {Object.values(f.chips).includes(gallery[Math.min(photoAt, gallery.length - 1)]) && <span className="gnote">{t("Colour chip from the catalogue")}</span>}
             </div>
             {gallery.length > 1 && (
               <div className="thumbs" role="group" aria-label={t("Views")}>
@@ -251,6 +256,24 @@ export function FabricView({ id }: { id: number }) {
           {f.prod.map((p) => { const g = idx.garment(p); return <button key={p} className="chip" onClick={() => router.push(`/brand/fabrics?product=${p}`)}>{g ? pick(lang, g) : productTitle(idx, lang, p)}</button>; })}
         </div>
       </section>
+      {trims.length > 0 && (
+        <section className="fsec">
+          <div className="head">
+            <h2>{lang === "ar" ? `إكسسوارات بنفس اللون من ${supName}` : `Matching trims from ${supName}`}</h2>
+            <span className="more">{t("Dyed in this fabric's colour. Add them to your request.")}</span>
+          </div>
+          <div className="row compact-row">{trims.map((m) => <ResultCard key={m.id} f={m} compact />)}</div>
+        </section>
+      )}
+      {goesWith.length > 0 && (
+        <section className="fsec">
+          <div className="head">
+            <h2>{lang === "ar" ? `القماش اللي بييجي معاه من ${supName}` : `Goes with these fabrics from ${supName}`}</h2>
+            <span className="more">{t("Comes in the colour of the fabric you order")}</span>
+          </div>
+          <div className="row compact-row">{goesWith.map((m) => <ResultCard key={m.id} f={m} compact />)}</div>
+        </section>
+      )}
       {matches.length > 0 && (
         <section className="fsec">
           <div className="head">

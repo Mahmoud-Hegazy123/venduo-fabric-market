@@ -72,6 +72,7 @@ export function ResultCard({
       <div className="result-photo-wrap">
         <img className="result-fabric-photo" src={photo} width={320} height={320} alt="" loading="lazy" decoding="async" />
         {f.previews.includes(photo) && <span className="gnote">{t("Colour preview")}</span>}
+        {Object.values(f.chips).includes(photo) && <span className="gnote">{t("Colour chip from the catalogue")}</span>}
         <button className="heart" aria-pressed={isSaved} aria-label={isSaved ? `${t("Saved to")} ${collectionName(f.id)}` : `${t("Save")} ${name}`} onClick={() => openSave(f.id)}>
           {isSaved ? "♥" : "♡"}
         </button>

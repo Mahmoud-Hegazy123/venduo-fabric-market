@@ -187,7 +187,7 @@ async function main() {
   const pub = (path: string, key: string, body?: unknown) => client().call(body ? "POST" : "GET", path, body, { authorization: `Bearer ${key}` });
   check("API refuses a request without a key", (await client().call("GET", "/api/v1/reference")).status === 401);
   const reference = (await pub("/api/v1/reference", live)).data as Record<string, unknown[]>;
-  check("reference lists fabric types and structures, no categories", reference.fabricTypes?.length === 23 && reference.structures?.length === 12 && !("categories" in reference));
+  check("reference lists fabric types and structures, no categories", reference.fabricTypes?.length === 25 && reference.structures?.length === 12 && !("categories" in reference));
   const m1 = (await pub("/api/v1/fabrics/match", live, { fabricType: ["melton", "french_terry"], composition: "80% cotton, 20% polyester", gsm: 320 })).data as { matches: { fabric: Record<string, unknown> & { fabricType: { key: string } } }[] };
   check("match by fabric type", m1.matches.length > 0 && m1.matches.every((m) => ["melton", "french_terry"].includes(m.fabric.fabricType.key)));
   check("match output has no category", m1.matches.every((m) => !("category" in m.fabric)) && m1.matches.every((m) => !!m.fabric.structure));

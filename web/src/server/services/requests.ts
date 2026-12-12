@@ -31,7 +31,11 @@ const CANCELLABLE: RequestStatus[] = ["new", "contacting_supplier"];
 export type CreateRequestInput = {
   type: RequestType;
   /** variantId: the exact supplier colour, when the brand picked one; it sets colorId too. */
-  items: { fabricId: number; colorId?: number | null; variantId?: number | null }[];
+  items: {
+    fabricId: number; colorId?: number | null; variantId?: number | null;
+    /** A trim line (rib, derby, collars and cuffs): its own quantity, and the body fabric whose colour it takes. */
+    quantity?: number | null; trimOf?: number | null;
+  }[];
   quantity?: number | null;
   neededBy?: string | null;
   sampleSize?: string | null;
@@ -49,8 +53,23 @@ export async function createRequests(user: CurrentUser & { brandExternalId: stri
     .where(and(inArray(fabrics.id, ids), eq(fabrics.isActive, true)));
   if (found.length !== ids.length) throw new NotFoundError("Fabric");
 
+  // A trim line rides with its body fabric: that fabric is in the request and sells this trim.
+  const trimLines = input.items.filter((i) => i.trimOf);
+  if (trimLines.length) {
+    const links = await db
+      .select({ fabricId: schema.fabricTrims.fabricId, trimId: schema.fabricTrims.trimId })
+      .from(schema.fabricTrims)
+      .where(inArray(schema.fabricTrims.trimId, trimLines.map((i) => i.fabricId)));
+    for (const item of trimLines) {
+      if (!input.items.some((i) => !i.trimOf && i.fabricId === item.trimOf)) throw new ValidationError("A trim goes with a fabric in the same request");
+      if (!links.some((l) => l.fabricId === item.trimOf && l.trimId === item.fabricId)) throw new ValidationError("That trim isn't sold with this fabric");
+      if (!item.quantity || item.quantity <= 0) throw new ValidationError("Enter a quantity for each trim");
+    }
+  }
+
   if (input.type === "sample") {
-    const noSample = found.filter((f) => !f.sampleAvailable);
+    const sampled = new Set(input.items.filter((i) => !i.trimOf).map((i) => i.fabricId));
+    const noSample = found.filter((f) => sampled.has(f.id) && !f.sampleAvailable);
     if (noSample.length) throw new ValidationError(`No sample available for: ${noSample.map((f) => f.nameEn).join(", ")}`);
   } else {
     if (!input.quantity || input.quantity <= 0) throw new ValidationError("Quantity is required");
@@ -67,7 +86,8 @@ export async function createRequests(user: CurrentUser & { brandExternalId: stri
     : [];
   for (const item of input.items) {
     if (!item.variantId) continue;
-    const v = variantRows.find((x) => x.id === item.variantId && x.fabricId === item.fabricId);
+    // A trim takes its body fabric's colour, so its variant is one of that fabric's.
+    const v = variantRows.find((x) => x.id === item.variantId && x.fabricId === (item.trimOf ?? item.fabricId));
     if (!v) throw new ValidationError("That colour isn't offered for this fabric");
     item.colorId = v.colorId;
   }
@@ -98,7 +118,7 @@ export async function createRequests(user: CurrentUser & { brandExternalId: stri
           sourceRequestId: input.sourceRequestId ?? null,
         })
         .returning({ id: requests.id });
-      await tx.insert(requestItems).values(items.map((i) => ({ requestId: req.id, fabricId: i.fabricId, colorId: i.colorId ?? null, variantId: i.variantId ?? null })));
+      await tx.insert(requestItems).values(items.map((i) => ({ requestId: req.id, fabricId: i.fabricId, colorId: i.colorId ?? null, variantId: i.variantId ?? null, quantity: i.quantity ?? null, trimOf: i.trimOf ?? null })));
       await tx.insert(requestEvents).values({
         requestId: req.id,
         kind: "created",
@@ -137,6 +157,8 @@ async function withItems(rows: RequestRow[]) {
       // The supplier's code for the colour asked for, so the team orders the right shade.
       colorCode: schema.fabricVariants.supplierColorCode,
       variantId: requestItems.variantId,
+      quantity: requestItems.quantity,
+      trimOf: requestItems.trimOf,
     })
     .from(requestItems)
     .innerJoin(fabrics, eq(fabrics.id, requestItems.fabricId))

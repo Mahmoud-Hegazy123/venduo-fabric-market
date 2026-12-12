@@ -831,5 +831,12 @@
  "Add a photo": "ضيف صورة",
  "Taking longer than usual…": "الرد واخد وقت أكتر من العادي…",
  "The fabric assistant has reached today's limit. Try again tomorrow.": "المساعد وصل لحده النهارده. جرّب تاني بكرة.",
- "The fabric assistant is busy right now. Try again in a minute.": "المساعد مشغول دلوقتي. جرّب تاني بعد دقيقة."
+ "The fabric assistant is busy right now. Try again in a minute.": "المساعد مشغول دلوقتي. جرّب تاني بعد دقيقة.",
+ "Dyed in this fabric's colour. Add them to your request.": "مصبوغة بلون القماشة دي. تقدر تضيفها لطلبك.",
+ "Comes in the colour of the fabric you order": "بييجي بلون القماشة اللي هتطلبها",
+ "Matching trims, same colour": "إكسسوارات مطابقة، بنفس اللون",
+ "Same colour as the fabric": "بنفس لون القماشة",
+ "Quantity of this trim": "كمية الإكسسوار ده",
+ "matching": "مطابق لـ",
+ "Colour chip from the catalogue": "عينة اللون من الكتالوج"
 }

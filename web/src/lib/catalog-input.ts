@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TRIM_TYPES } from "./trims";
 
 /* Input shapes for adding and editing suppliers and fabrics, shared by the API, forms and Excel import. */
 
@@ -79,10 +80,11 @@ export const fabricInput = z.object({
   glm: z.number().int().positive().max(5000).nullable().optional(),
   widthCm: z.number().int().positive().max(500).nullable().optional(),
   widthForm: z.enum(["open", "tubular"]).nullable().optional(),
+  /** Required, except on a trim (rib, derby, collars and cuffs), whose supplier often confirms it later. */
   fibers: z
     .array(fiberShareInput)
-    .min(1, "Add the composition")
-    .refine((list) => Math.abs(list.reduce((t, x) => t + x.pct, 0) - 100) <= 0.5, "Composition percentages must add up to 100"),
+    .default([])
+    .refine((list) => !list.length || Math.abs(list.reduce((t, x) => t + x.pct, 0) - 100) <= 0.5, "Composition percentages must add up to 100"),
   /** The supplier's own wording, for display. Written from the shares when left empty. */
   compositionEn: z.string().trim().default(""),
   compositionAr: z.string().trim().default(""),
@@ -129,5 +131,7 @@ export const fabricInput = z.object({
   /** Sample kinds brands can ask for; none = no samples. */
   samples: z.array(z.enum(["swatch", "hanger", "metre", "yardage"])).default([]),
   isActive: z.boolean().default(true),
+}).superRefine((v, ctx) => {
+  if (!v.fibers.length && !TRIM_TYPES.includes(v.fabricTypeKey)) ctx.addIssue({ code: "custom", path: ["fibers"], message: "Add the composition" });
 });
 export type FabricInput = z.infer<typeof fabricInput>;

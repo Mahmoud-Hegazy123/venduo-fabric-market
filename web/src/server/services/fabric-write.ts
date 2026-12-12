@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, notInArray } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
 import type { FabricInput } from "@/lib/catalog-input";
 import { compositionText } from "@/lib/composition";
+import { trimPairs } from "@/lib/trims";
 
 /*
  * Writing a fabric: the fabrics row and everything around it (fibres, colours, end uses,
@@ -28,7 +29,7 @@ export async function writeFabric(tx: Tx, supplierId: number, fabricId: number |
   const fabricRow = id;
 
   await tx.delete(S.fabricFibers).where(eq(S.fabricFibers.fabricId, fabricRow));
-  await tx.insert(S.fabricFibers).values(fibers.map((f) => ({ fabricId: fabricRow, fiberKey: f.fiber, pct: f.pct, recycled: f.recycled })));
+  if (fibers.length) await tx.insert(S.fabricFibers).values(fibers.map((f) => ({ fabricId: fabricRow, fiberKey: f.fiber, pct: f.pct, recycled: f.recycled })));
 
   // Colours: one variant per supplier colour (code) when known, else one per colour of ours. Variant
   // ids stay stable across edits and colours no longer offered are hidden, so past requests stay intact.
@@ -88,7 +89,28 @@ export async function writeFabric(tx: Tx, supplierId: number, fabricId: number |
 
   await tx.delete(S.sampleOptions).where(eq(S.sampleOptions.fabricId, fabricRow));
   if (samples.length) await tx.insert(S.sampleOptions).values(samples.map((kind, sort) => ({ fabricId: fabricRow, kind, sort })));
+  await relinkTrims(tx, supplierId);
   return fabricRow;
+}
+
+/**
+ * Rewrites which trims go with which of a supplier's fabrics (lib/trims), after any of them changes.
+ * Links set by hand are kept.
+ */
+export async function relinkTrims(tx: Exec, supplierId: number) {
+  const rows = await tx
+    .select({ id: S.fabrics.id, nameAr: S.fabrics.nameAr, nameEn: S.fabrics.nameEn, fabricTypeKey: S.fabrics.fabricTypeKey })
+    .from(S.fabrics)
+    .where(eq(S.fabrics.supplierId, supplierId));
+  if (!rows.length) return;
+  const ids = rows.map((r) => r.id);
+  const colours = await tx
+    .select({ fabricId: S.fabricVariants.fabricId, colorId: S.fabricVariants.colorId })
+    .from(S.fabricVariants)
+    .where(and(inArray(S.fabricVariants.fabricId, ids), eq(S.fabricVariants.isActive, true)));
+  const pairs = trimPairs(rows.map((r) => ({ ...r, colorIds: colours.filter((c) => c.fabricId === r.id).map((c) => c.colorId) })));
+  await tx.delete(S.fabricTrims).where(and(inArray(S.fabricTrims.fabricId, ids), eq(S.fabricTrims.source, "rule")));
+  if (pairs.length) await tx.insert(S.fabricTrims).values(pairs.map((p) => ({ ...p, source: "rule" }))).onConflictDoNothing();
 }
 
 /** A stored fabric in the input shape, for the edit form and for checks. */

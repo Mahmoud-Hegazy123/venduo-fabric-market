@@ -30,6 +30,9 @@ export const FABRIC_TYPES: [key: string, en: string, ar: string, construction: s
   ["interlock", "Interlock", "إنترلوك", "knit", ["interlock", "انترلوك", "إنترلوك", "double jersey", "double knit", "دابل جيرسي", "دبل جيرسي", "دابل جيرسيه", "دبل جيرسيه", "دابل"]],
   ["pique", "Piqué", "بيكيه", "knit", ["pique", "piqué", "بيكيه", "لاكوست", "polo", "بولو"]],
   ["rib", "Rib", "ريب", "knit", ["rib", "ريب", "1x1", "2x2", "waffle", "وافل"]],
+  // Trims sold with a body fabric in its colour (cuffs, waistbands, collars); see lib/trims.
+  ["derby", "Derby rib", "ديربي", "knit", ["derby", "ديربي", "ديري"]],
+  ["collar_cuff", "Collars & cuffs", "ياقات وأساور", "knit", ["collars and cuffs", "collars & cuffs", "ياقات وأساور", "ياقات و أساور", "ياقات واساور", "ياقات و اساور"]],
   ["melton", "Melton (brushed fleece)", "ميلتون موبر", "knit", ["brushed fleece", "brushed", "ميلتون موبر", "ملتون موبر", "موبر", "fluffy"]],
   ["french_terry", "French terry", "فرنش تيري", "knit", ["french terry", "loopback", "terry", "فرنش", "فرنش تيري", "حلقات", "ميلتون حلقات", "ملتون حلقات", "وش وضهر"]],
   ["scuba", "Scuba", "سكوبا", "knit", ["scuba", "سكوبا"]],
@@ -75,7 +78,7 @@ export const STRUCTURES: [key: string, en: string, ar: string, construction: str
 export const TYPE_STRUCTURE: Record<string, string> = {
   single_jersey: "single_knit", pique: "single_knit",
   melton: "fleece_knit", french_terry: "fleece_knit",
-  rib: "double_knit", interlock: "double_knit", scuba: "double_knit",
+  rib: "double_knit", derby: "double_knit", interlock: "double_knit", scuba: "double_knit", collar_cuff: "flat_knit",
   poplin: "plain", canvas: "plain", chiffon: "plain", viscose_challis: "plain", linen_weave: "plain", crepe: "plain",
   oxford: "basket",
   denim: "twill", gabardine: "twill", drill: "twill", twill: "twill", suiting: "twill",
@@ -344,7 +347,7 @@ export const SECTIONS: Section[] = [
   },
   {
     key: "rib", en: "Rib", ar: "ريب", aliasesAr: "ريب، أساور، ياقات، وافل",
-    image: "/fabrics/rib.webp", swatch: "s-rib", types: ["rib"],
+    image: "/fabrics/rib.webp", swatch: "s-rib", types: ["rib", "derby", "collar_cuff"],
     weightBands: [
       { key: "l", min: 0, max: 219, unit: "gsm", labelEn: "Light under 220", labelAr: "خفيف أقل من 220" },
       { key: "m", min: 220, max: 259, unit: "gsm", labelEn: "Mid 220–260", labelAr: "متوسط 220–260" },

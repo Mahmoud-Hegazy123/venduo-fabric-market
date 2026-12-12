@@ -257,6 +257,25 @@ export const fabrics = pgTable(
   ],
 );
 
+/**
+ * Trims a supplier sells with a body fabric, in that fabric's colour: rib for cuffs and waistbands,
+ * derby, collars and cuffs. Written from the rules in lib/trims whenever the supplier's fabrics change
+ * (source "rule"); "manual" rows are kept as they are.
+ */
+export const fabricTrims = pgTable(
+  "fabric_trims",
+  {
+    fabricId: integer("fabric_id")
+      .notNull()
+      .references(() => fabrics.id, { onDelete: "cascade" }),
+    trimId: integer("trim_id")
+      .notNull()
+      .references(() => fabrics.id, { onDelete: "cascade" }),
+    source: text("source").notNull().default("rule"),
+  },
+  (t) => [primaryKey({ columns: [t.fabricId, t.trimId] }), index("fabric_trims_trim").on(t.trimId)],
+);
+
 export const fabricMedia = pgTable("fabric_media", {
   id: serial("id").primaryKey(),
   fabricId: integer("fabric_id")
@@ -557,8 +576,12 @@ export const requestItems = pgTable("request_items", {
     .notNull()
     .references(() => fabrics.id),
   colorId: integer("color_id").references(() => colors.id),
-  /** The exact supplier colour asked for, when the brand picked one. */
+  /** The exact supplier colour asked for, when the brand picked one. On a trim line, the body fabric's colour. */
   variantId: integer("variant_id").references(() => fabricVariants.id, { onDelete: "set null" }),
+  /** This line's own quantity, when it differs from the request's (a trim beside its body fabric). */
+  quantity: num("quantity"),
+  /** Set on a trim line: the body fabric in the same request whose colour it matches. */
+  trimOf: integer("trim_of").references(() => fabrics.id),
 });
 
 /** Timeline of a request. Rows with `visible_to_brand = false` are for the Venduo team only. */
