@@ -74,6 +74,7 @@ export function getTestCatalog(): Catalog {
   });
   cached = {
     fabrics,
+    trimFabrics: [],
     sections,
     suppliers: seed.suppliers.map((s) => ({
       id: supplierIds.get(s.slug)!,

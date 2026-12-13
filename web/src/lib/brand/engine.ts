@@ -49,7 +49,7 @@ export function priceRange(f: CatalogFabric) {
 export class CatalogIndex {
   readonly byId = new Map<number, CatalogFabric>();
   constructor(readonly c: Catalog) {
-    c.fabrics.forEach((f) => this.byId.set(f.id, f));
+    [...c.fabrics, ...(c.trimFabrics ?? [])].forEach((f) => this.byId.set(f.id, f));
   }
   fabric(id: number) { return this.byId.get(id); }
   supplier(slug: string) { return this.c.suppliers.find((s) => s.slug === slug)!; }

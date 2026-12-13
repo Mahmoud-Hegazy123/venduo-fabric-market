@@ -76,6 +76,10 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
   const trimsOf = new Map<number, number[]>();
   // Only trims brands can see: active, from an active supplier.
   for (const t of trimRows) if (listed.has(t.trimId)) trimsOf.set(t.fabricId, [...(trimsOf.get(t.fabricId) ?? []), t.trimId]);
+  // A trim sold in its fabric's colour (no colours of its own, like Alwan's rib and derby) is shown beside
+  // that fabric, not browsed on its own. Rib sold in its own colours stays a fabric to browse.
+  const coloured = new Set(variantRows.map((v) => v.fabricId));
+  const trimIds = new Set(trimRows.filter((t) => listed.has(t.fabricId) && !coloured.has(t.trimId)).map((t) => t.trimId));
 
   const now = Date.now();
   const group = <T extends { fabricId: number }>(rows: T[]) => {
@@ -169,9 +173,12 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
     return [{ ...fabric, facets: facetsOf(fabric) }];
   });
 
+  const browsed = list.filter((f) => !trimIds.has(f.id));
   return {
-    fabrics: list,
-    sections: sectionList,
+    fabrics: browsed,
+    trimFabrics: list.filter((f) => trimIds.has(f.id)),
+    // A section whose fabrics are all trims has nothing to browse.
+    sections: sectionList.filter((s) => browsed.some((f) => f.section === s.id)),
     suppliers: sups.map((s) => ({
       id: s.id,
       slug: s.slug,

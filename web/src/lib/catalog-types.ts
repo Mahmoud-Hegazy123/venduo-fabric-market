@@ -125,6 +125,8 @@ export type Named = { key: string; nameEn: string; nameAr: string };
 
 export type Catalog = {
   fabrics: CatalogFabric[];
+  /** Trims (rib, derby, collars and cuffs) sold with the fabrics above: shown beside them, not browsed. */
+  trimFabrics: CatalogFabric[];
   sections: CatalogSection[];
   suppliers: CatalogSupplier[];
   colors: (Named & { id: number; swatch: string; familyKey: string | null })[];

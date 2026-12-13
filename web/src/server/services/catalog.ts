@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, lte, or, sql, type 
 import { db, schema } from "@/db";
 import * as REF from "@/db/reference-data";
 import type { FabricFilters } from "@/lib/filters";
+import { TRIM_TYPES } from "@/lib/trims";
 import { NotFoundError } from "../errors";
 import { catalogSections } from "./catalog-snapshot";
 import { parseQuery, type ParsedQuery, type Vocabulary } from "./search-query";
@@ -126,6 +127,11 @@ const cardColumns = {
     logo: suppliers.logo,
   },
 };
+
+/** Not a trim sold in another fabric's colour (shown beside that fabric, not listed on its own). */
+const notTrimSql = sql`not (${fabrics.fabricTypeKey} in (${sql.join(TRIM_TYPES.map((t) => sql`${t}`), sql`, `)})
+  and exists (select 1 from fabric_trims ft where ft.trim_id = ${fabrics.id})
+  and not exists (select 1 from fabric_variants fv where fv.fabric_id = ${fabrics.id} and fv.is_active))`;
 
 /** Loads cards for fabrics matching `where`, with colours and price tiers attached. */
 async function loadCards(where: SQL | undefined, orderBy: SQL[] = [desc(fabrics.catalogUpdatedAt)], limit?: number) {
@@ -284,7 +290,7 @@ export async function searchFabrics(filters: FabricFilters): Promise<SearchResul
     : filters;
   if (parsed?.filters.quantity && filters.quantity === undefined) merged.quantity = parsed.filters.quantity;
 
-  let items = await loadCards(and(...conditionsFor(merged, parsed?.terms)), orderFor(merged));
+  let items = await loadCards(and(notTrimSql, ...conditionsFor(merged, parsed?.terms)), orderFor(merged));
   const relaxed: string[] = [];
 
   // Nothing found: loosen what came from the text, one step at a time, and say what was dropped.
@@ -303,7 +309,7 @@ export async function searchFabrics(filters: FabricFilters): Promise<SearchResul
       if (!fromText) continue;
       drop(loose);
       relaxed.push(name);
-      items = await loadCards(and(...conditionsFor(loose, [])), orderFor(loose));
+      items = await loadCards(and(notTrimSql, ...conditionsFor(loose, [])), orderFor(loose));
       if (items.length) break;
     }
   }
@@ -331,7 +337,7 @@ function stripUndefined<T extends object>(o: T): Partial<T> {
 
 /** Recently updated fabrics for the home page. */
 export function latestFabrics(limit = 8) {
-  return loadCards(undefined, [desc(fabrics.catalogUpdatedAt)], limit);
+  return loadCards(notTrimSql, [desc(fabrics.catalogUpdatedAt)], limit);
 }
 
 /* ---------- Fabric page ---------- */
@@ -388,7 +394,7 @@ export async function similarFabrics(fabric: FabricDetail, limit = 8) {
   const gsm = fabric.gsm ?? 0;
   if (!fabric.section) return [];
   return loadCards(
-    and(inArray(fabrics.fabricTypeKey, fabric.section.types), sql`${fabrics.id} <> ${fabric.id}`),
+    and(notTrimSql, inArray(fabrics.fabricTypeKey, fabric.section.types), sql`${fabrics.id} <> ${fabric.id}`),
     [sql`abs(coalesce(${fabrics.gsm}, 0) - ${gsm}) asc`],
     limit,
   );
