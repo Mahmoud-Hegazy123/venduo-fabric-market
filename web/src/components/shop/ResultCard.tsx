@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AVL, fmt, oz, pick, priceRange, unitPrice, photoOf } from "@/lib/brand/engine";
+import { AVL, fmt, isSwatch, oz, pick, priceRange, unitPrice, photoOf } from "@/lib/brand/engine";
+import { FabricImg } from "./FabricImg";
 import type { CatalogFabric } from "@/lib/catalog-types";
 import { useShop } from "./ShopProvider";
 
@@ -70,9 +71,8 @@ export function ResultCard({
       }}
     >
       <div className="result-photo-wrap">
-        <img className="result-fabric-photo" src={photo} width={320} height={320} alt="" loading="lazy" decoding="async" />
-        {f.previews.includes(photo) && <span className="gnote">{t("Colour preview")}</span>}
-        {Object.values(f.chips).includes(photo) && <span className="gnote">{t("Colour chip from the catalogue")}</span>}
+        <FabricImg className="result-fabric-photo" src={photo} width={320} height={320} alt="" loading="lazy" />
+        {(f.previews.includes(photo) || isSwatch(photo)) && <span className="gnote">{t(isSwatch(photo) ? "Approximate colour" : "Colour preview")}</span>}
         <button className="heart" aria-pressed={isSaved} aria-label={isSaved ? `${t("Saved to")} ${collectionName(f.id)}` : `${t("Save")} ${name}`} onClick={() => openSave(f.id)}>
           {isSaved ? "♥" : "♡"}
         </button>

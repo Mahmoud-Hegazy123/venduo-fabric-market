@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AVL, CatalogIndex, fmt, KNITS, oz, photosForVariant, pick, priceRange, tierFor } from "@/lib/brand/engine";
+import { AVL, CatalogIndex, fmt, isSwatch, KNITS, oz, photosForVariant, pick, priceRange, tierFor } from "@/lib/brand/engine";
+import { FabricImg } from "./FabricImg";
 import type { CatalogFabric } from "@/lib/catalog-types";
 import type { Lang } from "@/lib/i18n";
 import { productTitle } from "@/lib/brand/scopes";
@@ -121,7 +122,7 @@ export function FabricView({ id }: { id: number }) {
   const hasAsk = f.p.some((x) => x.price == null);
   const supName = pick(lang, s);
   const req = (type: "sample" | "quote" | "buy") => openReq({ type, ids: [f.id], colorId: picked ? idx.color(picked.key)?.id ?? null : undefined, variantId: picked?.id });
-  const gallery = photosForVariant(f, pickedVariant);
+  const gallery = photosForVariant(f, pickedVariant, c?.image);
   const pickColor = (id: number) => { setPickedVariant(pickedVariant === id ? null : id); setPhotoAt(0); };
   // "Burgundy · 3716": our colour's name with the supplier's code (and its own name when it has one).
   const variantName = (v: CatalogFabric["variants"][number]) => {
@@ -141,15 +142,15 @@ export function FabricView({ id }: { id: number }) {
           // Real photos from the supplier's catalog.
           <div className="gallery">
             <div className="gmain gphoto">
-              <img src={gallery[Math.min(photoAt, gallery.length - 1)]} alt={pick(lang, f)} />
+              <FabricImg src={gallery[Math.min(photoAt, gallery.length - 1)]} alt={pick(lang, f)} />
               {f.previews.includes(gallery[Math.min(photoAt, gallery.length - 1)]) && <span className="gnote">{t("Colour preview made from another colour's photo, not a photo of this colour")}</span>}
-              {Object.values(f.chips).includes(gallery[Math.min(photoAt, gallery.length - 1)]) && <span className="gnote">{t("Colour chip from the catalogue")}</span>}
+              {isSwatch(gallery[Math.min(photoAt, gallery.length - 1)]) && <span className="gnote">{t("Approximate colour, from the supplier's colour chip")}</span>}
             </div>
             {gallery.length > 1 && (
               <div className="thumbs" role="group" aria-label={t("Views")}>
                 {gallery.map((url, i) => (
                   <button key={url} type="button" className="gthumb" aria-pressed={photoAt === i} aria-label={`${t("Photo")} ${i + 1}`} onClick={() => setPhotoAt(i)}>
-                    <img src={url} alt="" />
+                    <FabricImg src={url} alt="" />
                   </button>
                 ))}
               </div>

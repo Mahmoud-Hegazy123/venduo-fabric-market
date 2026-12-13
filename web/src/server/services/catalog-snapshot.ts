@@ -145,8 +145,6 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
         return acc;
       }, {}),
       previews: (mediaOf.get(f.id) ?? []).filter((m) => m.source === "generated").map((m) => m.url),
-      // Each supplier colour's chip cut from the catalog: shown for a colour that has no photo of its own.
-      chips: Object.fromEntries((mediaOf.get(f.id) ?? []).filter((m) => m.kind === "chip" && m.variantId).map((m) => [m.variantId!, m.url])),
       modelPhotos: (mediaOf.get(f.id) ?? []).filter((m) => !m.colorKey && m.kind === "model").map((m) => m.url),
       media: (mediaOf.get(f.id) ?? []).map((m) => ({ url: m.url, kind: m.kind, variantId: m.variantId, colorKey: m.colorKey, generated: m.source === "generated", supplierCode: m.code })),
       stock: offer.stockQty,

@@ -68,7 +68,6 @@ export function getTestCatalog(): Catalog {
       offerId: null,
       leadDays: [null, null],
       trims: [],
-      chips: {},
     };
     return { ...fabric, facets: facetsOf(fabric) };
   });
