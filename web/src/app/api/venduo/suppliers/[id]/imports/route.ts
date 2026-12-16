@@ -11,9 +11,9 @@ export const GET = handle(async (_req: Request, ctx: Ctx) => {
   return { imports: await listImports(idParam((await ctx.params).id)) };
 });
 
-/** Starts uploading a PDF catalog: {fileName, fileBytes}. The parts follow at /api/venduo/imports/{id}/parts. */
+/** Starts uploading a PDF catalog: {fileName, fileBytes, fileHash}. The parts follow at /api/venduo/imports/{id}/parts. */
 export const POST = handle(async (req: Request, ctx: Ctx) => {
   const user = await requireVenduo();
-  const file = await parseBody(req, z.object({ fileName: z.string().trim().min(1), fileBytes: z.number().int().positive() }));
+  const file = await parseBody(req, z.object({ fileName: z.string().trim().min(1), fileBytes: z.number().int().positive(), fileHash: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional() }));
   return startImport(user, idParam((await ctx.params).id), file);
 });

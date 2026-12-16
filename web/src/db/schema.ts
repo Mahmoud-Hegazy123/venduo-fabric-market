@@ -60,7 +60,8 @@ export const fiberClass = pgEnum("fiber_class", ["natural", "regenerated", "synt
 /** How the supplier sells: by the metre, by the kilo, or by the roll (roll size given on the offer). */
 export const saleUnit = pgEnum("sale_unit", ["m", "kg", "roll"]);
 export const availability = pgEnum("availability", ["in_stock", "made_to_order", "out_of_stock"]);
-export const importStatus = pgEnum("import_status", ["uploading", "reading", "ready", "failed"]);
+/** "queued": uploaded, waiting its turn to be read. */
+export const importStatus = pgEnum("import_status", ["uploading", "queued", "reading", "ready", "failed"]);
 export const draftStatus = pgEnum("draft_status", ["draft", "saved", "removed"]);
 export const offerKind = pgEnum("offer_kind", ["ready", "made_to_order", "deadstock", "pre_order"]);
 export const widthForm = pgEnum("width_form", ["open", "tubular"]);
@@ -474,6 +475,8 @@ export const catalogImports = pgTable("catalog_imports", {
     .references(() => suppliers.id),
   fileName: text("file_name").notNull(),
   fileBytes: integer("file_bytes").notNull(),
+  /** SHA-256 of the file, so the same catalog uploaded again (even renamed) is noticed. */
+  fileHash: text("file_hash"),
   /** The original PDF, once all its parts are uploaded. */
   pdfUrl: text("pdf_url"),
   /** Uploaded parts while the PDF is still arriving. */
@@ -490,7 +493,7 @@ export const catalogImports = pgTable("catalog_imports", {
   status: importStatus("status").notNull().default("uploading"),
   error: text("error"),
   ...timestamps,
-});
+}, (t) => [index("catalog_imports_hash").on(t.fileHash)]);
 
 /** A fabric read from a catalog, waiting for review. Becomes a fabric only when confirmed. */
 export const catalogImportDrafts = pgTable(

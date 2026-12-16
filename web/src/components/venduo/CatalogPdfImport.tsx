@@ -33,13 +33,17 @@ const READ_BUDGET = 3_600_000;
 type Page = { thumb: string; text: string };
 type ImportDraft = Draft & { updatesFabricId: number | null };
 type DraftRow = { id: number; status: "draft" | "saved" | "removed"; fabricId: number | null; draft: ImportDraft };
-type ImportRow = { id: number; fileName: string; kind?: string; status: "uploading" | "reading" | "ready" | "failed"; pageCount: number | null; error: string | null; createdAt: string; pendingDrafts?: number; savedDrafts?: number };
+type ImportRow = {
+  id: number; fileName: string; kind?: string; status: "uploading" | "queued" | "reading" | "ready" | "failed"; pageCount: number | null; error: string | null; createdAt: string;
+  pendingDrafts?: number; savedDrafts?: number; existingDrafts?: number; pagesRead?: number; priceListApplied?: boolean;
+};
+/** An earlier upload of the same file. */
+type UploadedBefore = { importId: number; supplierId: number; supplierAr: string; supplierEn: string; fileName: string; createdAt: string };
 type ImportFull = ImportRow & { pdfUrl: string | null; pagesRead: number; kind: "catalog" | "price_list"; priceList: PriceList | null; matches: Match[]; drafts: DraftRow[] };
 /** Selling terms the team enters once per supplier, filled into each draft it opens (when empty). */
 type SalesDefaults = { availability?: "in_stock" | "made_to_order" | "out_of_stock" | null; moq?: number | null; repeatSupply?: "regular" | "limited" | "leftover" | null; leadDaysMin?: number | null; leadDaysMax?: number | null };
 
-type QueueItem = { name: string; status: "waiting" | "working" | "done" | "failed"; error?: string; importId?: number; drafts?: number; file?: File };
-type Progress = { step: "checking" | "uploading" | "rendering" | "reading" | "loading"; done?: number; total?: number };
+type Progress = { step: "checking" | "uploading" | "rendering" | "reading" | "loading"; done?: number; total?: number; name?: string };
 
 const b64 = (dataUrl: string) => dataUrl.slice(dataUrl.indexOf(",") + 1);
 const message = (err: unknown) => (err instanceof ApiError ? err.message : String(err instanceof Error ? err.message : err));
@@ -276,16 +280,21 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
   const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
-  /** Catalogs picked together, read one after the other. */
-  const [queue, setQueue] = useState<QueueItem[]>([]);
-  const [batchAt, setBatchAt] = useState<number | null>(null);
-  const [tab, setTab] = useState<"catalog" | "prices" | "excel">("catalog");
+  /** Files skipped because they were uploaded before (from any supplier), until the team says otherwise. */
+  const [dupes, setDupes] = useState<{ file: File; hash: string; before: UploadedBefore }[]>([]);
+  /** Files that couldn't be uploaded, with why. */
+  const [uploadErrors, setUploadErrors] = useState<{ name: string; error: string }[]>([]);
+  /** The upload being read from the queue now. */
+  const [running, setRunning] = useState<number | null>(null);
+  const runningRef = useRef(false);
+  /** Why the queue stopped (the reader's daily limit). */
+  const [queueNote, setQueueNote] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const catalogInputRef = useRef<HTMLInputElement>(null);
-  const priceInputRef = useRef<HTMLInputElement>(null);
+  const [showDefaults, setShowDefaults] = useState(false);
+  const [showExcel, setShowExcel] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const reviewRef = useRef<HTMLDivElement>(null);
-  /** Which earlier catalogs to list: all, those with drafts to review, or those done. */
-  const [listFilter, setListFilter] = useState<"all" | "pending" | "done">("all");
+  const [listFilter, setListFilter] = useState<ListFilter>(() => (initialImports.some((i) => stateOf(i, null) === "review") ? "review" : "all"));
   // Selling defaults, kept per supplier in this browser (a convenience; every draft still shows them).
   const defaultsKey = `venduo-sales-defaults-${supplierId}`;
   const [defaults, setDefaults] = useState<SalesDefaults>({});
@@ -304,8 +313,11 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
   /** The fabric just confirmed, said once when the next draft opens. */
   const [justSaved, setJustSaved] = useState<string | null>(null);
 
-  const refreshList = async () => setImports((await api<{ imports: ImportRow[] }>(`/api/venduo/suppliers/${supplierId}/imports`)).imports);
+  const fetchList = async () => (await api<{ imports: ImportRow[] }>(`/api/venduo/suppliers/${supplierId}/imports`)).imports;
+  const refreshList = async () => setImports(await fetchList());
   const reload = async (id: number) => setCurrent(await api<ImportFull>(`/api/venduo/imports/${id}`));
+  /** A reading's result: shown when nothing else is open, or when it is the upload being looked at. */
+  const show = (res: ImportFull) => setCurrent((c) => (!c || c.id === res.id ? res : c));
 
   /**
    * Reads a catalog the light way: what each page is (small copies), the chips found from the pixels
@@ -317,7 +329,7 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
     const thumbs = await Promise.all(list.map(async (p) => ({ mime: "image/jpeg" as const, data: await shrinkPage(p.thumb, 300, 0.6) })));
     const { layout } = await api<{ layout: PageLayout[] }>(`/api/venduo/imports/${id}/layout`, { body: { thumbs } });
     const chips = await chipsOf(list, layout);
-    // A price list picked with the catalogs: read it as one.
+    // A price list among the files: read it as one.
     if (!chips.length && layout.some((p) => p.role === "price_list")) return "price_list" as const;
     if (!chips.length) return false;
     // The cover and details pages, and always the first two pages unless they are colour pages:
@@ -337,16 +349,19 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
     const res = await api<ImportFull>(`/api/venduo/imports/${id}/scan`, {
       body: { layout, specs, chips: chips.map(({ page, box, hex }) => ({ page, box, hex })), codeSheet: { mime: "image/jpeg", data: codeSheet(chips) } },
     });
-    setCurrent(res);
+    show(res);
     return true;
   }
 
-  /** Reads the catalog: the light way first, else the pages a few at a time from page `from + 1`. */
-  async function read(id: number, list: Page[], from = 0) {
+  /**
+   * Reads an upload: the light way first, else the pages a few at a time from page `from + 1`. A price
+   * list is read as a table, from its pages drawn larger (`larger`, when the PDF is at hand).
+   */
+  async function read(id: number, list: Page[], from = 0, larger?: () => Promise<Page[]>) {
     if (from === 0) {
       try {
         const done = await scan(id, list);
-        if (done === "price_list") { await readPrices(id, list); return; }
+        if (done === "price_list") { await readPrices(id, larger ? await larger() : list); return; }
         if (done) return;
       } catch (err) {
         if (/limit|quota/i.test(message(err))) throw err;
@@ -362,40 +377,8 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
     for (let b = 0; b < batches; b++) {
       setProgress({ step: "reading", done: b, total: batches });
       const pages = await Promise.all(list.slice(b * 2, b * 2 + 2).map(async (p, k) => ({ mime: "image/jpeg" as const, data: await shrinkPage(p.thumb, 1600, 0.85), text: p.text.slice(0, 20000) || undefined, page: b * 2 + k + 1 })));
-      setCurrent(await api<ImportFull>(`/api/venduo/imports/${id}/read-prices`, { body: { pages, first: b * 2 + 1, total: list.length } }));
+      show(await api<ImportFull>(`/api/venduo/imports/${id}/read-prices`, { body: { pages, first: b * 2 + 1, total: list.length } }));
     }
-  }
-
-  /** A supplier price list: uploaded and kept like a catalog, its pages drawn larger, then read as a table. */
-  async function uploadPriceList(file: File) {
-    setError(null);
-    setJustSaved(null);
-    setCurrent(null);
-    setOpen(null);
-    setQueue([]);
-    if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) return setError(t("pdf.notPdf"));
-    if (file.size > MAX_BYTES) return setError(t("pdf.tooBig"));
-    setProgress({ step: "checking" });
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-") { setProgress(null); return setError(t("pdf.notPdf")); }
-    let id: number | null = null;
-    try {
-      const { pages: list, pageCount } = await renderPdf(bytes.slice(), (done, total) => setProgress({ step: "rendering", done, total }), 1600);
-      setPages(list);
-      id = (await api<{ id: number }>(`/api/venduo/suppliers/${supplierId}/imports`, { body: { fileName: file.name, fileBytes: file.size } })).id;
-      const parts = Math.ceil(bytes.length / PART_BYTES);
-      for (let i = 0; i < parts; i++) {
-        setProgress({ step: "uploading", done: i, total: parts });
-        await api(`/api/venduo/imports/${id}/parts`, { body: { index: i, data: base64Of(bytes.subarray(i * PART_BYTES, (i + 1) * PART_BYTES)) } });
-      }
-      await api(`/api/venduo/imports/${id}/finish`, { body: { pageCount } });
-      await readPrices(id, list);
-    } catch (err) {
-      setError(message(err));
-      if (id) await reload(id).catch(() => undefined);
-    }
-    setProgress(null);
-    refreshList().catch(() => undefined);
   }
 
   /** Reads the pages a few at a time, from page `from + 1` (to carry on a reading that stopped). */
@@ -412,81 +395,109 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
         return api<ImportFull>(`/api/venduo/imports/${id}/read`, { body });
       });
       // Drafts appear as the reading goes.
-      setCurrent(res);
+      show(res);
     }
   }
 
   /**
-   * Uploads and reads one catalog. Alone, problems are shown on the page; in a batch (`inBatch`) they
-   * are thrown, so the batch can note them and carry on. Returns the import's id.
+   * Files dropped or picked: PDFs uploaded before (same file, even renamed) are set aside, the rest are
+   * uploaded and queued, then read one after the other. Excel sheets have their own upload.
    */
-  async function upload(file: File, inBatch = false): Promise<number | null> {
+  async function addFiles(files: File[]) {
     setError(null);
-    setJustSaved(null);
-    setCurrent(null);
-    setOpen(null);
-    const fail = (text: string) => { if (inBatch) throw new Error(text); setError(text); return null; };
-    if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) return fail(t("pdf.notPdf"));
-    if (file.size > MAX_BYTES) return fail(t("pdf.tooBig"));
+    setUploadErrors([]);
+    setQueueNote(null);
+    const pdfs = files.filter((f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name));
+    const excel = files.filter((f) => /\.xlsx?$/i.test(f.name));
+    const other = files.filter((f) => !pdfs.includes(f) && !excel.includes(f));
+    if (excel.length) setShowExcel(true);
+    if (excel.length || other.length) setError([excel.length ? t("pdf.excelSeparate") : "", other.length ? `${t("pdf.notSupported")}: ${other.map((f) => f.name).join("، ")}` : ""].filter(Boolean).join(" · "));
+    if (!pdfs.length) return;
     setProgress({ step: "checking" });
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-") { setProgress(null); return fail(t("pdf.notPdf")); }
-    let id: number | null = null;
+    const hashes = await Promise.all(pdfs.map(hashOf));
+    let before: (UploadedBefore | null)[] = pdfs.map(() => null);
     try {
-      // Render first: a PDF that can't be opened is not uploaded.
-      const { pages: list, pageCount } = await renderPdf(bytes.slice(), (done, total) => setProgress({ step: "rendering", done, total }));
-      setPages(list);
-      id = (await api<{ id: number }>(`/api/venduo/suppliers/${supplierId}/imports`, { body: { fileName: file.name, fileBytes: file.size } })).id;
-      const parts = Math.ceil(bytes.length / PART_BYTES);
-      for (let i = 0; i < parts; i++) {
-        setProgress({ step: "uploading", done: i, total: parts });
-        await api(`/api/venduo/imports/${id}/parts`, { body: { index: i, data: base64Of(bytes.subarray(i * PART_BYTES, (i + 1) * PART_BYTES)) } });
+      const res = await api<{ files: { fileHash: string; before: UploadedBefore | null }[] }>("/api/venduo/imports/check", { body: { files: pdfs.map((f, i) => ({ fileName: f.name.slice(0, 200), fileBytes: f.size, fileHash: hashes[i] })) } });
+      before = res.files.map((r) => r.before);
+    } catch { /* checking is a help: without it, everything is uploaded */ }
+    // The same file twice in one pick counts once.
+    const seen = new Set<string>();
+    const fresh: { file: File; hash: string }[] = [];
+    const skipped: typeof dupes = [];
+    pdfs.forEach((file, i) => {
+      if (seen.has(hashes[i])) return;
+      seen.add(hashes[i]);
+      if (before[i]) skipped.push({ file, hash: hashes[i], before: before[i]! });
+      else fresh.push({ file, hash: hashes[i] });
+    });
+    setDupes(skipped);
+    await uploadAll(fresh);
+  }
+
+  /** Uploads files one after the other into the queue (nothing is read yet), then reads the queue. */
+  async function uploadAll(files: { file: File; hash: string }[]) {
+    const failed: { name: string; error: string }[] = [];
+    for (const [i, { file, hash }] of files.entries()) {
+      setProgress({ step: "uploading", done: i, total: files.length, name: file.name });
+      try {
+        if (file.size > MAX_BYTES) throw new Error(t("pdf.tooBig"));
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-") throw new Error(t("pdf.notPdf"));
+        const pageCount = await pageCountOf(bytes.slice());
+        const { id } = await api<{ id: number }>(`/api/venduo/suppliers/${supplierId}/imports`, { body: { fileName: file.name, fileBytes: file.size, fileHash: hash } });
+        const parts = Math.ceil(bytes.length / PART_BYTES);
+        for (let k = 0; k < parts; k++) await api(`/api/venduo/imports/${id}/parts`, { body: { index: k, data: base64Of(bytes.subarray(k * PART_BYTES, (k + 1) * PART_BYTES)) } });
+        await api(`/api/venduo/imports/${id}/finish`, { body: { pageCount } });
+      } catch (err) {
+        failed.push({ name: file.name, error: message(err) });
       }
-      setProgress({ step: "uploading", done: parts, total: parts });
-      await api(`/api/venduo/imports/${id}/finish`, { body: { pageCount } });
-      await read(id, list);
-    } catch (err) {
-      if (id) await reload(id).catch(() => undefined);
-      setProgress(null);
-      refreshList().catch(() => undefined);
-      if (inBatch) throw err;
-      setError(message(err));
-      return id;
     }
     setProgress(null);
-    refreshList().catch(() => undefined);
-    return id;
+    setUploadErrors(failed);
+    await refreshList().catch(() => undefined);
+    if (files.length > failed.length) await runQueue();
   }
 
-  /** Several catalogs, one after the other: each its own import, reviewed later from the list. */
-  async function uploadMany(files: File[]) {
-    if (files.length === 1) { setQueue([]); await upload(files[0]); return; }
-    const items: QueueItem[] = files.map((f) => ({ name: f.name, status: "waiting", file: f }));
-    setQueue(items);
-    const mark = (i: number, change: Partial<QueueItem>) => setQueue((all) => all.map((q, j) => (j === i ? { ...q, ...change } : q)));
-    for (const [i, file] of files.entries()) {
-      mark(i, { status: "working" });
-      setBatchAt(i);
+  /**
+   * Reads the uploads waiting their turn, oldest first, one at a time: also those whose reading stopped
+   * (the page was closed). Stops at the reader's daily limit; what is left waits for the next run.
+   */
+  async function runQueue() {
+    if (runningRef.current) return;
+    runningRef.current = true;
+    setQueueNote(null);
+    const tried = new Set<number>();
+    for (;;) {
+      const list = await fetchList().catch(() => null);
+      if (!list) break;
+      setImports(list);
+      const next = list.filter((i) => waiting(i) && !tried.has(i.id)).sort((a, b) => a.id - b.id)[0];
+      if (!next) break;
+      tried.add(next.id);
+      setRunning(next.id);
       try {
-        const id = await upload(file, true);
-        const imp = id ? await api<ImportFull>(`/api/venduo/imports/${id}`) : null;
-        mark(i, { status: "done", importId: id ?? undefined, drafts: imp?.drafts.filter((d) => d.status === "draft").length ?? 0 });
+        const imp = await api<ImportFull>(`/api/venduo/imports/${next.id}`);
+        if (!imp.pdfUrl) continue;
+        const res = await fetch(imp.pdfUrl);
+        if (!res.ok) throw new Error(t("pdf.pdfMissing"));
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        const { pages: list } = await renderPdf(bytes.slice(), (done, total) => setProgress({ step: "rendering", done, total, name: imp.fileName }));
+        // A reading stopped half way carries on page by page from where it stopped.
+        const from = imp.status === "reading" && imp.pagesRead > 0 && imp.pagesRead < list.length ? imp.pagesRead : 0;
+        await read(imp.id, list, from, async () => (await renderPdf(bytes.slice(), () => undefined, 1600)).pages);
       } catch (err) {
-        mark(i, { status: "failed", error: message(err) });
-        // Out of the reader's daily limit: the rest would fail the same way.
-        if (/limit|quota/i.test(message(err))) {
-          for (let k = i + 1; k < files.length; k++) mark(k, { status: "failed", error: message(err) });
-          break;
-        }
+        if (/limit|quota/i.test(message(err))) { setQueueNote(t("pdf.queueLimit")); break; }
+        // Anything else is kept on the upload (shown as stopped); the queue goes on with the next one.
+      } finally {
+        setProgress(null);
       }
     }
-    setBatchAt(null);
-    setCurrent(null);
-    setPages([]);
-    refreshList().catch(() => undefined);
+    setRunning(null);
+    runningRef.current = false;
+    await refreshList().catch(() => undefined);
   }
 
-  /** Opens an earlier import: its drafts, and its pages rendered again from the kept PDF. */
+  /** Opens an earlier upload: its drafts, and its pages rendered again from the kept PDF. */
   async function openImport(id: number) {
     setError(null);
     setJustSaved(null);
@@ -533,10 +544,11 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
   };
 
   const progressText = progress && (
-    progress.step === "checking" ? t("pdf.checking")
-      : progress.step === "rendering" ? `${t("pdf.rendering")} ${progress.done}/${progress.total}`
-        : progress.step === "uploading" ? `${t("pdf.uploading")} ${progress.done}/${progress.total}`
-          : progress.step === "reading" ? `${t("pdf.reading")} ${progress.done}/${progress.total}` : t("pdf.opening")
+    (progress.name ? `${progress.name} · ` : "") + (
+      progress.step === "checking" ? t("pdf.checking")
+        : progress.step === "rendering" ? `${t("pdf.rendering")} ${progress.done}/${progress.total}`
+          : progress.step === "uploading" ? `${t("pdf.uploading")} ${(progress.done ?? 0) + 1}/${progress.total}`
+            : progress.step === "reading" ? `${t("pdf.reading")} ${progress.done}/${progress.total}` : t("pdf.opening"))
   );
 
   const row = open !== null ? current?.drafts.find((d) => d.id === open) : null;
@@ -560,167 +572,136 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
           const next = imp.drafts.find((d) => d.status === "draft" && !d.draft.updatesFabricId && d.id !== row.id);
           setJustSaved(row.draft.input.nameAr || row.draft.input.nameEn);
           setOpen(next ? next.id : null);
+          refreshList().catch(() => undefined);
         }}
       />
     );
   }
 
-  const busy = !!progress || batchAt !== null;
-  const pdfDisabled = !enabled || busy;
+  const uploading = progress?.step === "uploading" || progress?.step === "checking";
+  const dropDisabled = !enabled || uploading;
   const defaultsCount = [defaults.availability, defaults.moq, defaults.repeatSupply, defaults.leadDaysMin, defaults.leadDaysMax].filter((x) => x !== null && x !== undefined).length;
   const pendingReview = current ? current.drafts.filter((d) => d.status === "draft" && !d.draft.updatesFabricId) : [];
-  const pendingImportsCount = imports.filter((imp) => (imp.pendingDrafts ?? 0) > 0 || imp.status !== "ready").length;
-  const doneImportsCount = imports.filter((imp) => imp.status === "ready" && !(imp.pendingDrafts ?? 0)).length;
-  const filteredImports = imports.filter((imp) => listFilter === "all" || (listFilter === "pending" ? (imp.pendingDrafts ?? 0) > 0 || imp.status !== "ready" : imp.status === "ready" && !(imp.pendingDrafts ?? 0)));
-
-  const handleDrop = (e: React.DragEvent, kind: "catalog" | "prices") => {
-    e.preventDefault();
-    setDragging(false);
-    if (pdfDisabled) return;
-    const files = [...(e.dataTransfer.files ?? [])];
-    if (!files.length) return;
-    if (kind === "prices") uploadPriceList(files[0]);
-    else uploadMany(files);
+  const counts = Object.fromEntries((["review", "reading", "waiting", "stopped", "done"] as const).map((k) => [k, imports.filter((i) => stateOf(i, running) === k).length])) as Record<Exclude<ListFilter, "all">, number>;
+  const shown = imports.filter((i) => listFilter === "all" || stateOf(i, running) === listFilter);
+  const date = (iso: string | Date) => new Date(iso).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB");
+  const lineOf = (imp: ImportRow) => {
+    const state = stateOf(imp, running);
+    if (state === "reading") return t("pdf.row.reading");
+    if (state === "waiting") return t(atLimit(imp) ? "pdf.row.limit" : "pdf.row.waiting");
+    if (state === "stopped") return imp.status === "uploading" ? t("pdf.row.uploadUnfinished") : `${t("pdf.failed")}: ${imp.error ?? ""}`;
+    const parts = [
+      imp.kind === "price_list" && !imp.priceListApplied ? t("pdf.row.priceList") : "",
+      imp.pendingDrafts ? t("pdf.row.review").replace("{n}", String(imp.pendingDrafts)) : "",
+      imp.existingDrafts ? t("pdf.row.existing").replace("{n}", String(imp.existingDrafts)) : "",
+      imp.savedDrafts ? t("pdf.savedCount").replace("{n}", String(imp.savedDrafts)) : "",
+    ].filter(Boolean);
+    return parts.length ? parts.join(" · ") : t("pdf.none");
   };
 
   return (
     <div className="stack-lg">
-      <ol className="upload-steps">
-        <li>
-          <button type="button" className={`upload-step${tab === "catalog" ? " on" : ""}`} onClick={() => setTab("catalog")}>
-            <span className="upload-step-num">1</span>
-            <span className="upload-step-body">
-              <strong>{t("pdf.step1.title")}</strong>
-              <span className="muted small">{t("pdf.step1.desc")}</span>
-            </span>
+      <div className="between">
+        <span className="muted small">{t("pdf.dropHint")}</span>
+        <span className="row">
+          <button type="button" className="btn ghost small" aria-expanded={showExcel} onClick={() => setShowExcel((x) => !x)}>{t("pdf.excelLink")}</button>
+          <button type="button" className="btn ghost small" aria-expanded={showDefaults} onClick={() => setShowDefaults((x) => !x)}>
+            {t("pdf.defaults")}{defaultsCount > 0 && <span className="pill progress" style={{ marginInlineStart: 6 }}>{t("pdf.defaultsActive").replace("{n}", String(defaultsCount))}</span>}
           </button>
-        </li>
-        <li>
-          <button type="button" className={`upload-step${tab === "prices" ? " on" : ""}`} onClick={() => setTab("prices")}>
-            <span className="upload-step-num">2</span>
-            <span className="upload-step-body">
-              <strong>{t("pdf.step2.title")}</strong>
-              <span className="muted small">{t("pdf.step2.desc")}</span>
-            </span>
-          </button>
-        </li>
-        <li>
-          <button
-            type="button"
-            className={`upload-step${current || pendingImportsCount > 0 ? " ready" : ""}`}
-            onClick={() => {
-              if (!current && pendingImportsCount > 0) setListFilter("pending");
-              reviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }}
-          >
-            <span className="upload-step-num">3</span>
-            <span className="upload-step-body">
-              <strong>{t("pdf.step3.title")}</strong>
-              <span className="muted small">{t("pdf.step3.desc")}</span>
-            </span>
-          </button>
-        </li>
-      </ol>
+        </span>
+      </div>
 
-      <section className="panel section">
-        <div className="between">
-          <div className="tabs upload-tabs" role="tablist" aria-label={t("import.title")}>
-            <button type="button" role="tab" aria-selected={tab === "catalog"} onClick={() => { setTab("catalog"); setError(null); }}>{t("pdf.tab.catalog")}</button>
-            <button type="button" role="tab" aria-selected={tab === "prices"} onClick={() => { setTab("prices"); setError(null); }}>{t("pdf.tab.prices")}</button>
-            <button type="button" role="tab" aria-selected={tab === "excel"} onClick={() => { setTab("excel"); setError(null); }}>{t("pdf.tab.excel")}</button>
+      {showDefaults && (
+        <section className="panel section">
+          <span className="muted small">{t("pdf.defaultsHint")}</span>
+          <div className="pdf-defaults" style={{ marginTop: 14 }}>
+            <div className="field">
+              <label htmlFor="d-availability" className="small">{t("fform.availability")}</label>
+              <select id="d-availability" className="select" value={defaults.availability ?? ""} onChange={(e) => setDefault({ availability: (e.target.value || null) as SalesDefaults["availability"] })}>
+                <option value="">—</option>
+                {(["in_stock", "made_to_order", "out_of_stock"] as const).map((x) => <option key={x} value={x}>{t(`availability.${x}`)}</option>)}
+              </select>
+            </div>
+            {([["d-moq", "moq", "fform.moq"], ["d-lead-min", "leadDaysMin", "fform.leadMin"], ["d-lead-max", "leadDaysMax", "fform.leadMax"]] as const).map(([id, k, label]) => (
+              <div key={id} className="field">
+                <label htmlFor={id} className="small">{t(label)}</label>
+                <input id={id} className="input" inputMode="decimal" value={defaults[k] ?? ""} onChange={(e) => setDefault({ [k]: e.target.value.trim() === "" ? null : Number(e.target.value) })} />
+              </div>
+            ))}
+            <div className="field">
+              <label htmlFor="d-supply" className="small">{t("fform.supply")}</label>
+              <select id="d-supply" className="select" value={defaults.repeatSupply ?? ""} onChange={(e) => setDefault({ repeatSupply: (e.target.value || null) as SalesDefaults["repeatSupply"] })}>
+                <option value="">—</option>
+                {(["regular", "limited", "leftover"] as const).map((x) => <option key={x} value={x}>{t(`supply.${x}`)}</option>)}
+              </select>
+            </div>
+            <button type="button" className="btn ghost small" onClick={() => { setDefaults({}); try { localStorage.removeItem(defaultsKey); } catch { /* fine */ } }}>{t("pdf.defaultsClear")}</button>
           </div>
+        </section>
+      )}
+
+      {showExcel && <section className="panel section"><ImportPanel supplierId={supplierId} embedded /></section>}
+
+      <section className="panel section stack">
+        {!enabled && <div className="error-text" role="alert">{t("pdf.notSetUp")}</div>}
+        <div
+          className={`upload-dropzone${dragging ? " dragging" : ""}${dropDisabled ? " disabled" : ""}`}
+          onDragOver={(e) => { e.preventDefault(); if (!dropDisabled) setDragging(true); }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => { e.preventDefault(); setDragging(false); if (!dropDisabled) addFiles([...(e.dataTransfer.files ?? [])]); }}
+          onClick={() => { if (!dropDisabled) fileInputRef.current?.click(); }}
+          role="button"
+          tabIndex={dropDisabled ? -1 : 0}
+          onKeyDown={(e) => { if (!dropDisabled && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); fileInputRef.current?.click(); } }}
+        >
+          <input
+            ref={fileInputRef}
+            id="pdf-file"
+            type="file"
+            accept="application/pdf,.pdf,.xlsx,.xls"
+            multiple
+            hidden
+            disabled={dropDisabled}
+            onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ""; if (fs.length) addFiles(fs); }}
+          />
+          <span className="upload-dropzone-icon" aria-hidden="true">📄</span>
+          <strong className="upload-dropzone-title">{dragging ? t("pdf.drop.release") : t("pdf.dropTitle")}</strong>
+          <span className="muted small">{t("pdf.dropSub")}</span>
         </div>
-
-        {tab !== "excel" && !enabled && <div className="error-text" role="alert">{t("pdf.notSetUp")}</div>}
-
-        {tab === "catalog" && (
-          <div className="stack">
-            <div
-              className={`upload-dropzone${dragging ? " dragging" : ""}${pdfDisabled ? " disabled" : ""}`}
-              onDragOver={(e) => { e.preventDefault(); if (!pdfDisabled) setDragging(true); }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(e) => handleDrop(e, "catalog")}
-              onClick={() => { if (!pdfDisabled) catalogInputRef.current?.click(); }}
-              role="button"
-              tabIndex={pdfDisabled ? -1 : 0}
-              onKeyDown={(e) => { if (!pdfDisabled && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); catalogInputRef.current?.click(); } }}
-            >
-              <input
-                ref={catalogInputRef}
-                id="pdf-file"
-                type="file"
-                accept="application/pdf,.pdf"
-                multiple
-                hidden
-                disabled={pdfDisabled}
-                onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ""; if (fs.length) uploadMany(fs); }}
-              />
-              <span className="upload-dropzone-icon" aria-hidden="true">📄</span>
-              <strong className="upload-dropzone-title">{dragging ? t("pdf.drop.release") : t("pdf.drop.catalogTitle")}</strong>
-              <span className="muted small">{t("pdf.fileHint")}</span>
-              <span className="btn primary small">{t("pdf.drop.catalogBtn")}</span>
-            </div>
-          </div>
-        )}
-
-        {tab === "prices" && (
-          <div className="stack">
-            <div className="notice">{t("pdf.priceTip")}</div>
-            <div
-              className={`upload-dropzone${dragging ? " dragging" : ""}${pdfDisabled ? " disabled" : ""}`}
-              onDragOver={(e) => { e.preventDefault(); if (!pdfDisabled) setDragging(true); }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(e) => handleDrop(e, "prices")}
-              onClick={() => { if (!pdfDisabled) priceInputRef.current?.click(); }}
-              role="button"
-              tabIndex={pdfDisabled ? -1 : 0}
-              onKeyDown={(e) => { if (!pdfDisabled && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); priceInputRef.current?.click(); } }}
-            >
-              <input
-                ref={priceInputRef}
-                id="price-file"
-                type="file"
-                accept="application/pdf,.pdf"
-                hidden
-                disabled={pdfDisabled}
-                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) uploadPriceList(f); }}
-              />
-              <span className="upload-dropzone-icon" aria-hidden="true">🏷️</span>
-              <strong className="upload-dropzone-title">{dragging ? t("pdf.drop.release") : t("pdf.drop.priceTitle")}</strong>
-              <span className="muted small">{t("prices.fileHint")}</span>
-              <span className="btn primary small">{t("pdf.drop.priceBtn")}</span>
-            </div>
-          </div>
-        )}
-
-        {tab === "excel" && <ImportPanel supplierId={supplierId} embedded />}
 
         {progress && (
           <div className="pdf-progress upload-status" role="status">
-            <span>{batchAt !== null && <b className="ltr">{batchAt + 1}/{queue.length} · {queue[batchAt]?.name} · </b>}{progressText}</span>
+            <span className="ltr">{progressText}</span>
             {progress.total ? <progress max={progress.total} value={progress.done ?? 0} /> : <progress />}
           </div>
         )}
         {error && <div className="error-text" role="alert">{error}</div>}
         {justSaved && open === null && <div className="pdf-notice" role="status">✓ {t("pdf.savedLast").replace("{name}", justSaved)}</div>}
-        {queue.length > 0 && (
-          <div className="stack pdf-queue">
-            {queue.map((q, i) => (
-              <div key={i} className={`draft-card import-row queue-${q.status}`}>
-                <span>
-                  <b className="ltr">{q.name}</b>{" "}
-                  <span className={q.status === "failed" ? "error-text small" : "muted small"}>
-                    {q.status === "done" ? t("pdf.queue.done").replace("{n}", String(q.drafts ?? 0)) : t(`pdf.queue.${q.status}`)}
-                    {q.error ? `: ${q.error}` : ""}
-                  </span>
-                </span>
-                {q.importId && batchAt === null && <button type="button" className="btn small" disabled={!!progress} onClick={() => openImport(q.importId!)}>{t("pdf.open")}</button>}
-              </div>
-            ))}
-            {batchAt === null && queue.some((q) => q.status === "failed" && q.file) && (
-              <div><button type="button" className="btn small" disabled={!!progress} onClick={() => uploadMany(queue.filter((q) => q.status === "failed" && q.file).map((q) => q.file!))}>{t("pdf.retryFailed")}</button></div>
-            )}
+
+        {dupes.length > 0 && (
+          <div className="notice stack" role="status">
+            <b>{t("pdf.dupesTitle").replace("{n}", String(dupes.length))}</b>
+            <ul className="small" style={{ margin: 0 }}>
+              {dupes.map((d) => (
+                <li key={d.hash}>
+                  <span className="ltr">{d.file.name}</span> · {t("pdf.dupeLine").replace("{date}", date(d.before.createdAt)).replace("{supplier}", lang === "ar" ? d.before.supplierAr : d.before.supplierEn)}
+                </li>
+              ))}
+            </ul>
+            <span className="row">
+              <button type="button" className="btn small" disabled={uploading} onClick={() => { const again = dupes.map(({ file, hash }) => ({ file, hash })); setDupes([]); uploadAll(again); }}>{t("pdf.uploadAnyway")}</button>
+              <button type="button" className="btn ghost small" onClick={() => setDupes([])}>{t("pdf.dismiss")}</button>
+            </span>
           </div>
+        )}
+        {uploadErrors.length > 0 && (
+          <ul className="error-text small" role="alert" style={{ margin: 0 }}>
+            {uploadErrors.map((u) => <li key={u.name}><span className="ltr">{u.name}</span>: {u.error}</li>)}
+          </ul>
+        )}
+        {queueNote && <div className="notice" role="status">{queueNote}</div>}
+        {running === null && !progress && counts.waiting > 0 && enabled && (
+          <div><button type="button" className="btn primary small" onClick={() => runQueue()}>{t("pdf.carryOnQueue").replace("{n}", String(counts.waiting))}</button></div>
         )}
       </section>
 
@@ -739,10 +720,8 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
                   </button>
                 )}
                 {current.pdfUrl && <a className="btn small" href={current.pdfUrl} target="_blank" rel="noreferrer">{t("pdf.original")}</a>}
-                {current.pdfUrl && pages.length > 0 && !progress && current.status !== "ready" && current.pagesRead > 0 && current.pagesRead < pages.length && (
-                  <button type="button" className="btn primary small" onClick={() => readAgain(current.pagesRead)}>{t("pdf.carryOn").replace("{page}", String(current.pagesRead + 1))}</button>
-                )}
-                {current.pdfUrl && pages.length > 0 && !progress && <button type="button" className="btn ghost small" onClick={() => readAgain(0)}>{t("pdf.readAgain")}</button>}
+                {current.pdfUrl && pages.length > 0 && !progress && running === null && <button type="button" className="btn ghost small" onClick={() => readAgain(0)}>{t("pdf.readAgain")}</button>}
+                <button type="button" className="btn ghost small" onClick={() => { setCurrent(null); setPages([]); }}>{t("pdf.close")}</button>
               </span>
             </div>
             {(current.pageCount ?? 0) > MAX_PAGES && <span className="muted small">{t("pdf.firstPages")}</span>}
@@ -762,7 +741,7 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
                         <span className="muted">
                           {type ? loc(lang, type, "name") : "—"} · {d.draft.input.gsm ?? "—"} {t("fform.gsm")} · {d.draft.swatches?.length ?? d.draft.input.colorKeys.length} {t("fform.colours")}
                         </span>
-                        {d.status === "draft" && d.draft.missing.length > 0 && <div className="muted small">{t("pdf.missing")}: {d.draft.missing.map((m) => t(`missing.${m}` as never)).join("، ")}</div>}
+                        {d.status === "draft" && !d.draft.updatesFabricId && d.draft.missing.length > 0 && <div className="muted small">{t("pdf.missing")}: {d.draft.missing.map((m) => t(`missing.${m}` as never)).join("، ")}</div>}
                       </div>
                       {d.status === "saved" && d.fabricId ? (
                         <Link className="btn small" href={`/venduo/fabrics/${d.fabricId}`}>✓ {t("pdf.saved")}</Link>
@@ -792,39 +771,32 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
 
         {imports.length > 0 && (
           <section className="panel section">
-            <div className="between">
-              <h3>{t("pdf.earlier")} <span className="muted small">({imports.length})</span></h3>
-              <span className="row" role="group" aria-label={t("pdf.filter")}>
-                {(["all", "pending", "done"] as const).map((f) => {
-                  const count = f === "all" ? imports.length : f === "pending" ? pendingImportsCount : doneImportsCount;
-                  return (
-                    <button key={f} type="button" className={`btn small${listFilter === f ? " primary" : " ghost"}`} aria-pressed={listFilter === f} onClick={() => setListFilter(f)}>
-                      {t(`pdf.filter.${f}`)} ({count})
-                    </button>
-                  );
-                })}
-              </span>
+            <div className="row" role="group" aria-label={t("pdf.filter")} style={{ flexWrap: "wrap" }}>
+              {(["review", "reading", "waiting", "stopped", "done", "all"] as const).filter((f) => f === "all" || f === "review" || counts[f] > 0).map((f) => (
+                <button key={f} type="button" className={`btn small${listFilter === f ? " primary" : " ghost"}`} aria-pressed={listFilter === f} onClick={() => setListFilter(f)}>
+                  {t(`pdf.state.${f}`)} ({f === "all" ? imports.length : counts[f]})
+                </button>
+              ))}
             </div>
-            {filteredImports.length === 0 ? (
+            {shown.length === 0 ? (
               <p className="muted small">{t("pdf.emptyFilter")}</p>
             ) : (
-              <div className="stack">
-                {filteredImports.map((imp) => {
-                  const hasPending = (imp.pendingDrafts ?? 0) > 0;
+              <div className="stack" style={{ marginTop: 12 }}>
+                {shown.map((imp) => {
+                  const state = stateOf(imp, running);
                   return (
                     <div key={imp.id} className={`draft-card import-row${current?.id === imp.id ? " active" : ""}`}>
                       <div className="row">
-                        <span className={`pill ${imp.kind === "price_list" ? "progress" : "muted"}`}>{t(imp.kind === "price_list" ? "pdf.kind.price_list" : "pdf.kind.catalog")}</span>
+                        <span aria-hidden="true">{STATE_ICON[state]}</span>
                         <div>
                           <b className="ltr">{imp.fileName}</b>
-                          <div className="muted small">
-                            {new Date(imp.createdAt).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB")} · {t(`pdf.status.${imp.status}`)}
-                            {hasPending && <> · <b style={{ color: "var(--ink)" }}>{t("pdf.pendingCount").replace("{n}", String(imp.pendingDrafts))}</b></>}
-                            {(imp.savedDrafts ?? 0) > 0 && <> · {t("pdf.savedCount").replace("{n}", String(imp.savedDrafts))}</>}
-                          </div>
+                          {imp.kind === "price_list" && <span className="pill progress" style={{ marginInlineStart: 6 }}>{t("pdf.kind.price_list")}</span>}
+                          <div className={state === "stopped" ? "error-text small" : "muted small"}>{date(imp.createdAt)} · {lineOf(imp)}</div>
                         </div>
                       </div>
-                      <button type="button" className={`btn small${hasPending ? " primary" : ""}`} disabled={!!progress} onClick={() => openImport(imp.id)}>{t("pdf.open")}</button>
+                      {(state === "review" || state === "done" || state === "stopped") && (
+                        <button type="button" className={`btn small${state === "review" ? " primary" : ""}`} disabled={!!progress && running === null} onClick={() => openImport(imp.id)}>{t(state === "review" ? "pdf.review" : "pdf.open")}</button>
+                      )}
                     </div>
                   );
                 })}
@@ -833,41 +805,41 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
           </section>
         )}
       </div>
-
-      <details className="panel">
-        <summary className="upload-summary">
-          <span className="row">
-            <b>{t("pdf.defaults")}</b>
-            {defaultsCount > 0 && <span className="pill progress">{t("pdf.defaultsActive").replace("{n}", String(defaultsCount))}</span>}
-          </span>
-          <span className="muted small">{t("pdf.defaultsHint")}</span>
-        </summary>
-        <div className="pdf-defaults" style={{ marginTop: 14 }}>
-          <div className="field">
-            <label htmlFor="d-availability" className="small">{t("fform.availability")}</label>
-            <select id="d-availability" className="select" value={defaults.availability ?? ""} onChange={(e) => setDefault({ availability: (e.target.value || null) as SalesDefaults["availability"] })}>
-              <option value="">—</option>
-              {(["in_stock", "made_to_order", "out_of_stock"] as const).map((x) => <option key={x} value={x}>{t(`availability.${x}`)}</option>)}
-            </select>
-          </div>
-          {([["d-moq", "moq", "fform.moq"], ["d-lead-min", "leadDaysMin", "fform.leadMin"], ["d-lead-max", "leadDaysMax", "fform.leadMax"]] as const).map(([id, k, label]) => (
-            <div key={id} className="field">
-              <label htmlFor={id} className="small">{t(label)}</label>
-              <input id={id} className="input" inputMode="decimal" value={defaults[k] ?? ""} onChange={(e) => setDefault({ [k]: e.target.value.trim() === "" ? null : Number(e.target.value) })} />
-            </div>
-          ))}
-          <div className="field">
-            <label htmlFor="d-supply" className="small">{t("fform.supply")}</label>
-            <select id="d-supply" className="select" value={defaults.repeatSupply ?? ""} onChange={(e) => setDefault({ repeatSupply: (e.target.value || null) as SalesDefaults["repeatSupply"] })}>
-              <option value="">—</option>
-              {(["regular", "limited", "leftover"] as const).map((x) => <option key={x} value={x}>{t(`supply.${x}`)}</option>)}
-            </select>
-          </div>
-          <button type="button" className="btn ghost small" onClick={() => { setDefaults({}); try { localStorage.removeItem(defaultsKey); } catch { /* fine */ } }}>{t("pdf.defaultsClear")}</button>
-        </div>
-      </details>
     </div>
   );
+}
+
+type ListFilter = "review" | "reading" | "waiting" | "stopped" | "done" | "all";
+const STATE_ICON: Record<Exclude<ListFilter, "all">, string> = { review: "📝", reading: "⏳", waiting: "🕒", stopped: "⚠️", done: "✓" };
+
+/** Stopped by the reader's daily limit: picked up again by the next run of the queue. */
+const atLimit = (i: ImportRow) => i.status === "failed" && /limit|quota/i.test(i.error ?? "");
+/** Waiting to be read: queued, a reading stopped half way (the page was closed), or one stopped at the daily limit. */
+const waiting = (i: ImportRow) => i.status === "queued" || i.status === "reading" || atLimit(i);
+
+/** Where an upload stands, for the list. `running` is the one being read now. */
+function stateOf(i: ImportRow, running: number | null): Exclude<ListFilter, "all"> {
+  if (i.id === running) return "reading";
+  if (waiting(i)) return "waiting";
+  if (i.status === "failed" || i.status === "uploading") return "stopped";
+  if ((i.pendingDrafts ?? 0) > 0 || (i.kind === "price_list" && !i.priceListApplied)) return "review";
+  return "done";
+}
+
+/** SHA-256 of a file, in hex: the same catalog uploaded again is noticed even when renamed. */
+async function hashOf(file: File) {
+  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** A PDF's number of pages, without drawing them. */
+async function pageCountOf(data: Uint8Array) {
+  const pdfjs = await import("pdfjs-dist");
+  pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+  const pdf = await pdfjs.getDocument({ data }).promise;
+  const n = pdf.numPages;
+  await pdf.destroy();
+  return n;
 }
 
 /** One draft: its pages, catalog photos, colours with previews, and the form that confirms it. */

@@ -7,7 +7,7 @@ import { NotFoundError, ValidationError } from "../errors";
 import { deleteStored, readStored, saveFile } from "../storage";
 import { formLists, getSupplier } from "./catalog";
 import type { PricingMeta } from "@/db/schema";
-import { matchRow, type MatchTarget } from "@/lib/price-list-match";
+import { matchRow, normalizeFabricName, type MatchTarget } from "@/lib/price-list-match";
 import { TRIM_TYPES, trimTypeFromName } from "@/lib/trims";
 import { readCatalogPages, readChipCodes, readLayout, readPriceList, readSpecs, type CatalogPage, type ExtractedPriceList, type PageLayout, type PriceListRow } from "./catalog-pdf";
 import { assertCanManage, checkFabricInput, writeFabric } from "./supplier-catalog";
@@ -35,12 +35,33 @@ async function importFor(user: CurrentUser, importId: number) {
 }
 
 /** Starts an upload. The file must be a PDF of at most 50 MB. */
-export async function startImport(user: CurrentUser, supplierId: number, file: { fileName: string; fileBytes: number }) {
+export async function startImport(user: CurrentUser, supplierId: number, file: { fileName: string; fileBytes: number; fileHash?: string | null }) {
   assertCanManage(user, await getSupplier(supplierId));
   if (!/\.pdf$/i.test(file.fileName)) throw new ValidationError("Choose a PDF file");
   if (file.fileBytes <= 0 || file.fileBytes > MAX_PDF_BYTES) throw new ValidationError("The PDF must be under 50 MB");
-  const [row] = await db.insert(catalogImports).values({ supplierId, fileName: file.fileName.slice(0, 200), fileBytes: file.fileBytes }).returning({ id: catalogImports.id });
+  const [row] = await db.insert(catalogImports).values({ supplierId, fileName: file.fileName.slice(0, 200), fileBytes: file.fileBytes, fileHash: file.fileHash ?? null }).returning({ id: catalogImports.id });
   return row;
+}
+
+/**
+ * Files uploaded before, from any supplier: by their SHA-256, or for older uploads kept without one,
+ * by the same name and size. Uploads that never finished don't count.
+ */
+export async function findUploadedBefore(user: CurrentUser, files: { fileName: string; fileBytes: number; fileHash: string }[]) {
+  if (user.role !== "venduo") throw new ValidationError("Not allowed");
+  if (!files.length) return { files: [] };
+  const rows = await db
+    .select({ id: catalogImports.id, supplierId: catalogImports.supplierId, supplierAr: schema.suppliers.nameAr, supplierEn: schema.suppliers.nameEn, fileName: catalogImports.fileName, fileBytes: catalogImports.fileBytes, fileHash: catalogImports.fileHash, createdAt: catalogImports.createdAt })
+    .from(catalogImports)
+    .innerJoin(schema.suppliers, eq(schema.suppliers.id, catalogImports.supplierId))
+    .where(and(ne(catalogImports.status, "uploading"), sql`(${catalogImports.fileHash} in (${sql.join(files.map((f) => sql`${f.fileHash}`), sql`, `)}) or (${catalogImports.fileHash} is null and (${catalogImports.fileName}, ${catalogImports.fileBytes}) in (${sql.join(files.map((f) => sql`(${f.fileName}, ${f.fileBytes})`), sql`, `)})))`))
+    .orderBy(desc(catalogImports.id));
+  return {
+    files: files.map((f) => {
+      const same = rows.find((r) => r.fileHash === f.fileHash) ?? rows.find((r) => !r.fileHash && r.fileName === f.fileName && r.fileBytes === f.fileBytes);
+      return { fileHash: f.fileHash, before: same ? { importId: same.id, supplierId: same.supplierId, supplierAr: same.supplierAr, supplierEn: same.supplierEn, fileName: same.fileName, createdAt: same.createdAt } : null };
+    }),
+  };
 }
 
 /** Stores one part of the PDF, in order. */
@@ -64,7 +85,8 @@ export async function finishImportUpload(user: CurrentUser, importId: number, pa
   if (pdf.length !== row.fileBytes) throw new ValidationError("The upload is incomplete, try again");
   const name = row.fileName.replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "") || "catalog.pdf";
   const pdfUrl = await saveFile(`imports/${importId}/${name}`, pdf, "application/pdf");
-  await db.update(catalogImports).set({ pdfUrl, parts: [], pageCount, status: "reading", error: null }).where(eq(catalogImports.id, importId));
+  // Waits its turn: catalogs picked together are read one after the other, even after the page was closed.
+  await db.update(catalogImports).set({ pdfUrl, parts: [], pageCount, status: "queued", error: null }).where(eq(catalogImports.id, importId));
   await Promise.all(row.parts.map(deleteStored));
   return { pdfUrl };
 }
@@ -96,12 +118,16 @@ export async function readImport(user: CurrentUser, importId: number, pages: Cat
 async function saveDrafts(row: typeof catalogImports.$inferSelect, all: Extracted[], lists: Awaited<ReturnType<typeof formLists>>, pagesRead: number, done: boolean) {
   const importId = row.id;
   const existing = await db
-    .select({ id: fabrics.id, supplierRef: fabrics.supplierRef, nameEn: fabrics.nameEn })
+    .select({ id: fabrics.id, supplierRef: fabrics.supplierRef, nameEn: fabrics.nameEn, nameAr: fabrics.nameAr })
     .from(fabrics)
     .where(eq(fabrics.supplierId, row.supplierId));
+  // The supplier already has it: same article code, or the same name in Arabic or English once spelling
+  // differences are ironed out ("ميلتون اسفنجي" is "ميلتون إسفنجي"). Such a draft points at that fabric.
+  const names = (f: { nameEn: string; nameAr: string }) => [f.nameEn, f.nameAr].map(normalizeFabricName).filter(Boolean);
   const drafts = all.map((x): ImportDraft => {
     const draft = inferFabric(x, lists);
-    const same = existing.find((f) => f.supplierRef === draft.input.supplierRef || f.nameEn.toLowerCase() === draft.input.nameEn.toLowerCase());
+    const mine = names(draft.input);
+    const same = existing.find((f) => f.supplierRef === draft.input.supplierRef || names(f).some((n) => mine.includes(n)));
     return { ...draft, updatesFabricId: same?.id ?? null };
   });
   await db.transaction(async (tx) => {
@@ -277,11 +303,15 @@ export async function getImport(user: CurrentUser, importId: number) {
 /** A supplier's catalog imports, newest first (up to 100: a supplier may send 60 catalogs at once), with how many drafts wait for review. */
 export async function listImports(supplierId: number) {
   // The import's id written out in full: inside the sub-select a bare "id" would be the draft's own.
-  const count = (status: "draft" | "saved") => sql<number>`(select count(*)::int from catalog_import_drafts d where d.import_id = "catalog_imports"."id" and d.status = ${status})`;
+  const count = (status: "draft" | "saved") => sql<number>`(select count(*)::int from catalog_import_drafts d where d.import_id = "catalog_imports"."id" and d.status = ${status}
+    ${status === "draft" ? sql`and (d.data->>'updatesFabricId') is null` : sql``})`;
+  // Drafts of fabrics the supplier already has: listed apart, not counted as waiting for review.
+  const existingCount = sql<number>`(select count(*)::int from catalog_import_drafts d where d.import_id = "catalog_imports"."id" and d.status = 'draft' and (d.data->>'updatesFabricId') is not null)`;
   return db
     .select({
       id: catalogImports.id, fileName: catalogImports.fileName, status: catalogImports.status, pageCount: catalogImports.pageCount, error: catalogImports.error, createdAt: catalogImports.createdAt,
-      pendingDrafts: count("draft"), savedDrafts: count("saved"), kind: catalogImports.kind,
+      pendingDrafts: count("draft"), savedDrafts: count("saved"), existingDrafts: existingCount, kind: catalogImports.kind, pagesRead: catalogImports.pagesRead, fileBytes: catalogImports.fileBytes,
+      priceListApplied: sql<boolean>`(${catalogImports.meta}->>'appliedAt') is not null`,
     })
     .from(catalogImports)
     .where(eq(catalogImports.supplierId, supplierId))
@@ -504,6 +534,8 @@ export async function applyPriceList(user: CurrentUser, importId: number, input:
         result.createdDrafts.push(id);
       }
     }
+    // Applied once: the list of uploads stops showing it as waiting for review.
+    await tx.update(catalogImports).set({ meta: { ...(row.meta as Record<string, unknown>), appliedAt: new Date().toISOString() } }).where(eq(catalogImports.id, importId));
   });
   return result;
 }
