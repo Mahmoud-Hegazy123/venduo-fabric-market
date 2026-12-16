@@ -58,7 +58,8 @@ async function main() {
   const catalog = (await brand.call("GET", "/api/catalog")).data as Catalog;
   check("catalog has 10 sections", catalog.sections.length === 10, catalog.sections.map((s) => s.id));
   const typesInSections = new Set(catalog.sections.flatMap((s) => s.types));
-  check("every fabric type is in a section", catalog.fabricTypes.every((t) => typesInSections.has(t.key)));
+  // A section with no fabrics yet is hidden, so only types that have fabrics need a shown section.
+  check("every fabric type in use is in a section", catalog.fabricTypes.every((t) => typesInSections.has(t.key) || !catalog.fabrics.some((f) => f.fabricType === t.key)));
   check("every fabric has a section", catalog.fabrics.every((f) => f.section), catalog.fabrics.filter((f) => !f.section).map((f) => f.ref));
   check("every fabric has prices and fibres adding to 100", catalog.fabrics.every((f) => f.p.length && Math.abs(f.fibers.reduce((t, x) => t + x.pct, 0) - 100) < 0.6));
   check("facets carry the v2 fields", catalog.fabrics.every((f) => f.facets.type === f.fabricType && Array.isArray(f.facets.perf)));
@@ -115,7 +116,7 @@ async function main() {
   check("server search قطن 50% matches the brand search", s1.total === expected.length, s1);
   const s2 = (await brand.call("GET", "/api/fabrics?section=denim")).data as { items: { fabricType: { key: string } | null }[] };
   check("server search by section", s2.items.length > 0 && s2.items.every((i) => i.fabricType?.key === "denim"));
-  check("sections endpoint", ((await brand.call("GET", "/api/sections")).data as { sections: unknown[] }).sections.length === 10);
+  check("sections endpoint", ((await brand.call("GET", "/api/sections")).data as { sections: unknown[] }).sections.length === 11);
   check("old categories endpoint is gone", (await brand.call("GET", "/api/categories")).status === 404);
   const fab = (await brand.call("GET", `/api/fabrics/${melton.id}`)).data as { fabric: { section: { id: string }; fabricType: { key: string }; unit: string; samples: unknown[] } };
   check("fabric endpoint has section, type, unit and samples", fab.fabric.section?.id === "fleece" && fab.fabric.fabricType?.key === "melton" && !!fab.fabric.unit && fab.fabric.samples.length > 0, fab);
@@ -187,7 +188,7 @@ async function main() {
   const pub = (path: string, key: string, body?: unknown) => client().call(body ? "POST" : "GET", path, body, { authorization: `Bearer ${key}` });
   check("API refuses a request without a key", (await client().call("GET", "/api/v1/reference")).status === 401);
   const reference = (await pub("/api/v1/reference", live)).data as Record<string, unknown[]>;
-  check("reference lists fabric types and structures, no categories", reference.fabricTypes?.length === 25 && reference.structures?.length === 12 && !("categories" in reference));
+  check("reference lists fabric types and structures, no categories", reference.fabricTypes?.length === 26 && reference.structures?.length === 12 && !("categories" in reference));
   const m1 = (await pub("/api/v1/fabrics/match", live, { fabricType: ["melton", "french_terry"], composition: "80% cotton, 20% polyester", gsm: 320 })).data as { matches: { fabric: Record<string, unknown> & { fabricType: { key: string } } }[] };
   check("match by fabric type", m1.matches.length > 0 && m1.matches.every((m) => ["melton", "french_terry"].includes(m.fabric.fabricType.key)));
   check("match output has no category", m1.matches.every((m) => !("category" in m.fabric)) && m1.matches.every((m) => !!m.fabric.structure));

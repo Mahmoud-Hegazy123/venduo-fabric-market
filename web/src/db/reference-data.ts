@@ -34,6 +34,9 @@ export const FABRIC_TYPES: [key: string, en: string, ar: string, construction: s
   ["derby", "Derby rib", "ديربي", "knit", ["derby", "ديربي", "ديري"]],
   ["collar_cuff", "Collars & cuffs", "ياقات وأساور", "knit", ["collars and cuffs", "collars & cuffs", "ياقات وأساور", "ياقات و أساور", "ياقات واساور", "ياقات و اساور"]],
   ["melton", "Melton (brushed fleece)", "ميلتون موبر", "knit", ["brushed fleece", "brushed", "ميلتون موبر", "ملتون موبر", "موبر", "fluffy"]],
+  // The market's "cashmere": a soft knit made to feel like wool cashmere, from cotton with polyester or
+  // viscose. Not wool; the fibres are in the composition.
+  ["cashmere_knit", "Cashmere-look knit", "كشمير", "knit", ["كشمير", "cashmere", "cashmere knit", "كشمير قطن"]],
   ["french_terry", "French terry", "فرنش تيري", "knit", ["french terry", "loopback", "terry", "فرنش", "فرنش تيري", "حلقات", "ميلتون حلقات", "ملتون حلقات", "وش وضهر"]],
   ["scuba", "Scuba", "سكوبا", "knit", ["scuba", "سكوبا"]],
   ["mesh", "Mesh", "ميش", "knit", ["mesh", "ميش", "شبك"]],
@@ -344,6 +347,17 @@ export const SECTIONS: Section[] = [
       },
       F.print(["screen", "dtf", "puff", "emb"]), F.yarn(), F.softFinish(["silicone", "peached", "enzyme", "none"]), F.perf(["anti_pilling"]), F.finish(["dyed", "rfd", "melange"]), F.stretchy(),
     ],
+  },
+  {
+    // The market's soft "cashmere" knits (cotton with polyester or viscose), apart from melton. Shown once it has fabrics.
+    key: "cashmere", en: "Cashmere-look knits", ar: "كشمير", aliasesAr: "كشمير، كشمير قطن، كشمير سويد",
+    image: "/fabrics/fleece.webp", swatch: "s-fleece", types: ["cashmere_knit"],
+    weightBands: [
+      { key: "l", min: 0, max: 250, unit: "gsm", labelEn: "Light up to 250", labelAr: "خفيف لحد 250" },
+      { key: "m", min: 251, max: 330, unit: "gsm", labelEn: "Mid 250–330", labelAr: "متوسط 250–330" },
+      { key: "h", min: 331, max: null, unit: "gsm", labelEn: "Heavy 330+", labelAr: "تقيل 330+" },
+    ],
+    filters: [F.form(), F.yarn(), F.softFinish(["silicone", "peached", "enzyme", "none"]), F.perf(["anti_pilling"]), F.finish(["dyed", "rfd", "melange"]), F.stretchy()],
   },
   {
     key: "rib", en: "Rib", ar: "ريب", aliasesAr: "ريب، أساور، ياقات، وافل",

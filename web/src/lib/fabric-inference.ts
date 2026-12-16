@@ -1,3 +1,4 @@
+import { normalizeFabricName } from "./price-list-match";
 import type { FabricInput } from "./catalog-input";
 import { parseFibers } from "./composition";
 
@@ -48,7 +49,31 @@ export type InferenceLists = {
   fibers: Ref[];
 };
 
-export type Warning = { key: "compositionTotal" | "meterageMismatch" | "noArticleCode" | "colorUnmatched" | "colorMixedLimited" | "colorMerged"; values?: Record<string, string> };
+export type Warning = { key: "compositionTotal" | "meterageMismatch" | "noArticleCode" | "colorUnmatched" | "colorMixedLimited" | "colorMerged" | "typeGuessed"; values?: Record<string, string> };
+
+/**
+ * The fabric type a name states ("إنترلوك 200", "سنجل ليكرا", "Pique polo"): the longest type word or
+ * synonym found in it, as whole words. Fibre names ("كتان", "viscose") don't count, since a name often
+ * lists the composition; two types tied for the longest word is no answer. Null when the name says none.
+ */
+export function typeFromName(names: (string | null | undefined)[], lists: Pick<InferenceLists, "fabricTypes" | "fibers">): string | null {
+  const words = (s: string) => normalizeFabricName(s).split(" ").filter(Boolean);
+  const fibreNames = new Set(lists.fibers.flatMap((f) => [f.nameEn, f.nameAr]).map((n) => words(n).join(" ")));
+  const text = ` ${names.filter(Boolean).map((n) => words(n!).join(" ")).join(" | ")} `;
+  let best: { key: string; len: number } | null = null;
+  let tie = false;
+  for (const t of lists.fabricTypes) {
+    for (const term of new Set([t.nameEn, t.nameAr, ...(t.terms ?? [])])) {
+      const w = words(term);
+      const phrase = w.join(" ");
+      if (!phrase || fibreNames.has(phrase) || !text.includes(` ${phrase} `)) continue;
+      const len = phrase.length;
+      if (!best || len > best.len) { best = { key: t.key, len }; tie = false; }
+      else if (len === best.len && best.key !== t.key) tie = true;
+    }
+  }
+  return best && !tie ? best.key : null;
+}
 
 export type Draft = {
   input: FabricInput;
@@ -80,8 +105,8 @@ const USES: [string[], number | null, number | null, string[]][] = [
   [["interlock"], null, 230, ["t-shirts", "dresses", "sportswear"]],
   [["interlock"], 231, null, ["hoodies", "jackets", "trousers", "dresses"]],
   [["rib"], null, null, ["t-shirts", "hoodies", "dresses"]],
-  [["melton", "french_terry"], null, 280, ["hoodies", "trousers", "t-shirts"]],
-  [["melton", "french_terry"], 281, null, ["hoodies", "trousers", "jackets"]],
+  [["melton", "french_terry", "cashmere_knit"], null, 280, ["hoodies", "trousers", "t-shirts"]],
+  [["melton", "french_terry", "cashmere_knit"], 281, null, ["hoodies", "trousers", "jackets"]],
   [["scuba"], null, null, ["jackets", "dresses", "trousers", "sportswear"]],
   [["mesh", "performance_knit"], null, null, ["sportswear", "t-shirts"]],
   [["poplin", "oxford"], null, null, ["shirts", "dresses"]],
@@ -184,10 +209,14 @@ export function inferFabric(x: Extracted, lists: InferenceLists): Draft {
   if (!widthCm) missing.push("width");
   const glm = gsm && widthCm ? set("glm", Math.round(gsm * (widthCm / 100)), "calculated") : null;
 
-  // Fabric type: the reader's best guess, to be confirmed.
-  const typeCandidates = (x.fabricTypeGuesses ?? []).filter((k) => lists.fabricTypes.some((t) => t.key === k));
-  const fabricTypeKey = set("fabricTypeKey", typeCandidates[0], "inferred") ?? "";
+  // Fabric type: what the name states ("إنترلوك"), else the reader's best guess from the photos, flagged
+  // for review (single jersey and interlock look alike in a photo).
+  const named = typeFromName([x.nameAr, x.nameEn], lists);
+  const guesses = (x.fabricTypeGuesses ?? []).filter((k) => lists.fabricTypes.some((t) => t.key === k));
+  const typeCandidates = named ? [named, ...guesses.filter((k) => k !== named)] : guesses;
+  const fabricTypeKey = (named ? set("fabricTypeKey", named, "supplier") : set("fabricTypeKey", guesses[0], "inferred")) ?? "";
   if (!fabricTypeKey) missing.push("fabricType");
+  else if (!named) warnings.push({ key: "typeGuessed" });
   const construction = lists.fabricTypes.find((t) => t.key === fabricTypeKey)?.construction ?? (mpk ? "knit" : null);
   const knit = construction === "knit";
 
