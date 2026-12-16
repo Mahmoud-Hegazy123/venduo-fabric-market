@@ -175,8 +175,8 @@ export async function getCatalogSnapshot(): Promise<Catalog> {
   return {
     fabrics: browsed,
     trimFabrics: list.filter((f) => trimIds.has(f.id)),
-    // A section whose fabrics are all trims has nothing to browse.
-    sections: sectionList.filter((s) => browsed.some((f) => f.section === s.id)),
+    // Every section shows, with or without fabrics yet, as the home page always has.
+    sections: sectionList,
     suppliers: sups.map((s) => ({
       id: s.id,
       slug: s.slug,

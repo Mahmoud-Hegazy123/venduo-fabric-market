@@ -56,10 +56,9 @@ async function main() {
 
   /* ---------- catalog snapshot ---------- */
   const catalog = (await brand.call("GET", "/api/catalog")).data as Catalog;
-  check("catalog has 10 sections", catalog.sections.length === 10, catalog.sections.map((s) => s.id));
+  check("catalog has 11 sections", catalog.sections.length === 11, catalog.sections.map((s) => s.id));
   const typesInSections = new Set(catalog.sections.flatMap((s) => s.types));
-  // A section with no fabrics yet is hidden, so only types that have fabrics need a shown section.
-  check("every fabric type in use is in a section", catalog.fabricTypes.every((t) => typesInSections.has(t.key) || !catalog.fabrics.some((f) => f.fabricType === t.key)));
+  check("every fabric type is in a section", catalog.fabricTypes.every((t) => typesInSections.has(t.key)));
   check("every fabric has a section", catalog.fabrics.every((f) => f.section), catalog.fabrics.filter((f) => !f.section).map((f) => f.ref));
   check("every fabric has prices and fibres adding to 100", catalog.fabrics.every((f) => f.p.length && Math.abs(f.fibers.reduce((t, x) => t + x.pct, 0) - 100) < 0.6));
   check("facets carry the v2 fields", catalog.fabrics.every((f) => f.facets.type === f.fabricType && Array.isArray(f.facets.perf)));
