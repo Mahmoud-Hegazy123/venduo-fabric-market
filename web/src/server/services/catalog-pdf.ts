@@ -125,10 +125,10 @@ export async function askGemini<T>(key: string, prompt: string, schema: object, 
   const models = modelList ?? [...new Set([process.env.GEMINI_MODEL || "gemini-3.5-flash", "gemini-flash-latest"])];
   let best: T | null = null;
   let lastError = "";
-  // The whole request must end before the host stops it (two minutes): one slow answer may take up
-  // to 100 s, so a new try only follows a quick failure (Google busy), never a slow one.
+  // The whole request must end before the host stops it (two minutes): one answer may take up to the
+  // timeout (60 s by default, 100 s for the heavy page reading), so a slow one leaves little for a new try.
   const started = Date.now();
-  const timeout = timeoutMs ?? (Number(process.env.GEMINI_TIMEOUT_MS) || 100_000);
+  const timeout = timeoutMs ?? (Number(process.env.GEMINI_TIMEOUT_MS) || 60_000);
   let waited = false;
   let dailyOut = false;
   for (const model of models) {
@@ -201,8 +201,8 @@ export async function readCatalogPages(pages: CatalogPage[], lists: InferenceLis
   type Photo = { page: number; box: number[]; kind: "swatch" | "model" | "detail"; fabric?: string | null };
   const [data, photos] = await Promise.allSettled([
     askGemini(key, PROMPT(lists), SCHEMA(lists), pages, (j) => merge((j as { fabrics?: Extracted[] }).fabrics ?? []),
-      (list) => list.length > 0 && list.every((f) => !f.fibers?.length && !f.gsm && !f.colors?.length)),
-    askGemini(key, PHOTOS_PROMPT, PHOTOS_SCHEMA, pages, (j) => ((j as { photos?: Photo[] }).photos ?? []).filter((p) => p.box?.length === 4), () => false),
+      (list) => list.length > 0 && list.every((f) => !f.fibers?.length && !f.gsm && !f.colors?.length), undefined, HEAVY_TIMEOUT),
+    askGemini(key, PHOTOS_PROMPT, PHOTOS_SCHEMA, pages, (j) => ((j as { photos?: Photo[] }).photos ?? []).filter((p) => p.box?.length === 4), () => false, undefined, HEAVY_TIMEOUT),
   ]);
   if (data.status === "rejected") throw data.reason;
   const fabrics = data.value;
@@ -265,11 +265,20 @@ const LAYOUT_SCHEMA = {
   required: ["pages"],
 };
 
+/** The page-by-page reading (specs, colours and photos of several pages at once) is the slowest request. */
+const HEAVY_TIMEOUT = 100_000;
+
 /**
- * Models for the light catalog reading: the regular one first, then a light one that answers in
- * seconds when the regular one is slow or overloaded (Google's busy days), then the other regular one.
+ * Models for the light catalog reading where speed matters more than judgement (what each page is,
+ * the printed colour codes): lite first (answers in ~5–10 s instead of timing out when the regular model
+ * is overloaded), then the regular models if lite is empty, busy, or fails.
  */
-const CATALOG_MODELS = () => [...new Set([process.env.GEMINI_MODEL || "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"])];
+const CATALOG_MODELS = () => [...new Set(["gemini-3.5-flash-lite", process.env.GEMINI_MODEL || "gemini-3.5-flash", "gemini-flash-latest"])];
+/**
+ * Models for reading a fabric's details: the regular one first, since the fabric type (single jersey or
+ * interlock) and composition need its judgement; lite only when the regular ones are busy.
+ */
+const SPEC_MODELS = () => [...new Set([process.env.GEMINI_MODEL || "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"])];
 
 export function geminiKey() {
   const key = process.env.GEMINI_API_KEY;
@@ -280,7 +289,7 @@ export function geminiKey() {
 /** What each page is, from small copies of all pages in one light request. */
 export async function readLayout(thumbs: CatalogPage[]): Promise<PageLayout[]> {
   const list = await askGemini(geminiKey(), LAYOUT_PROMPT, LAYOUT_SCHEMA, thumbs.map((t) => ({ ...t, text: undefined })),
-    (j) => ((j as { pages?: PageLayout[] }).pages ?? []), () => false, "low", 50_000, CATALOG_MODELS());
+    (j) => ((j as { pages?: PageLayout[] }).pages ?? []), () => false, "low", 30_000, CATALOG_MODELS());
   return thumbs.map((_, i) => {
     const p = list.find((x) => x.page === i + 1);
     return { page: i + 1, role: p?.role ?? "other", fabric: p?.fabric ?? null, chipLabels: p?.chipLabels ?? null, photos: (p?.photos ?? []).filter((x) => x.box?.length === 4) };
@@ -292,7 +301,7 @@ export async function readSpecs(pages: (CatalogPage & { page: number })[], lists
   const prompt = PROMPT(lists).split("\n").filter((l) => !/^- (colors|garments):/.test(l)).join("\n")
     + `\nThese are only the cover and details pages; the page numbers in the catalog are ${pages.map((p) => p.page).join(", ")} in that order. Leave colors empty.`;
   const found = await askGemini(geminiKey(), prompt, SCHEMA(lists), pages, (j) => merge((j as { fabrics?: Extracted[] }).fabrics ?? []),
-    (list) => list.length > 0 && list.every((f) => !f.fibers?.length && !f.gsm), "medium", 55_000, CATALOG_MODELS());
+    (list) => list.length > 0 && list.every((f) => !f.fibers?.length && !f.gsm), "medium", 35_000, SPEC_MODELS());
   // Page numbers as asked (1, 2… in this request) become the catalog's.
   return found.map((f) => ({ ...f, colors: [], pages: (f.pages ?? []).map((n) => pages[n - 1]?.page ?? n) }));
 }
@@ -302,7 +311,10 @@ export async function readChipCodes(sheet: CatalogPage, count: number): Promise<
   const prompt = `This image is a grid of ${count} numbered cells. Each cell shows a red number (the cell number) and, next to it, a colour code or name printed by a fabric supplier, sometimes with an arrow. For every cell from 1 to ${count}, return the printed code exactly (digits and letters only, no arrow) and the colour name if one is printed (e.g. "Off White"). Use null when a cell shows nothing readable.`;
   const schema = { type: "OBJECT", properties: { cells: { type: "ARRAY", items: { type: "OBJECT", properties: { cell: { type: "INTEGER" }, code: { type: "STRING", nullable: true }, name: { type: "STRING", nullable: true } }, required: ["cell"] } } }, required: ["cells"] };
   type Cell = { cell: number; code?: string | null; name?: string | null };
-  const cells = await askGemini(geminiKey(), prompt, schema, [sheet], (j) => ((j as { cells?: Cell[] }).cells ?? []), () => false, "low", 45_000, CATALOG_MODELS());
+  // Nothing read at all: one more try, thinking harder. Some catalogs print no codes, so never more.
+  let tries = 0;
+  const cells = await askGemini(geminiKey(), prompt, schema, [sheet], (j) => ((j as { cells?: Cell[] }).cells ?? []),
+    (list) => ++tries < 2 && count >= 3 && list.every((c) => !c.code && !c.name), "low", 30_000, CATALOG_MODELS());
   return Array.from({ length: count }, (_, i) => {
     const c = cells.find((x) => x.cell === i + 1);
     const code = c?.code?.replace(/[^\p{L}\p{N}-]+/gu, "") || null;

@@ -25,8 +25,12 @@ const PART_BYTES = 2_900_000;
 const MAX_PAGES = 30;
 /** Pages read per request: a few at a time keeps each request short, whatever the catalog's size. */
 const BATCH = 3;
-/** Cover, specs and fabric pages read per request in the light reading. */
-const SPEC_BATCH = 4;
+/** Cover, specs and fabric pages read per request in the light reading (2 avoids timeouts on dense multi-fabric catalogs). */
+const SPEC_BATCH = 2;
+/** Concurrent /specs requests for multi-fabric catalogs. */
+const SPEC_CONCURRENCY = 3;
+/** Concurrent uploads / catalog reads in the queue. */
+const QUEUE_CONCURRENCY = 2;
 /** What the page images sent to the reader may weigh in all, under the host's 4.5 MB request limit. */
 const READ_BUDGET = 3_600_000;
 
@@ -35,7 +39,7 @@ type ImportDraft = Draft & { updatesFabricId: number | null };
 type DraftRow = { id: number; status: "draft" | "saved" | "removed"; fabricId: number | null; draft: ImportDraft };
 type ImportRow = {
   id: number; fileName: string; kind?: string; status: "uploading" | "queued" | "reading" | "ready" | "failed"; pageCount: number | null; error: string | null; createdAt: string;
-  pendingDrafts?: number; savedDrafts?: number; existingDrafts?: number; pagesRead?: number; priceListApplied?: boolean;
+  pendingDrafts?: number; savedDrafts?: number; existingDrafts?: number; pagesRead?: number; priceListApplied?: boolean; queued?: boolean;
 };
 /** An earlier upload of the same file. */
 type UploadedBefore = { importId: number; supplierId: number; supplierAr: string; supplierEn: string; fileName: string; createdAt: string };
@@ -43,10 +47,13 @@ type ImportFull = ImportRow & { pdfUrl: string | null; pagesRead: number; kind: 
 /** Selling terms the team enters once per supplier, filled into each draft it opens (when empty). */
 type SalesDefaults = { availability?: "in_stock" | "made_to_order" | "out_of_stock" | null; moq?: number | null; repeatSupply?: "regular" | "limited" | "leftover" | null; leadDaysMin?: number | null; leadDaysMax?: number | null };
 
-type Progress = { step: "checking" | "uploading" | "rendering" | "reading" | "loading"; done?: number; total?: number; name?: string };
+type Progress = { step: "checking" | "uploading" | "rendering" | "reading" | "loading"; done?: number; total?: number; name?: string; lines?: string[] };
 
 const b64 = (dataUrl: string) => dataUrl.slice(dataUrl.indexOf(",") + 1);
 const message = (err: unknown) => (err instanceof ApiError ? err.message : String(err instanceof Error ? err.message : err));
+/** The reader's per-minute limit (not the daily one): it passes after a minute's wait. */
+const perMinute = (err: unknown) => /too many requests in a minute/i.test(message(err));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function base64Of(bytes: Uint8Array) {
   let s = "";
@@ -284,8 +291,8 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
   const [dupes, setDupes] = useState<{ file: File; hash: string; before: UploadedBefore }[]>([]);
   /** Files that couldn't be uploaded, with why. */
   const [uploadErrors, setUploadErrors] = useState<{ name: string; error: string }[]>([]);
-  /** The upload being read from the queue now. */
-  const [running, setRunning] = useState<number | null>(null);
+  /** Uploads being read from the queue now. */
+  const [running, setRunning] = useState<number[]>([]);
   const runningRef = useRef(false);
   /** Why the queue stopped (the reader's daily limit). */
   const [queueNote, setQueueNote] = useState<string | null>(null);
@@ -294,7 +301,7 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
   const [showExcel, setShowExcel] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const reviewRef = useRef<HTMLDivElement>(null);
-  const [listFilter, setListFilter] = useState<ListFilter>(() => (initialImports.some((i) => stateOf(i, null) === "review") ? "review" : "all"));
+  const [listFilter, setListFilter] = useState<ListFilter>(() => (initialImports.some((i) => stateOf(i, []) === "review") ? "review" : "all"));
   // Selling defaults, kept per supplier in this browser (a convenience; every draft still shows them).
   const defaultsKey = `venduo-sales-defaults-${supplierId}`;
   const [defaults, setDefaults] = useState<SalesDefaults>({});
@@ -316,18 +323,42 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
   const fetchList = async () => (await api<{ imports: ImportRow[] }>(`/api/venduo/suppliers/${supplierId}/imports`)).imports;
   const refreshList = async () => setImports(await fetchList());
   const reload = async (id: number) => setCurrent(await api<ImportFull>(`/api/venduo/imports/${id}`));
-  /** A reading's result: shown when nothing else is open, or when it is the upload being looked at. */
-  const show = (res: ImportFull) => setCurrent((c) => (!c || c.id === res.id ? res : c));
+  const listSep = lang === "ar" ? "، " : ", ";
+  /** Updates the open import if it matches (and never pops a half-read import without its rendered pages). */
+  const show = (res: ImportFull, rendered?: Page[], autoOpen = false) => {
+    setCurrent((c) => {
+      if (c?.id === res.id) {
+        if (rendered) setPages((p) => (p.length ? p : rendered));
+        return res;
+      }
+      if (!c && autoOpen && res.status === "ready" && rendered?.length) {
+        setPages(rendered);
+        return res;
+      }
+      return c;
+    });
+  };
+
+  /** Retries a transient (non-quota) reader call once after a brief pause. */
+  async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (err) {
+      if (/limit|quota/i.test(message(err))) throw err;
+      await sleep(perMinute(err) ? 60_000 : 2000);
+      return fn();
+    }
+  }
 
   /**
    * Reads a catalog the light way: what each page is (small copies), the chips found from the pixels
    * with their codes from one sheet, and the specs from the cover and details pages. Returns false when
    * the catalog has no chips this way can find (another design), to read it page by page instead.
    */
-  async function scan(id: number, list: Page[]) {
-    setProgress({ step: "reading", done: 0, total: 3 });
+  async function scan(id: number, list: Page[], report: (p: Progress) => void = setProgress) {
+    report({ step: "reading", done: 0, total: 2 });
     const thumbs = await Promise.all(list.map(async (p) => ({ mime: "image/jpeg" as const, data: await shrinkPage(p.thumb, 300, 0.6) })));
-    const { layout } = await api<{ layout: PageLayout[] }>(`/api/venduo/imports/${id}/layout`, { body: { thumbs } });
+    const { layout } = await withRetry(() => api<{ layout: PageLayout[] }>(`/api/venduo/imports/${id}/layout`, { body: { thumbs } }));
     const chips = await chipsOf(list, layout);
     // A price list among the files: read it as one.
     if (!chips.length && layout.some((p) => p.role === "price_list")) return "price_list" as const;
@@ -335,21 +366,52 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
     // The cover and details pages, and always the first two pages unless they are colour pages:
     // catalogs put their details first, and the page reading sometimes calls them something else.
     const forSpecs = layout.filter((p) => p.role === "cover" || p.role === "specs" || p.role === "fabric_sheet" || (p.page <= 2 && p.role !== "colors" && p.role !== "limited_colors"));
-    // Every one of them, 4 pages per request: a catalog with a fabric on each page keeps all its fabrics,
-    // and each request stays small and focused.
+    const chipPayload = chips.map(({ page, box, hex }) => ({ page, box, hex }));
+    const sheet = { mime: "image/jpeg" as const, data: codeSheet(chips) };
+    const encodeSpecPage = async (p: PageLayout) => ({
+      mime: "image/jpeg" as const,
+      data: await shrinkPage(list[p.page - 1].thumb, 1080, 0.8),
+      text: list[p.page - 1].text.slice(0, 20000) || undefined,
+      page: p.page,
+    });
+
+    // Fast path for single-fabric catalogs (<= 3 spec pages): send specPages + codeSheet together so
+    // the server runs readSpecs and readChipCodes in parallel in one round-trip.
+    if (forSpecs.length <= 3) {
+      report({ step: "reading", done: 1, total: 2 });
+      const specPages = await Promise.all(forSpecs.map(encodeSpecPage));
+      const payloadBytes = (specPages.reduce((n, p) => n + p.data.length, sheet.data.length)) * 0.75;
+      if (payloadBytes <= READ_BUDGET) {
+        const res = await withRetry(() => api<ImportFull>(`/api/venduo/imports/${id}/scan`, {
+          body: { layout, specPages, chips: chipPayload, codeSheet: sheet },
+        }));
+        show(res, list);
+        return true;
+      }
+    }
+
+    // Multi-fabric catalogs: 2 spec pages per request, up to 3 requests in parallel with per-batch retry.
     const batches = Array.from({ length: Math.ceil(forSpecs.length / SPEC_BATCH) }, (_, i) => forSpecs.slice(i * SPEC_BATCH, (i + 1) * SPEC_BATCH));
     const total = batches.length + 2;
-    const specs: unknown[] = [];
-    for (const [i, batch] of batches.entries()) {
-      setProgress({ step: "reading", done: i + 1, total });
-      const pages = await Promise.all(batch.map(async (p) => ({ mime: "image/jpeg" as const, data: await shrinkPage(list[p.page - 1].thumb, 1080, 0.8), text: list[p.page - 1].text.slice(0, 20000) || undefined, page: p.page })));
-      specs.push(...(await api<{ fabrics: unknown[] }>(`/api/venduo/imports/${id}/specs`, { body: { pages } })).fabrics);
-    }
-    setProgress({ step: "reading", done: total - 1, total });
-    const res = await api<ImportFull>(`/api/venduo/imports/${id}/scan`, {
-      body: { layout, specs, chips: chips.map(({ page, box, hex }) => ({ page, box, hex })), codeSheet: { mime: "image/jpeg", data: codeSheet(chips) } },
-    });
-    show(res);
+    const results: unknown[][] = Array.from({ length: batches.length }, () => []);
+    let nextBatch = 0;
+    let doneBatches = 0;
+    report({ step: "reading", done: 1, total });
+    await Promise.all(Array.from({ length: Math.min(SPEC_CONCURRENCY, batches.length) }, async () => {
+      for (;;) {
+        const i = nextBatch++;
+        if (i >= batches.length) return;
+        const specPages = await Promise.all(batches[i].map(encodeSpecPage));
+        const r = await withRetry(() => api<{ fabrics: unknown[] }>(`/api/venduo/imports/${id}/specs`, { body: { pages: specPages } }));
+        results[i] = r.fabrics;
+        doneBatches++;
+        report({ step: "reading", done: doneBatches + 1, total });
+      }
+    }));
+    const res = await withRetry(() => api<ImportFull>(`/api/venduo/imports/${id}/scan`, {
+      body: { layout, specs: results.flat(), chips: chipPayload, codeSheet: sheet },
+    }));
+    show(res, list);
     return true;
   }
 
@@ -357,51 +419,52 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
    * Reads an upload: the light way first, else the pages a few at a time from page `from + 1`. A price
    * list is read as a table, from its pages drawn larger (`larger`, when the PDF is at hand).
    */
-  async function read(id: number, list: Page[], from = 0, larger?: () => Promise<Page[]>) {
+  async function read(id: number, list: Page[], from = 0, larger?: () => Promise<Page[]>, report: (p: Progress) => void = setProgress) {
     if (from === 0) {
       try {
-        const done = await scan(id, list);
-        if (done === "price_list") { await readPrices(id, larger ? await larger() : list); return; }
+        const done = await scan(id, list, report);
+        if (done === "price_list") { await readPrices(id, larger ? await larger() : list, report); return; }
         if (done) return;
       } catch (err) {
-        if (/limit|quota/i.test(message(err))) throw err;
+        // Never fall back to heavy page-by-page reading on quota, busy, or timeout errors.
+        if (/limit|quota|busy|timeout|503|504/i.test(message(err))) throw err;
         // Anything else: the page-by-page reading below still has a chance.
       }
     }
-    await readPages(id, list, from);
+    await readPages(id, list, from, report);
   }
 
   /** Reads a price list, two pages per request (dense tables read best at full size, a few at a time). */
-  async function readPrices(id: number, list: Page[]) {
+  async function readPrices(id: number, list: Page[], report: (p: Progress) => void = setProgress) {
     const batches = Math.ceil(list.length / 2);
     for (let b = 0; b < batches; b++) {
-      setProgress({ step: "reading", done: b, total: batches });
+      report({ step: "reading", done: b, total: batches });
       const pages = await Promise.all(list.slice(b * 2, b * 2 + 2).map(async (p, k) => ({ mime: "image/jpeg" as const, data: await shrinkPage(p.thumb, 1600, 0.85), text: p.text.slice(0, 20000) || undefined, page: b * 2 + k + 1 })));
-      show(await api<ImportFull>(`/api/venduo/imports/${id}/read-prices`, { body: { pages, first: b * 2 + 1, total: list.length } }));
+      show(await api<ImportFull>(`/api/venduo/imports/${id}/read-prices`, { body: { pages, first: b * 2 + 1, total: list.length } }), list);
     }
   }
 
   /** Reads the pages a few at a time, from page `from + 1` (to carry on a reading that stopped). */
-  async function readPages(id: number, list: Page[], from = 0) {
+  async function readPages(id: number, list: Page[], from = 0, report: (p: Progress) => void = setProgress) {
     const batches = Math.ceil(list.length / BATCH);
     for (let b = Math.floor(from / BATCH); b < batches; b++) {
-      setProgress({ step: "reading", done: b, total: batches });
+      report({ step: "reading", done: b, total: batches });
       const pagesOf = list.slice(b * BATCH, (b + 1) * BATCH);
       const body = { pages: await pagesForReading(pagesOf), first: b * BATCH + 1, total: list.length };
       const res = await api<ImportFull>(`/api/venduo/imports/${id}/read`, { body }).catch(async (err) => {
         // Google busy or slow: one more try of the same pages before stopping (never on the daily limit).
         if (/limit|quota/i.test(message(err))) throw err;
-        await new Promise((r) => setTimeout(r, 3000));
+        await sleep(perMinute(err) ? 60_000 : 3000);
         return api<ImportFull>(`/api/venduo/imports/${id}/read`, { body });
       });
-      // Drafts appear as the reading goes.
-      show(res);
+      // Drafts appear as the reading goes (only when this upload is open).
+      show(res, list);
     }
   }
 
   /**
    * Files dropped or picked: PDFs uploaded before (same file, even renamed) are set aside, the rest are
-   * uploaded and queued, then read one after the other. Excel sheets have their own upload.
+   * uploaded and queued, then read. Excel sheets have their own upload.
    */
   async function addFiles(files: File[]) {
     setError(null);
@@ -411,7 +474,7 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
     const excel = files.filter((f) => /\.xlsx?$/i.test(f.name));
     const other = files.filter((f) => !pdfs.includes(f) && !excel.includes(f));
     if (excel.length) setShowExcel(true);
-    if (excel.length || other.length) setError([excel.length ? t("pdf.excelSeparate") : "", other.length ? `${t("pdf.notSupported")}: ${other.map((f) => f.name).join("، ")}` : ""].filter(Boolean).join(" · "));
+    if (excel.length || other.length) setError([excel.length ? t("pdf.excelSeparate") : "", other.length ? `${t("pdf.notSupported")}: ${other.map((f) => f.name).join(listSep)}` : ""].filter(Boolean).join(" · "));
     if (!pdfs.length) return;
     setProgress({ step: "checking" });
     const hashes = await Promise.all(pdfs.map(hashOf));
@@ -434,24 +497,35 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
     await uploadAll(fresh);
   }
 
-  /** Uploads files one after the other into the queue (nothing is read yet), then reads the queue. */
+  /** Uploads files into the queue (2 at a time), then reads the queue. */
   async function uploadAll(files: { file: File; hash: string }[]) {
     const failed: { name: string; error: string }[] = [];
-    for (const [i, { file, hash }] of files.entries()) {
-      setProgress({ step: "uploading", done: i, total: files.length, name: file.name });
-      try {
-        if (file.size > MAX_BYTES) throw new Error(t("pdf.tooBig"));
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        if (new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-") throw new Error(t("pdf.notPdf"));
-        const pageCount = await pageCountOf(bytes.slice());
-        const { id } = await api<{ id: number }>(`/api/venduo/suppliers/${supplierId}/imports`, { body: { fileName: file.name, fileBytes: file.size, fileHash: hash } });
-        const parts = Math.ceil(bytes.length / PART_BYTES);
-        for (let k = 0; k < parts; k++) await api(`/api/venduo/imports/${id}/parts`, { body: { index: k, data: base64Of(bytes.subarray(k * PART_BYTES, (k + 1) * PART_BYTES)) } });
-        await api(`/api/venduo/imports/${id}/finish`, { body: { pageCount } });
-      } catch (err) {
-        failed.push({ name: file.name, error: message(err) });
+    let nextIdx = 0;
+    let doneCount = 0;
+    setProgress(files.length ? { step: "uploading", done: 0, total: files.length, name: files[0].file.name } : null);
+    await Promise.all(Array.from({ length: Math.min(QUEUE_CONCURRENCY, files.length) }, async () => {
+      for (;;) {
+        const i = nextIdx++;
+        if (i >= files.length) return;
+        const { file, hash } = files[i];
+        setProgress({ step: "uploading", done: doneCount, total: files.length, name: file.name });
+        try {
+          if (file.size > MAX_BYTES) throw new Error(t("pdf.tooBig"));
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          if (new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-") throw new Error(t("pdf.notPdf"));
+          const pageCount = await pageCountOf(bytes.slice());
+          const { id } = await api<{ id: number }>(`/api/venduo/suppliers/${supplierId}/imports`, { body: { fileName: file.name, fileBytes: file.size, fileHash: hash } });
+          const parts = Math.ceil(bytes.length / PART_BYTES);
+          for (let k = 0; k < parts; k++) await api(`/api/venduo/imports/${id}/parts`, { body: { index: k, data: base64Of(bytes.subarray(k * PART_BYTES, (k + 1) * PART_BYTES)) } });
+          await api(`/api/venduo/imports/${id}/finish`, { body: { pageCount } });
+        } catch (err) {
+          failed.push({ name: file.name, error: message(err) });
+        } finally {
+          doneCount++;
+          setProgress({ step: "uploading", done: doneCount, total: files.length, name: file.name });
+        }
       }
-    }
+    }));
     setProgress(null);
     setUploadErrors(failed);
     await refreshList().catch(() => undefined);
@@ -459,40 +533,73 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
   }
 
   /**
-   * Reads the uploads waiting their turn, oldest first, one at a time: also those whose reading stopped
-   * (the page was closed). Stops at the reader's daily limit; what is left waits for the next run.
+   * Reads the uploads waiting their turn, oldest first, up to QUEUE_CONCURRENCY at a time: also those
+   * whose reading stopped (page closed or daily limit). Stops at the reader's daily limit.
    */
   async function runQueue() {
     if (runningRef.current) return;
     runningRef.current = true;
     setQueueNote(null);
-    const tried = new Set<number>();
-    for (;;) {
-      const list = await fetchList().catch(() => null);
-      if (!list) break;
-      setImports(list);
-      const next = list.filter((i) => waiting(i) && !tried.has(i.id)).sort((a, b) => a.id - b.id)[0];
-      if (!next) break;
-      tried.add(next.id);
-      setRunning(next.id);
-      try {
-        const imp = await api<ImportFull>(`/api/venduo/imports/${next.id}`);
-        if (!imp.pdfUrl) continue;
-        const res = await fetch(imp.pdfUrl);
-        if (!res.ok) throw new Error(t("pdf.pdfMissing"));
-        const bytes = new Uint8Array(await res.arrayBuffer());
-        const { pages: list } = await renderPdf(bytes.slice(), (done, total) => setProgress({ step: "rendering", done, total, name: imp.fileName }));
-        // A reading stopped half way carries on page by page from where it stopped.
-        const from = imp.status === "reading" && imp.pagesRead > 0 && imp.pagesRead < list.length ? imp.pagesRead : 0;
-        await read(imp.id, list, from, async () => (await renderPdf(bytes.slice(), () => undefined, 1600)).pages);
-      } catch (err) {
-        if (/limit|quota/i.test(message(err))) { setQueueNote(t("pdf.queueLimit")); break; }
-        // Anything else is kept on the upload (shown as stopped); the queue goes on with the next one.
-      } finally {
-        setProgress(null);
+    const initial = await fetchList().catch(() => null);
+    if (!initial) { runningRef.current = false; return; }
+    setImports(initial);
+    const queue = initial.filter((i) => waiting(i)).sort((a, b) => a.id - b.id);
+    if (!queue.length) { runningRef.current = false; return; }
+    let nextIdx = 0;
+    let doneCount = 0;
+    let quotaStopped = false;
+    // After the reader's per-minute limit, files go one at a time and the stopped one gets one more turn.
+    let oneAtATime = false;
+    const secondTurn = new Set<number>();
+    const active = new Set<number>();
+    const syncRunning = () => setRunning([...active]);
+    // Each file being read has its own line; the bar counts the files.
+    const lines = new Map<number, string>();
+    const showLines = () => setProgress({ step: "reading", done: doneCount, total: queue.length, lines: [...lines.values()] });
+
+    await Promise.all(Array.from({ length: Math.min(QUEUE_CONCURRENCY, queue.length) }, async (_, worker) => {
+      for (;;) {
+        if (quotaStopped || (oneAtATime && worker > 0)) return;
+        const next = queue[nextIdx++];
+        if (!next) return;
+        active.add(next.id);
+        syncRunning();
+        const report = (p: Progress) => { lines.set(next.id, describe({ ...p, name: next.fileName })); showLines(); };
+        try {
+          const imp = await api<ImportFull>(`/api/venduo/imports/${next.id}`);
+          if (!imp.pdfUrl) continue;
+          const res = await fetch(imp.pdfUrl);
+          if (!res.ok) throw new Error(t("pdf.pdfMissing"));
+          const bytes = new Uint8Array(await res.arrayBuffer());
+          const { pages: rendered } = await renderPdf(bytes.slice(), (done, total) => report({ step: "rendering", done, total }));
+          // A reading stopped half way (page closed or daily limit) carries on from where it stopped.
+          const from = (imp.status === "reading" || atLimit(imp)) && imp.pagesRead > 0 && imp.pagesRead < rendered.length ? imp.pagesRead : 0;
+          await read(imp.id, rendered, from, async () => (await renderPdf(bytes.slice(), () => undefined, 1600)).pages, report);
+        } catch (err) {
+          if (/limit|quota/i.test(message(err))) { quotaStopped = true; setQueueNote(t("pdf.queueLimit")); return; }
+          if (perMinute(err) && !secondTurn.has(next.id)) {
+            // Too many requests this minute: slow down, and read this file again at the end.
+            oneAtATime = true;
+            secondTurn.add(next.id);
+            queue.push(next);
+            doneCount--;
+            lines.set(next.id, `${next.fileName} · ${t("pdf.row.waiting")}`);
+            showLines();
+            await sleep(60_000);
+          }
+          // Anything else is kept on the upload (shown as stopped); the queue goes on with the next one.
+        } finally {
+          active.delete(next.id);
+          lines.delete(next.id);
+          doneCount++;
+          syncRunning();
+          showLines();
+          await refreshList().catch(() => undefined);
+        }
       }
-    }
-    setRunning(null);
+    }));
+    setProgress(null);
+    setRunning([]);
     runningRef.current = false;
     await refreshList().catch(() => undefined);
   }
@@ -543,13 +650,18 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
     }
   };
 
-  const progressText = progress && (
-    (progress.name ? `${progress.name} · ` : "") + (
-      progress.step === "checking" ? t("pdf.checking")
-        : progress.step === "rendering" ? `${t("pdf.rendering")} ${progress.done}/${progress.total}`
-          : progress.step === "uploading" ? `${t("pdf.uploading")} ${(progress.done ?? 0) + 1}/${progress.total}`
-            : progress.step === "reading" ? `${t("pdf.reading")} ${progress.done}/${progress.total}` : t("pdf.opening"))
-  );
+  /** One line of progress: the file, the step, and how far it is. */
+  function describe(p: Progress) {
+    return (p.name ? `${p.name} · ` : "") + (
+      p.step === "checking" ? t("pdf.checking")
+        : p.step === "rendering" ? `${t("pdf.rendering")} ${p.done ?? 0}/${p.total ?? "…"}`
+          : p.step === "uploading" ? `${t("pdf.uploading")} ${Math.min((p.done ?? 0) + 1, p.total ?? 1)}/${p.total}`
+            : p.step === "reading" ? (p.total ? `${t("pdf.reading")} ${p.done}/${p.total}` : t("pdf.reading")) : t("pdf.opening"));
+  }
+  // The queue shows one line per file being read, then how many files are done.
+  const progressText = progress && (progress.lines
+    ? [...progress.lines, `${t("pdf.queueFiles")} ${progress.done}/${progress.total}`].join(" — ")
+    : describe(progress));
 
   const row = open !== null ? current?.drafts.find((d) => d.id === open) : null;
   if (row && current) {
@@ -589,7 +701,7 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
     const state = stateOf(imp, running);
     if (state === "reading") return t("pdf.row.reading");
     if (state === "waiting") return t(atLimit(imp) ? "pdf.row.limit" : "pdf.row.waiting");
-    if (state === "stopped") return imp.status === "uploading" ? t("pdf.row.uploadUnfinished") : `${t("pdf.failed")}: ${imp.error ?? ""}`;
+    if (state === "stopped") return imp.status === "uploading" ? t("pdf.row.uploadUnfinished") : imp.status === "reading" ? t("pdf.row.readingStopped") : `${t("pdf.failed")}: ${imp.error ?? ""}`;
     const parts = [
       imp.kind === "price_list" && !imp.priceListApplied ? t("pdf.row.priceList") : "",
       imp.pendingDrafts ? t("pdf.row.review").replace("{n}", String(imp.pendingDrafts)) : "",
@@ -700,7 +812,7 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
           </ul>
         )}
         {queueNote && <div className="notice" role="status">{queueNote}</div>}
-        {running === null && !progress && counts.waiting > 0 && enabled && (
+        {!running.length && !progress && counts.waiting > 0 && enabled && (
           <div><button type="button" className="btn primary small" onClick={() => runQueue()}>{t("pdf.carryOnQueue").replace("{n}", String(counts.waiting))}</button></div>
         )}
       </section>
@@ -720,7 +832,10 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
                   </button>
                 )}
                 {current.pdfUrl && <a className="btn small" href={current.pdfUrl} target="_blank" rel="noreferrer">{t("pdf.original")}</a>}
-                {current.pdfUrl && pages.length > 0 && !progress && running === null && <button type="button" className="btn ghost small" onClick={() => readAgain(0)}>{t("pdf.readAgain")}</button>}
+                {current.pdfUrl && pages.length > 0 && !progress && !running.length && current.status !== "ready" && current.pagesRead > 0 && current.pagesRead < pages.length && (
+                  <button type="button" className="btn primary small" onClick={() => readAgain(current.pagesRead)}>{t("pdf.carryOn", { page: String(current.pagesRead + 1) })}</button>
+                )}
+                {current.pdfUrl && pages.length > 0 && !progress && !running.length && <button type="button" className="btn ghost small" onClick={() => readAgain(0)}>{t("pdf.readAgain")}</button>}
                 <button type="button" className="btn ghost small" onClick={() => { setCurrent(null); setPages([]); }}>{t("pdf.close")}</button>
               </span>
             </div>
@@ -741,7 +856,7 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
                         <span className="muted">
                           {type ? loc(lang, type, "name") : "—"} · {d.draft.input.gsm ?? "—"} {t("fform.gsm")} · {d.draft.swatches?.length ?? d.draft.input.colorKeys.length} {t("fform.colours")}
                         </span>
-                        {d.status === "draft" && !d.draft.updatesFabricId && d.draft.missing.length > 0 && <div className="muted small">{t("pdf.missing")}: {d.draft.missing.map((m) => t(`missing.${m}` as never)).join("، ")}</div>}
+                        {d.status === "draft" && !d.draft.updatesFabricId && d.draft.missing.length > 0 && <div className="muted small">{t("pdf.missing")}: {d.draft.missing.map((m) => t(`missing.${m}` as never)).join(listSep)}</div>}
                       </div>
                       {d.status === "saved" && d.fabricId ? (
                         <Link className="btn small" href={`/venduo/fabrics/${d.fabricId}`}>✓ {t("pdf.saved")}</Link>
@@ -795,7 +910,7 @@ export function CatalogPdfImport({ supplierId, lists, enabled, imports: initialI
                         </div>
                       </div>
                       {(state === "review" || state === "done" || state === "stopped") && (
-                        <button type="button" className={`btn small${state === "review" ? " primary" : ""}`} disabled={!!progress && running === null} onClick={() => openImport(imp.id)}>{t(state === "review" ? "pdf.review" : "pdf.open")}</button>
+                        <button type="button" className={`btn small${state === "review" ? " primary" : ""}`} disabled={!!progress && !running.length} onClick={() => openImport(imp.id)}>{t(state === "review" ? "pdf.review" : "pdf.open")}</button>
                       )}
                     </div>
                   );
@@ -813,15 +928,18 @@ type ListFilter = "review" | "reading" | "waiting" | "stopped" | "done" | "all";
 const STATE_ICON: Record<Exclude<ListFilter, "all">, string> = { review: "📝", reading: "⏳", waiting: "🕒", stopped: "⚠️", done: "✓" };
 
 /** Stopped by the reader's daily limit: picked up again by the next run of the queue. */
-const atLimit = (i: ImportRow) => i.status === "failed" && /limit|quota/i.test(i.error ?? "");
-/** Waiting to be read: queued, a reading stopped half way (the page was closed), or one stopped at the daily limit. */
-const waiting = (i: ImportRow) => i.status === "queued" || i.status === "reading" || atLimit(i);
+const atLimit = (i: ImportRow) => !!i.queued && i.status === "failed" && /limit|quota/i.test(i.error ?? "");
+/**
+ * Waiting to be read: queued, a queued reading stopped half way (the page was closed), or one stopped at
+ * the daily limit. Uploads from before the queue are never picked up again on their own.
+ */
+const waiting = (i: ImportRow) => i.status === "queued" || (!!i.queued && i.status === "reading") || atLimit(i);
 
-/** Where an upload stands, for the list. `running` is the one being read now. */
-function stateOf(i: ImportRow, running: number | null): Exclude<ListFilter, "all"> {
-  if (i.id === running) return "reading";
+/** Where an upload stands, for the list. `running` holds the uploads being read now. */
+function stateOf(i: ImportRow, running: number[]): Exclude<ListFilter, "all"> {
+  if (running.includes(i.id)) return "reading";
   if (waiting(i)) return "waiting";
-  if (i.status === "failed" || i.status === "uploading") return "stopped";
+  if (i.status === "failed" || i.status === "uploading" || i.status === "reading") return "stopped";
   if ((i.pendingDrafts ?? 0) > 0 || (i.kind === "price_list" && !i.priceListApplied)) return "review";
   return "done";
 }
@@ -993,6 +1111,20 @@ function DraftReview({ importId, supplierId, row, pages, lists, notice, defaults
     await generateAll([k, r], nextReal);
   }
 
+  /**
+   * Adds a whole catalog page as a photo of the fabric (when the reader didn't cut out the one needed,
+   * like the back), ticked to keep; it can then be split or used for the colours.
+   */
+  function addPagePhoto(n: number) {
+    const page = pages[n - 1];
+    if (!page) return;
+    const next = [...cropsRef.current, { url: page.thumb, kind: "detail" as const, page: n, whole: false }];
+    cropsRef.current = next;
+    setCrops(next);
+    setPicked((p) => [...p, true]);
+    setShowPhotoOpts(true);
+  }
+
   async function generate(i: number, from: number[] = sources, real: Record<number, number | null> = realOf) {
     const c = colours[i];
     if (!from.length) return update(i, { error: t("pdf.noTexture") });
@@ -1149,7 +1281,12 @@ function DraftReview({ importId, supplierId, row, pages, lists, notice, defaults
                 </button>
               ))}
             </div>
-            {bigPage !== null && pages[bigPage - 1] && <img className="pdf-page-big" src={pages[bigPage - 1].thumb} alt={`${t("pdf.page")} ${bigPage}`} />}
+            {bigPage !== null && pages[bigPage - 1] && (
+              <>
+                <div><button type="button" className="btn small" onClick={() => addPagePhoto(bigPage)}>{t("pdf.pageAsPhoto")}</button></div>
+                <img className="pdf-page-big" src={pages[bigPage - 1].thumb} alt={`${t("pdf.page")} ${bigPage}`} />
+              </>
+            )}
           </div>
         </details>
       )}
@@ -1162,20 +1299,31 @@ function DraftReview({ importId, supplierId, row, pages, lists, notice, defaults
               <p className="muted small">{t("pdf.photosHint")}</p>
             </div>
             <button type="button" className="btn ghost small" onClick={() => setShowPhotoOpts((v) => !v)}>
-              {t(showPhotoOpts ? "pdf.hideAdvanced" : "pdf.advancedPhotos")}
+              {t(showPhotoOpts ? "pdf.hideAdvanced" : "pdf.splitOptions")}
             </button>
           </div>
+          {!sources.length && <p className="error-text small">{t("pdf.noTexture")}</p>}
           <div className="pdf-crops">
             {crops.map((c, i) => (
-              <div key={i} className={`pdf-crop${picked[i] ? " on" : ""}`}>
-                <label className="check"><input type="checkbox" checked={!!picked[i]} onChange={() => setPicked(picked.map((v, j) => (j === i ? !v : v)))} />{t(`pdf.kind.${c.kind}`)}</label>
+              <div key={i} className={`pdf-crop${picked[i] ? " on" : ""}${sources.includes(i) ? " source" : ""}`}>
                 <img src={c.url} alt="" />
-                {showPhotoOpts && (
-                  <>
-                    <label className="check small"><input type="checkbox" checked={sources.includes(i)} onChange={() => toggleSource(i)} />{t("pdf.useForPreviews")}</label>
-                    {c.kind !== "model" && <button type="button" className="link small" disabled={colours.some((x) => x.busy)} onClick={() => splitPhoto(i)}>{t("pdf.splitPhoto")}</button>}
-                  </>
-                )}
+                {sources.includes(i) && <span className="pill progress small">{t("pdf.colourSource")}</span>}
+                <select className="select small" aria-label={t("pdf.photoKind")} value={c.kind} onChange={(e) => setCrops((all) => all.map((x, j) => (j === i ? { ...x, kind: e.target.value as Crop["kind"] } : x)))}>
+                  {(["swatch", "detail", "model"] as const).map((k) => <option key={k} value={k}>{t(`pdf.kind.${k}`)}</option>)}
+                </select>
+                <label className="check small">
+                  <input type="checkbox" checked={!!picked[i]} onChange={() => {
+                    // A photo left out isn't one to make the colours from either.
+                    if (picked[i] && sources.includes(i)) toggleSource(i);
+                    setPicked(picked.map((v, j) => (j === i ? !v : v)));
+                  }} />
+                  {t("pdf.keepPhoto")}
+                </label>
+                <label className="check small">
+                  <input type="checkbox" checked={sources.includes(i)} disabled={colours.some((x) => x.busy)} onChange={() => toggleSource(i)} />
+                  {t("pdf.useForPreviews")}
+                </label>
+                {showPhotoOpts && c.kind !== "model" && <button type="button" className="link small" disabled={colours.some((x) => x.busy)} onClick={() => splitPhoto(i)}>{t("pdf.splitPhoto")}</button>}
               </div>
             ))}
           </div>

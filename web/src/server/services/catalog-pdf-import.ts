@@ -312,6 +312,8 @@ export async function listImports(supplierId: number) {
       id: catalogImports.id, fileName: catalogImports.fileName, status: catalogImports.status, pageCount: catalogImports.pageCount, error: catalogImports.error, createdAt: catalogImports.createdAt,
       pendingDrafts: count("draft"), savedDrafts: count("saved"), existingDrafts: existingCount, kind: catalogImports.kind, pagesRead: catalogImports.pagesRead, fileBytes: catalogImports.fileBytes,
       priceListApplied: sql<boolean>`(${catalogImports.meta}->>'appliedAt') is not null`,
+      // Uploaded through the queue (they carry a fingerprint): only these are picked up again by it.
+      queued: sql<boolean>`${catalogImports.fileHash} is not null`,
     })
     .from(catalogImports)
     .where(eq(catalogImports.supplierId, supplierId))
